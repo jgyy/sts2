@@ -59,8 +59,26 @@ crate::tunables! {
     /// the first game's Barricade (Spheric Guardian) is not Burrowed: its Block stays, but breaking it Stuns nothing (2026-11-28: a
     /// Defect with 4 Defends and 3 Lightning orbs took 12x2 for nothing, the orbs read as Stunning it; off: read as Burrowed, as before)
     pub BARRICADE_HOLDS: bool = true;
+    /// Enrage (the first game's Gremlin Nob; Curiosity too): the Strength a Skill gives is in this turn's blow at once (2026-11-29:
+    /// three Defends against a Nob on 24 took it to 33, and each had counted for its whole 5; off: only ENRAGE_PRICE, as before)
+    pub ENRAGE_NOW: bool = true;
+    /// the first game's Guardian: HP taken off it down to the end of its Mode Shift closes it up at once, its blow gone and 20
+    /// Block on (2026-11-29: in the logs "Attack10x4" to "Buff"; the planner did not know; off: as before)
+    pub MODE_SHIFTS: bool = true;
+    /// the first game's large slimes and Slime Boss: down to half HP, the blow shown is gone at once, a Split in its place
+    /// (2026-11-29: in the logs "Attack38" to "Unknown"; off: as before)
+    pub SPLITS: bool = true;
+    /// Ravenous (the Corpse Slug): a death among them Stuns the others for the turn and feeds them Strength (2026-11-29: 304
+    /// kills in the logs, every other slug's intent "Stun"; the planner did not know; off: as before)
+    pub RAVENS: bool = true;
+    /// Suck (the Fossil Stalker): points for each hit of its that gets through, 3 Strength for good (0: as before 2026-11-29)
+    pub SUCK_SCAR: f64 = 10.0;
 }
 
+/// what the first game's Exploder goes off for (every ascension; 2026-11-29: "expecting to lose 0", lost 29)
+pub const EXPLOSION: i64 = 30;
+/// the Block the Guardian puts on when it closes up
+pub const CLOSE_UP_BLOCK: i64 = 20;
 /// whose Debuff leaves us Ringing ("You can only play 1 card this turn") next turn
 pub const RINGERS: [&str; 1] = ["CEREMONIAL_BEAST"];
 
@@ -159,7 +177,7 @@ macro_rules! enemy {
             pub fn to_json(&self) -> Value {
                 let mut out = Map::new();
                 $(out.insert(stringify!($name).into(), EnemyField::put(&self.$name));)*
-                for (field, set) in [("barricade", self.barricade), ("spores", self.spores)] {
+                for (field, set) in [("barricade", self.barricade), ("spores", self.spores), ("fuse", self.fuse != 0), ("closes", self.closes != 0), ("ravenous", self.ravenous != 0)] {
                     if !set {
                         out.remove(field); // (as the records older than it have it)
                     }
@@ -303,6 +321,13 @@ enemy! {
     fading: bool = false;
     /// Spore Cloud (the first game's Fungi Beast): its death makes us Vulnerable before the others hit (SELF_VULN)
     spores: bool = false;
+    /// Explosive (the first game's Exploder, last turn): damage it deals if it still stands when its turn comes. Not an attack,
+    /// so Weak and stances leave it alone; either way it is gone after, so wearing it down is worth nothing (`_progress`)
+    fuse: i64 = 0;
+    /// Mode Shift (the Guardian): Block it gains when `stun_at` is reached
+    closes: i64 = 0;
+    /// Ravenous: the Strength it eats from each death beside it, which Stuns it for that turn
+    ravenous: i64 = 0;
 }
 
 impl Enemy {
@@ -660,6 +685,10 @@ pub fn read_enemies(state: &Value) -> Vec<Enemy> {
             threat = 1.5 * fmax(threat, intents.iter().map(intent_damage).sum::<i64>() as f64);
         }
         threat = fmax(threat, known_threat_of(&_kind(id)).unwrap_or(0.0));
+        let shift = if MODE_SHIFTS.get() { _stacks(e, "MODE_SHIFT") } else { 0 };
+        let shift = if shift < hp { shift } else { 0 }; // (it dies before it can close up)
+        let half = e["max_hp"].int() / 2;
+        let split = if SPLITS.get() && _has_power(e, "SPLIT") && hp > half { half } else { 0 };
         let spent = hp >= BEYOND_REACH.get(); // (the Waterfall Giant, once killed, stands on 999,999,999 HP for the turn it takes to blow up)
         let or = |a: i64, b: &dyn Fn() -> i64| if a != 0 { a } else { b() };
         out.push(Enemy {
@@ -684,7 +713,9 @@ pub fn read_enemies(state: &Value) -> Vec<Enemy> {
             curious: _stacks(e, "CURIOSITY"),
             thorns: _stacks(e, "THORNS"),
             revives: _has_power(e, "ILLUSION"),
-            stun_at: or(_stacks(e, "PLOW"), &|| _stacks(e, "SHRIEK")),
+            stun_at: if shift != 0 { hp - shift } else { or(_stacks(e, "PLOW"), &|| or(_stacks(e, "SHRIEK"), &|| split)) },
+            closes: if shift != 0 { CLOSE_UP_BLOCK } else { 0 },
+            ravenous: if RAVENS.get() { _stacks(e, "RAVENOUS") } else { 0 },
             shell: _shown(e, "HARDENED_SHELL", 0).unwrap_or(-1),
             slow: _shown(e, "SLOW", 0).unwrap_or(-1),
             minion: _has_power(e, "MINION"),
@@ -698,7 +729,7 @@ pub fn read_enemies(state: &Value) -> Vec<Enemy> {
             vuln_mult: if _has_power(e, "DEBILITATE") { 2.0 } else { 1.5 },
             weak_cut: if _has_power(e, "DEBILITATE") { 0.5 } else { 0.75 },
             weak_mult: if _has_power(player, "TRACKING") { 1.5 } else { 1.0 },
-            scar: 8.0 * (_has_power(e, "PAPER_CUTS") as i64 as f64) + STAB_SCAR.get() * (_has_power(e, "PAINFUL_STABS") as i64 as f64),
+            scar: 8.0 * (_has_power(e, "PAPER_CUTS") as i64 as f64) + STAB_SCAR.get() * (_has_power(e, "PAINFUL_STABS") as i64 as f64) + SUCK_SCAR.get() * (_has_power(e, "SUCK") as i64 as f64),
             rage: _has_power(e, "CRAB_RAGE"),
             respawns: _stacks(e, "STOCK"),
             adapts: _has_power(e, "ADAPTABLE"),
@@ -725,6 +756,11 @@ pub fn read_enemies(state: &Value) -> Vec<Enemy> {
             shifting: if SHIFTING.get() && _has_power(e, "SHIFTING") { (if _has_power(player, "VULNERABLE") { 1.5 } else { 1.0 }) * (if player["stance"].text().to_uppercase() == "WRATH" { 2.0 } else { 1.0 }) } else { 0.0 },
             fading: SHIFTING.get() && _has_power(e, "FADING"),
             spores: SELF_VULN.get() && _has_power(e, "SPORE_CLOUD"),
+            fuse: match _stacks(e, "EXPLOSIVE") {
+                1 if _has_power(player, "INTANGIBLE") => 1,
+                1 => EXPLOSION,
+                _ => 0,
+            },
             blast: if crate::fight::eruption::ERUPTION.get() && (!spent || intents.iter().map(intent_damage).sum::<i64>() == 0) { _stacks(e, "STEAM_ERUPTION") } else { 0 },
             ..Enemy::default()
         });
@@ -794,11 +830,18 @@ pub fn _would_kill(e: &Enemy, dmg_per_hit: i64, hits: i64, double_if_vulnerable:
     e.hp <= 0 || _per_hit(e, dmg_per_hit, false) * _hit_count(e, hits, double_if_vulnerable) >= e.hp + e.block
 }
 
+/// ENRAGE_NOW: `strength` it has just gained, on each hit of the blow it shows (`taken`: our Vulnerable and stance, as in that).
+pub fn _angers(e: &mut Enemy, strength: i64, taken: f64) {
+    if ENRAGE_NOW.get() && e.alive() && strength != 0 && e.incoming != 0 {
+        e.incoming += base::round(strength as f64 * taken * if e.weak { e.weak_cut } else { 1.0 }) * 1.max(e.incoming_hits);
+    }
+}
+
 /// How far an attack moved the fight on: HP removed, plus Block worn down (Block an enemy keeps between turns is as good as HP).
 pub fn _progress(e: &mut Enemy, hp_removed: i64, chip_rate: f64) -> f64 {
     let chip = e.chipped;
     e.chipped = 0;
-    if e.fading {
+    if e.fading || e.fuse != 0 {
         return 0.0; // (it is gone long before its HP is: a hit is worth what it takes off its blow, see `shift`)
     }
     // A Slippery stack taken off is a later hit that lands in full.
@@ -859,6 +902,7 @@ pub fn _hit(e: &mut Enemy, dmg_per_hit: i64, hits: i64, double_if_vulnerable: bo
         }
         if e.stun_at != 0 && e.hp <= e.stun_at {
             e.stun_at = 0;
+            e.block += e.closes;
             e.incoming = 0; // Stunned: its attack this turn never happens
         }
         if e.flutter != 0 && !raw {
@@ -905,7 +949,7 @@ pub fn constrict(player: &Value) -> i64 {
 /// HP we lose this turn if we do nothing more.
 pub fn expected_loss(state: &Value) -> i64 {
     let player = &state["player"];
-    let incoming: i64 = read_enemies(state).iter().map(|e| e.incoming).sum();
+    let incoming: i64 = read_enemies(state).iter().map(|e| e.incoming + e.fuse).sum();
     0.max(incoming - player["block"].int() - end_of_turn_block(player) - osty_hp(player))
 }
 

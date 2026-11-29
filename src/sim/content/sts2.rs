@@ -1343,6 +1343,7 @@ mod tests {
             let moves: Vec<Value> = spec
                 .moves
                 .iter()
+                .filter(|(k, _)| k.as_str() != "STUNNED") // (added for the Corpse Slug, after the recording)
                 .map(|(k, mv)| {
                     let fx: Vec<Value> = mv
                         .fx

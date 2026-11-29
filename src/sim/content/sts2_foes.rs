@@ -337,6 +337,9 @@ pub fn spec_of(key: &str, m: &Value, asc: i64) -> Spec {
             }
         }
     }
+    if m["powers"].list().iter().any(|p| p["power"] == "RAVENOUS") {
+        moves.insert("STUNNED".to_string(), Move::new(0, 0, 0, vec![], "Stun")); // (the data has the state and no move for it)
+    }
     let mut powers: IndexMap<String, i64> = IndexMap::new();
     for p in m["powers"].list() {
         let amount = if asc >= 9 && !p["amount_a9"].is_null() {

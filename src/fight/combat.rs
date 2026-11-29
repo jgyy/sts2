@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 // (also the names other modules and the tests reach through here)
 pub use crate::fight::battle::{
     clone, constrict, cards_left_this_turn, deck_count, end_of_turn_block, end_of_turn_loss, expected_loss, free_plays, hand_burns, intent_damage, intent_hits, junk_cost, kill_reach, loss_cap,
-    next_energy_worth, osty_hp, power_amount, reacted, read_enemies, Enemy, _bare_block, _draw_worth, _escape_odds, _fated, _has_power, _hit, _hit_count, _is_attack, _next_wither, _pick_target,
+    next_energy_worth, osty_hp, power_amount, reacted, read_enemies, Enemy, _angers, _bare_block, _draw_worth, _escape_odds, _fated, _has_power, _hit, _hit_count, _is_attack, _next_wither, _pick_target,
     _poison_total, _power_worth, _progress, _rage_blocks, _resists, _respawns, _sandpit, _set_up, _wither_bill, _would_kill, BEYOND_REACH, ENERGY_DRAIN, LETHAL_PENALTY, ORB_VALUES, POWER_VALUE,
     RAGE_BLOCK, RAGE_COST, REATTACH_REACH, SLIP_WORTH, THREAT_FLOOR, WIN_BONUS,
 };
@@ -363,6 +363,7 @@ pub fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy], args: 
     // the Fool's Arrows, Aim, Stretch and Melodies; the Watcher's stance
     let mut ft = FoolTurn::new(args.arrows, args.aiming, args.stretch, &args.tune, args.chord, args.boom, args.fool, &foes);
     let mut st = if args.stance0.is_empty() { Stance { start: "", now: "" } } else { Stance::new(args.stance0.as_str()) };
+    let angered = if args.vulnerable { 1.5 } else { 1.0 } * TAKEN.get(st.start).copied().unwrap_or(1.0); // (_angers)
     let mut known_dead: HashSet<Arc<str>> = foes.iter().filter(|e| !e.alive()).map(|e| e.entity_id.clone()).collect();
     let (beating, softens) = (foes.iter().any(|e| e.beat != 0), foes.iter().any(|e| e.malleable != 0)); // (the first game's Heart; its Snake Plant)
     // (Only Stock and Adaptable enemies come back and only crabs hand on Block: for the rest both are skipped.)
@@ -855,6 +856,7 @@ pub fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy], args: 
             tainted += taint;
             // Enrage: each Skill, Strength for good
             score -= base::fsum(foes.iter().filter(|e| e.alive()).map(|e| e.enrage as f64 * ENRAGE_PRICE.get() * 1.max(e.incoming_hits) as f64 * fmin(4.0, 1.0 + e.hp as f64 / 35.0)));
+            foes.iter_mut().for_each(|e| _angers(e, e.enrage, angered));
         }
         drawn += c.draw * xs;
         if c.strength != 0 {
@@ -879,6 +881,7 @@ pub fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy], args: 
         if c.r#type == "Power" {
             // (as Enrage: Curiosity)
             score -= base::fsum(foes.iter().filter(|e| e.alive()).map(|e| e.curious as f64 * ENRAGE_PRICE.get() * 1.max(e.incoming_hits) as f64 * fmin(4.0, 1.0 + e.hp as f64 / 35.0)));
+            foes.iter_mut().for_each(|e| _angers(e, e.curious, angered));
             // (An Ethereal Power not played now is never played: more in a long fight. A second Friendship is energy the hand has no cards for.)
             let again = if c.key == "FRIENDSHIP" {
                 let again = 0.5f64.powf(friends as f64);
@@ -1040,6 +1043,11 @@ pub fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy], args: 
         // Crab Rage: the one left standing gets 99 Block (its attacks this turn are wasted, see _rage_blocks) and 6 Strength for good.
         for &i in &survivors {
             let e = &mut foes[i];
+            if e.ravenous != 0 {
+                // Ravenous: it eats the dead, Stunned for the turn and that much stronger for good (priced as Enrage)
+                score -= (kills * e.ravenous) as f64 * ENRAGE_PRICE.get() * 1.max(e.incoming_hits) as f64 * fmin(4.0, 1.0 + e.hp as f64 / 35.0);
+                (e.incoming, e.incoming_hits) = (0, 0);
+            }
             if e.rage {
                 score -= kills as f64 * RAGE_COST.get() * e.hp as f64;
                 e.incoming += 6 * e.incoming_hits * kills;
@@ -1082,7 +1090,7 @@ pub fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy], args: 
         }
     }
     let survivors: Vec<&Enemy> = survivors.iter().map(|&i| &foes[i]).collect();
-    let incoming = base::round(survivors.iter().map(|e| e.incoming + tainted * e.incoming_hits).sum::<i64>() as f64 * st.taken());
+    let incoming = base::round(survivors.iter().map(|e| e.incoming + tainted * e.incoming_hits).sum::<i64>() as f64 * st.taken()) + survivors.iter().map(|e| e.fuse).sum::<i64>();
     if block <= 0 && can_block {
         block = args.bare_block;
     }
@@ -1099,7 +1107,7 @@ pub fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy], args: 
     let own = 0.max(block - guard) * args.fortify; // Block that is ours
     burnt += 0.max(scorch - own);
     let mut through = 0.max(incoming - 0.max(own - scorch) - guard);
-    if through != 0 && buffer >= survivors.iter().filter(|e| e.incoming != 0).map(|e| e.incoming_hits).sum::<i64>() {
+    if through != 0 && buffer >= survivors.iter().map(|e| (if e.incoming != 0 { e.incoming_hits } else { 0 }) + (e.fuse != 0) as i64).sum::<i64>() {
         through = 0; // Buffer swallows each hit that would have hurt
     }
     if through != 0 {

@@ -129,7 +129,7 @@ pub struct Env {
 }
 
 pub fn env(v: &Value) -> Env {
-    let mut constants = vec![crate::fight::eruption::ERUPTION.set(false), SHIFTING.set(false), FOOL_READS.set(false), CHAMP_HOLD.set(0.0), SELF_VULN.set(false), BARRICADE_HOLDS.set(false)]; // (the recordings are older than these rules)
+    let mut constants = vec![crate::fight::eruption::ERUPTION.set(false), SHIFTING.set(false), FOOL_READS.set(false), CHAMP_HOLD.set(0.0), SELF_VULN.set(false), BARRICADE_HOLDS.set(false), ENRAGE_NOW.set(false), RAVENS.set(false)]; // (the recordings are older than these rules)
     for (name, x) in v["tun"].entries() {
         constants.push(match name.as_str() {
             "RAGE_BLOCK" => RAGE_BLOCK.set(x.int()),

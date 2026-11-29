@@ -169,5 +169,4 @@ $ flips 2 on FORM_WORTH=0
 9026317 {'on': (False, 0, 12, 3), 'FORM_WORTH=0': (True, 1, 13, 3)}
 9026368 {'on': (True, 1, 12, 3), 'FORM_WORTH=0': (False, 0, 10, 3)}
 9026382 {'on': (False, 0, 11, 3), 'FORM_WORTH=0': (True, 6, 11, 3)}
-9026458 {'on': (False, 0, 12, 3), 'FORM_WORTH=0': (True, 11, 13, 3)}
 9026503 {'on': (True, 19, 13, 3), 'FORM_WORTH=0': (False, 0, 13, 3)}

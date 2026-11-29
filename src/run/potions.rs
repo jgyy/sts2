@@ -219,7 +219,7 @@ pub fn potion_actions(state: &Value, planned_loss: Option<i64>, line: Option<&[C
     // What is thrown at the Test Subject's first form is gone when it revives, and at a sleeper only wakes it: those potions wait.
     let passing = enemies.iter().any(|e| (e.adapts && e.enrage != 0) || e.asleep >= 2);
     let shielded = enemies.iter().find(|e| e.entity_id == focus).map(|e| e.artifact > 0).unwrap();
-    let incoming: i64 = enemies.iter().map(|e| e.incoming).sum();
+    let incoming: i64 = enemies.iter().map(|e| e.incoming + e.fuse).sum();
     for p in potions {
         if !usable(p) {
             continue;

@@ -432,7 +432,13 @@ impl Fight {
                 intents.push(json!({"type": "Unknown", "label": ""}));
             }
         }
-        let status: Vec<Value> = f.powers.iter().filter(|(_, v)| **v != 0).map(|(k, v)| json!({"id": format!("{k}_POWER"), "amount": v, "description": ""})).collect();
+        let mut status: Vec<Value> = f.powers.iter().filter(|(_, v)| **v != 0).map(|(k, v)| json!({"id": format!("{k}_POWER"), "amount": v, "description": ""})).collect();
+        if ["SLIME_BOSS", "ACID_SLIME_L", "SPIKE_SLIME_L"].contains(&f.key.as_str()) && !f.mem.truthy("splitting") && crate::fight::battle::SPLITS.get() {
+            status.push(json!({"id": "SPLIT_POWER", "amount": -1, "description": ""}));
+        }
+        if f.key == "THE_GUARDIAN" && !f.mem.truthy("defensive") && crate::fight::battle::MODE_SHIFTS.get() {
+            status.push(json!({"id": "MODE_SHIFT_POWER", "amount": f.mem.get("shift", 30) - f.mem.get("taken", 0), "description": ""}));
+        }
         json!({"entity_id": f.eid, "name": f.name, "hp": if f.half_dead { 0 } else { f.hp }, "max_hp": f.max_hp, "block": f.block,
                "status": status, "intents": intents})
     }
@@ -529,6 +535,12 @@ impl Fight {
             if ally.alive() && ally.powers.on("CRAB_RAGE") {
                 add(&mut ally.powers, "STRENGTH", 6);
                 ally.block += 99;
+            }
+            if ally.alive() && ally.powers.on("RAVENOUS") {
+                let n = ally.powers["RAVENOUS"];
+                add(&mut ally.powers, "STRENGTH", n);
+                ally.stun();
+                ally.mem.set_str("state", "STUNNED"); // (what follows it)
             }
         }
         if self.foes[i].mem.truthy("corpse") {

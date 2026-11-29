@@ -12,7 +12,7 @@ use sts2bot::run::potions;
 
 use super::helpers::sts1_case;
 use crate::fake_game::with;
-use crate::helpers::{combat_state, enemy, DEFEND, STRIKE};
+use crate::helpers::{combat_state, combat_state_kw, enemy, DEFEND, STRIKE};
 
 /// An intent: (kind, damage as shown, hits).
 type Move = (&'static str, i64, i64);
@@ -268,4 +268,114 @@ fn test_a_fungi_beast_poisoned_to_death_makes_the_next_blow_half_again() {
     };
     let got = [loss(3, true), loss(1, true), loss(3, false)];
     assert_eq!(got, [Some(15), Some(10), Some(10)]);
+}
+
+/// The Exploder's third turn (2026-11-29 12:06:34): it shows "Unknown" and goes off for 30 unless killed first. A Defend was
+/// left in hand, "expecting to lose 0", and 29 HP went.
+#[test]
+fn test_the_exploder_going_off_is_blocked_or_killed_first() {
+    let _case = sts1_case();
+    let mut s = Screens::new();
+    let hand = |id: &str, kind: &str, aimed: bool| json!([{"id": id, "name": id, "type": kind, "cost": 1, "has_target": aimed}]);
+    let mut state = |cards: Value, hp: i64, turns: i64| {
+        s.raw = Rc::new(json!({"in_game": true, "available_commands": ["play", "end"], "game_state": {
+            "act": 3, "floor": 39, "room_type": "MonsterRoom", "screen_type": "NONE", "room_phase": "COMBAT", "current_hp": 44, "max_hp": 80,
+            "combat_state": {"turn": 3, "player": {"current_hp": 44, "max_hp": 80, "block": 0, "energy": 1, "powers": []},
+                             "hand": cards, "draw_pile": [], "discard_pile": [], "exhaust_pile": [],
+                             "monsters": [{"id": "Exploder", "name": "Exploder", "current_hp": hp, "max_hp": 30, "block": 0,
+                                           "powers": [{"id": "Explosive", "amount": turns}], "intent": "UNKNOWN"}]}}}));
+        s.combat()
+    };
+    let played = |state: Value| combat::choose_card(&state, None).map(|(action, _)| action);
+    assert_eq!(combat::expected_end_loss(&state(json!([]), 17, 1)), Some(30));
+    assert_eq!(combat::expected_end_loss(&state(json!([]), 17, 2)), Some(0)); // (a turn to go)
+    assert_eq!(played(state(hand("Defend_R", "SKILL", false), 17, 1)).as_deref(), Some("play_card"));
+    assert_eq!(battle::expected_loss(&state(json!([]), 17, 1)), 30);
+    let strike = state(hand("Strike_R", "ATTACK", true), 6, 1);
+    assert_eq!(played(strike).as_deref(), Some("play_card")); // (dead, it cannot go off)
+}
+
+/// A Gremlin Nob on 24 to our Vulnerable (2026-11-29 10:48:54): each Defend's 5 Block also puts 3 on the blow, and 3 on every
+/// blow after. Three of them were played, the intent going 24, 27, 30, 33.
+#[test]
+fn test_a_skill_against_enrage_counts_for_what_it_adds_to_the_blow() {
+    let _case = sts1_case();
+    let mut s = Screens::new();
+    s.raw = Rc::new(json!({"in_game": true, "available_commands": ["play", "end"], "game_state": {
+        "act": 1, "floor": 6, "room_type": "MonsterRoomElite", "screen_type": "NONE", "room_phase": "COMBAT", "current_hp": 48, "max_hp": 72,
+        "combat_state": {"turn": 3, "player": {"current_hp": 48, "max_hp": 72, "block": 0, "energy": 3, "powers": [{"id": "Vulnerable", "amount": 2}]},
+                         "hand": [{"id": "Defend_P", "name": "Defend", "type": "SKILL", "cost": 1, "has_target": false}], "draw_pile": [], "discard_pile": [], "exhaust_pile": [],
+                         "monsters": [{"id": "GremlinNob", "name": "Gremlin Nob", "current_hp": 73, "max_hp": 109, "block": 0, "powers": [{"id": "Anger", "amount": 2}],
+                                       "intent": "ATTACK", "move_adjusted_damage": 24, "move_hits": 1}]}}}));
+    let state = s.combat();
+    let got = |on: bool| {
+        let _rule = battle::ENRAGE_NOW.set(on);
+        combat::choose_card(&state, None).map(|(action, _)| action)
+    };
+    assert_eq!((got(true), got(false).as_deref()), (None, Some("play_card"))); // (off: as it played)
+}
+
+/// The Guardian with 13 of its Mode Shift left, about to Whirlwind for 4x10 (2026-11-29 logs: "Attack10x4" to "Buff" with 20 Block):
+/// the two Strikes that close it up are worth more than two Defends.
+#[test]
+fn test_the_guardians_mode_shift_cancels_its_blow() {
+    let _case = sts1_case();
+    let mut s = Screens::new();
+    let card = |id: &str, kind: &str, aimed: bool| json!({"id": id, "name": id, "type": kind, "cost": 1, "has_target": aimed});
+    s.raw = Rc::new(json!({"in_game": true, "available_commands": ["play", "end"], "game_state": {
+        "act": 1, "floor": 16, "room_type": "MonsterRoomBoss", "screen_type": "NONE", "room_phase": "COMBAT", "current_hp": 60, "max_hp": 80,
+        "combat_state": {"turn": 4, "player": {"current_hp": 60, "max_hp": 80, "block": 0, "energy": 3, "powers": []},
+                         "hand": [card("Strike_R", "ATTACK", true), card("Strike_R", "ATTACK", true), card("Strike_R", "ATTACK", true), card("Defend_R", "SKILL", false), card("Defend_R", "SKILL", false)],
+                         "draw_pile": [], "discard_pile": [], "exhaust_pile": [],
+                         "monsters": [{"id": "TheGuardian", "name": "The Guardian", "current_hp": 134, "max_hp": 240, "block": 0,
+                                       "powers": [{"id": "Mode Shift", "amount": 13}], "intent": "ATTACK", "move_adjusted_damage": 10, "move_hits": 4}]}}}));
+    let state = s.combat();
+    let line = |on: bool| {
+        let _rule = battle::MODE_SHIFTS.set(on);
+        let mut plan = combat::Plan::default();
+        combat::choose_card(&state, Some(&mut plan));
+        (plan.lost, plan.line.unwrap_or_default().iter().filter(|c| c.r#type == "Attack").count())
+    };
+    assert_eq!((line(true), line(false).1), ((Some(0), 3), 1)); // (off: as it played)
+}
+
+/// The Slime Boss on 81 of 140 about to Slam for 38 (2026-11-29 logs: "Attack38" to "Unknown" once at half): two Strikes
+/// take it to 69 and the Slam is gone.
+#[test]
+fn test_a_slime_taken_to_half_never_lands_its_blow() {
+    let _case = sts1_case();
+    let mut s = Screens::new();
+    let card = |id: &str, kind: &str, aimed: bool| json!({"id": id, "name": id, "type": kind, "cost": 1, "has_target": aimed});
+    s.raw = Rc::new(json!({"in_game": true, "available_commands": ["play", "end"], "game_state": {
+        "act": 1, "floor": 16, "room_type": "MonsterRoomBoss", "screen_type": "NONE", "room_phase": "COMBAT", "current_hp": 40, "max_hp": 80,
+        "combat_state": {"turn": 3, "player": {"current_hp": 40, "max_hp": 80, "block": 0, "energy": 2, "powers": []},
+                         "hand": [card("Strike_R", "ATTACK", true), card("Strike_R", "ATTACK", true), card("Defend_R", "SKILL", false), card("Defend_R", "SKILL", false)],
+                         "draw_pile": [], "discard_pile": [], "exhaust_pile": [],
+                         "monsters": [{"id": "SlimeBoss", "name": "Slime Boss", "current_hp": 81, "max_hp": 140, "block": 0,
+                                       "powers": [{"id": "Split", "amount": -1}], "intent": "ATTACK", "move_adjusted_damage": 38, "move_hits": 1}]}}}));
+    let state = s.combat();
+    let line = |on: bool| {
+        let _rule = battle::SPLITS.set(on);
+        let mut plan = combat::Plan::default();
+        combat::choose_card(&state, Some(&mut plan));
+        plan.lost
+    };
+    assert_eq!((line(true), line(false)), (Some(0), Some(28))); // (off: two Defends)
+}
+
+/// A Corpse Slug that dies beside others Stuns them for the turn (2026-11-29: 304 kills in the logs), so killing the 6 HP
+/// one is as good as blocking the 14 the other shows.
+#[test]
+fn test_a_corpse_slug_killed_stuns_the_rest() {
+    let _case = sts1_case();
+    let enemy = |id: &str, hp: i64, damage: i64| json!({"entity_id": id, "hp": hp, "max_hp": 29, "block": 0, "status": [{"id": "RAVENOUS_POWER", "amount": 5}], "intents": [{"type": "Attack", "label": damage.to_string()}]});
+    let state = combat_state_kw(vec![STRIKE(0), DEFEND(1)], vec![enemy("CORPSE_SLUG_0", 6, 3), enemy("CORPSE_SLUG_1", 25, 14)], json!({"energy": 1, "hp": 30}));
+    let lost = |on: bool| {
+        let _rule = battle::RAVENS.set(on);
+        let mut plan = combat::Plan::default();
+        combat::choose_card(&state, Some(&mut plan));
+        (plan.lost, plan.line.unwrap_or_default().first().map(|c| c.r#type.clone()))
+    };
+    let attack = Some("Attack".to_string());
+    assert_eq!((lost(true), lost(false)), ((Some(0), attack.clone()), (Some(14), attack))); // (off: the other's blow still counted)
 }
