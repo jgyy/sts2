@@ -577,6 +577,10 @@ pub fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy], args: 
             } else if c.random_target && alive.len() > 1 {
                 t = None;
                 score += (per * hits) as f64 * 0.8 * dmg_value;
+                // each hit lands on one of them at random, and its Thorns hits back (2026-11-29: a Defect on 21 HP played Rip and
+                // Tear into two Spikers with Thorns 14 and died of it; the hits were counted on nobody)
+                let thorns: i64 = alive.iter().map(|&i| foes[i].thorns).sum();
+                self_loss += (hits * thorns + alive.len() as i64 - 1) / alive.len() as i64;
                 &[]
             } else {
                 t = focused.or_else(|| {

@@ -461,7 +461,29 @@ pub fn make_map(run: &mut Run) -> Nodes {
     if run.asc >= 1 {
         weights["Elite"] *= 1.6;
     }
-    common::make_map(&mut run.rng, &weights, 6, 9, common::ROWS)
+    let mut nodes = common::make_map(&mut run.rng, &weights, 6, 9, common::ROWS);
+    // Act 4 is open (live since 2026-11-25): while the Emerald Key is missing, one elite of each act's map burns and holds it.
+    let elites: Vec<(i64, i64)> = nodes.iter().filter(|(_, n)| n["type"] == "Elite").map(|(k, _)| *k).collect();
+    if run.counters.val("EMERALD") == 0 && !elites.is_empty() {
+        let at = *run.rng.choice(&elites);
+        nodes[&at]["type"] = json!("EmeraldElite");
+    }
+    nodes
+}
+
+/// The burning elite's buff, one of four for the whole group (the game's MonsterRoomElite.applyEmeraldEliteBuff; seen live as
+/// Strength 2, REGEN 3, METALLICIZE +4 and 25% more HP in act 1).
+pub fn burn(run: &mut Run, foes: &mut [Foe]) {
+    let act = run.act;
+    let pick = run.rng.randint(0, 3);
+    for foe in foes.iter_mut() {
+        match pick {
+            0 => _ = add(&mut foe.powers, "STRENGTH", act + 1),
+            1 => (foe.max_hp, foe.hp) = (foe.max_hp + foe.max_hp / 4, foe.hp + foe.max_hp / 4),
+            2 => _ = add(&mut foe.powers, "METALLICIZE", 2 * act + 2),
+            _ => _ = add(&mut foe.powers, "REGEN", 2 * act + 1),
+        }
+    }
 }
 
 pub fn encounter(run: &mut Run, kind: &str) -> Vec<Foe> {
@@ -503,6 +525,10 @@ pub fn encounter(run: &mut Run, kind: &str) -> Vec<Foe> {
         for foe in foes.iter_mut().skip(1) {
             foe.minion = true;
         }
+    }
+    if run.counters.val("BURNING") != 0 {
+        run.counters.put("BURNING", 0);
+        burn(run, &mut foes);
     }
     foes
 }

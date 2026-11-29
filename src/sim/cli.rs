@@ -119,6 +119,7 @@ pub fn _job(args: &Job, tables: &Tables) -> Value {
         let set = crate::fight::eruption::set_tunable(name, value.float())
             || crate::fight::closing::set_tunable(name, value.float())
             || crate::fight::fool::sadness::set_tunable(name, value.float())
+            || crate::run::strategy::set_tunable(name, value.float())
             || crate::scripts::modelfight::setting(name, value.float()).is_ok();
         assert!(set, "{name} is not a constant that can be set by name");
     }

@@ -473,6 +473,19 @@ impl Run {
         }
         match kind.as_str() {
             "Monster" | "Elite" | "Boss" => return self.fight(&kind.to_lowercase()),
+            "EmeraldElite" => {
+                // the first game's burning elite (sts1::make_map), buffed (sts1::burn): the Emerald Key if won
+                self.counters.put("BURNING", 1);
+                let won = self.fight("elite");
+                if let Some(last) = self.log["fights"].as_array_mut().and_then(|f| f.last_mut()) {
+                    last["burning"] = json!(true);
+                }
+                if won {
+                    self.counters.put("EMERALD", 1);
+                    self.log.insert("emerald".to_string(), json!(self.floor));
+                }
+                return won;
+            }
             "RestSite" => self.rest_site(),
             "Shop" if self.blitz => blitz::shop(self),
             "Treasure" if self.blitz => blitz::treasure(self),

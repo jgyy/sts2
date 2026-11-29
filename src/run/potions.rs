@@ -145,6 +145,15 @@ pub fn _ill_timed(text: &str, player: &Value, line: Option<&[CardInfo]>, block: 
         let wanted = spare.filter(|c| c.is_x() || (c.cost > 0 && (c.damage != 0 || c.r#type == "Power" || c.draw != 0 || (c.block != 0 && losing > 0))));
         return wanted.map(|c| if c.is_x() { icons } else { c.cost }).sum::<i64>() < icons;
     }
+    if crate::re!(r"(?i)play the top \d+ cards of your draw pile").is_match(text) {
+        // Distilled Chaos plays them before anything the planner means to: not while one that may come up ends the turn with
+        // cards still to play, nor one that enters Wrath with blows on the way (2026-11-29: a Watcher on 26 HP in Wrath,
+        // Byrds showing 52, drank it before her Vigilance; it played her second Conclude and the turn ended there)
+        let draw: Vec<CardInfo> = player["draw_pile"].list().iter().map(parse).collect();
+        let ends = line.is_none_or(|l| !l.is_empty()) && draw.iter().any(|c| c.ends_turn);
+        let wrath = incoming > block && player["stance"].text().to_uppercase() != "WRATH" && draw.iter().any(|c| c.stance == "WRATH");
+        return ends || wrath;
+    }
     if crate::re!(r"(?i)next card is played an extra time").is_match(text) {
         return !cards.iter().any(|c| c.r#type == "Power" || c.cost >= 2); // (Duplicator: 9 of 11 doubled whatever came first)
     }

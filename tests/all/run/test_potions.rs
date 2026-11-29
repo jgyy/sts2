@@ -6,7 +6,7 @@ use sts2bot::learn;
 use sts2bot::run::events::{self, EventOptionValueArgs};
 use sts2bot::run::strategy::{self, Memory};
 
-use crate::helpers::{combat_state, enemy, STRIKE};
+use crate::helpers::{card, combat_state, enemy, STRIKE};
 
 /// (the original's default: target "AnyPlayer".)
 fn potion(slot: i64, name: &str, text: &str) -> Value {
@@ -94,4 +94,25 @@ fn test_an_event_that_takes_a_potion_is_charged_for_it() {
     assert!(value_("Insert Common Potion", lose, 3, &belt) < value_("Insert Common Potion", lose, 1, &belt)); // dearer in act 3
     // A potion on offer is worth more to a belt with room for it.
     assert!(value_("Bottle", "Procure 1 random Potion.", 3, &[]) > value_("Bottle", "Procure 1 random Potion.", 3, &belt));
+}
+
+#[test]
+fn test_distilled_chaos_waits_while_it_could_end_the_turn_or_enter_wrath() {
+    // 2026-11-29: a Watcher on 26 HP in Wrath, Byrds showing 52, drank it before her Vigilance; it played her second Conclude.
+    let chaos = potion(0, "Distilled Chaos", "Play the top 3 cards of your draw pile.");
+    let mut state = combat_state!([STRIKE(0)], [enemy!("A", 60, attack = 30)], hp = 26, max_hp = 72, potions = [chaos]);
+    let drinks = |state: &Value, pile: Vec<Value>| {
+        let mut state = state.clone();
+        state["player"]["draw_pile"] = json!(pile);
+        combat::potion_actions(&state, None, None).len()
+    };
+    let strike = || STRIKE(1);
+    let conclude = card(2, "Conclude", "Conclude", "Attack", 1, "Deal 12 damage to ALL enemies. End your turn.", "AllEnemy");
+    let eruption = card(3, "Eruption", "Eruption", "Attack", 2, "Deal 9 damage. Enter Wrath.", "AnyEnemy");
+    assert_eq!(drinks(&state, vec![strike(), strike()]), 1);
+    assert_eq!(drinks(&state, vec![strike(), conclude.clone()]), 0);
+    assert_eq!(drinks(&state, vec![strike(), eruption.clone()]), 0);
+    state["player"]["stance"] = json!("Wrath");
+    assert_eq!(drinks(&state, vec![strike(), eruption]), 1); // already in Wrath: nothing more to lose there
+    assert_eq!(drinks(&state, vec![strike(), conclude]), 0);
 }

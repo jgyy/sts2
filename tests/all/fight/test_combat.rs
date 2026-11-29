@@ -156,6 +156,16 @@ fn FIRST_MOVES() -> Vec<(&'static str, Value, First)> {
             Index(1),
         ),
         (
+            "... a random enemy's too (Rip and Tear into two Spikers on 21 HP: 28 back)",
+            combat_state!(
+                [card(0, "RIP", "Rip and Tear", "Attack", 1, "Deal 7 damage to a random enemy twice.", "None"), DEFEND(1)],
+                [enemy!("S_1", 3, attack = 10, status = [power("THORNS", 14)]), enemy!("S_2", 10, status = [power("THORNS", 14)])],
+                energy = 2,
+                hp = 21
+            ),
+            Index(1),
+        ),
+        (
             "an Illusion that just revives is ignored",
             combat_state!([STRIKE(0)], [enemy!("EYE_0", 6, status = [power("ILLUSION", 1), power("MINION", 1)]), enemy!("FOGMOG_0", 50, attack = 8)], energy = 1),
             Target("FOGMOG_0"),
