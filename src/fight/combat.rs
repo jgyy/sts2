@@ -28,7 +28,7 @@ use crate::games::sts1::stance::{carry_cost, read as read_stance, stuck_odds, St
 use crate::learn::knob;
 use crate::logging::{Level, Logger};
 use crate::base::{self, fmax, fmin, JsonExt};
-pub use crate::run::potions::{describe, fortifier, potion_actions};
+pub use crate::run::potions::{describe, escape, fortifier, potion_actions};
 pub use crate::Action;
 
 mod own {

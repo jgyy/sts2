@@ -551,6 +551,15 @@ fn test_a_big_belt_keeps_three_for_the_boss_and_drinks_the_rest_on_the_way() {
 }
 
 #[test]
+fn test_blitz_keeps_the_belt_for_its_boss_three_rooms_past_the_elite() {
+    // Blitz bosses are on floors 8, 16 and 24: by the standard floors the elite on floor 5 was far from any boss and a full belt had one to spare.
+    let mut state = combat_state!([STRIKE(0)], [enemy!("A", 60, attack = 10)], hp = 75, max_hp = 75, potions = FIRES(), floor = 5, kind = "elite", max_potion_slots = 3);
+    assert_eq!(combat::potion_actions(&state, None, None).len(), 1);
+    state["run"]["mode"] = json!("blitz");
+    assert_eq!(combat::potion_actions(&state, None, None), []);
+}
+
+#[test]
 fn test_the_potion_drunk_on_the_way_is_the_one_a_boss_needs_least() {
     // A full belt cannot take the next potion, so one goes in an ordinary fight: not the Strength Potion.
     let strength = STRENGTH(0);

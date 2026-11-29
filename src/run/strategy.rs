@@ -1071,7 +1071,7 @@ pub fn shop(state: &Value, mem: &mut Memory, key: &str) -> Vec<Action> {
             (want, rated) = (if v >= bar { v } else { -1.0 }, Some(v));
         } else if cat == "potion" {
             // Within reach of a boss (potions.SAVE_FLOORS, and all of act 3) a potion is the best thing gold buys.
-            let boss_next = saving(&state["run"]["floor"]) || floor.is_some_and(|floor| floor > boss_floors()[1]);
+            let boss_next = saving(&state["run"]) || floor.is_some_and(|floor| floor > boss_floors(&state["run"])[1]);
             if belt_full {
                 want = -1.0;
             } else if boss_next {

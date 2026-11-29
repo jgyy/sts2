@@ -12,15 +12,20 @@ use crate::fight::battle::{end_of_turn_block, expected_loss, osty_hp, read_enemi
 use crate::games;
 use crate::games::sts1::stance::read as read_stance;
 use crate::learn::knob;
+use crate::run::modes;
 use crate::base::{self, JsonExt};
 use crate::Action;
 
 pub const BOSS_FLOORS: [i64; 3] = [17, 33, 48];
 pub const STS1_BOSS_FLOORS: [i64; 4] = [16, 33, 50, 54]; // the first game's acts are 17 floors each, the boss on the last; act 4: rest, shop, elite, the Heart
 
-/// The floors each act's boss is met on, in the game being played.
-pub fn boss_floors() -> &'static [i64] {
-    if games::uses_sts2_tables() {
+pub const BLITZ_BOSS_FLOORS: [i64; 3] = [8, 16, 24]; // Blitz: three acts of eight floors, the elite three rooms before the boss
+
+/// The floors each act's boss is met on, in the game and mode being played.
+pub fn boss_floors(run: &Value) -> &'static [i64] {
+    if modes::of(run) == "blitz" {
+        &BLITZ_BOSS_FLOORS
+    } else if games::uses_sts2_tables() {
         &BOSS_FLOORS
     } else {
         &STS1_BOSS_FLOORS
@@ -83,13 +88,13 @@ pub fn boss_worth(potion: &Value) -> f64 {
 }
 
 /// The next boss is near enough that what is on the belt is kept for it (see SAVE_FLOORS).
-pub fn saving(floor: &Value) -> bool {
-    let floor = match floor {
+pub fn saving(run: &Value) -> bool {
+    let floor = match &run["floor"] {
         Value::Bool(b) => *b as i64, // (`isinstance(True, int)`)
         other if other.is_int() => other.int(),
         _ => return false,
     };
-    boss_floors().iter().zip(SAVE_FLOORS.iter()).any(|(boss, (_act, save))| 0 < boss - floor && boss - floor <= *save)
+    boss_floors(run).iter().zip(SAVE_FLOORS.iter()).any(|(boss, (_act, save))| 0 < boss - floor && boss - floor <= *save)
 }
 
 /// `p.get("can_use_in_combat", True)`.
@@ -100,6 +105,11 @@ fn usable(p: &Value) -> bool {
 /// A potion that triples our Block is on the belt (the planner then counts on it when nothing else saves the turn).
 pub fn fortifier(player: &Value) -> bool {
     player["potions"].list().iter().any(|p| usable(p) && crate::re!(r"(?i)triple your block").is_match(&p["description"].text()))
+}
+
+/// The way out of certain death (the first game's Smoke Bomb, never drunk otherwise): no rewards, but the run goes on.
+pub fn escape(player: &Value) -> Option<Action> {
+    player["potions"].list().iter().find(|p| p["escape"].truthy()).map(|p| ("use_potion".to_string(), json!({"slot": p["slot"].int()})))
 }
 
 /// A potion that does nothing, or next to nothing, drunk at this moment (most went on round 1 of a boss fight, whatever
@@ -165,8 +175,7 @@ pub fn potion_actions(state: &Value, planned_loss: Option<i64>, line: Option<&[C
     // A0 (three slots, act 2 and 3 hallways that end runs) 1.5 floors short with it (learn.GAME_DEFAULTS).
     let slots = if player["max_potion_slots"].truthy() { player["max_potion_slots"].int() } else { 3 };
     let mut spare: i64 = if potions.len() as i64 >= slots && (kind != Some("monster") || knob("belt_spare") != 0.0) { 1 } else { 0 };
-    let floor = &state["run"]["floor"];
-    if matches!(kind, Some("monster") | Some("elite")) && saving(floor) {
+    if matches!(kind, Some("monster") | Some("elite")) && saving(&state["run"]) {
         spare = 0; // the boss is a few rooms away: what is on the belt goes there
     } else if matches!(kind, Some("monster") | Some("elite")) {
         spare = spare.max(potions.len() as i64 - SPARE_BEYOND); // a belt of more than three is never "full": what is beyond is for the way
@@ -372,7 +381,7 @@ mod tests {
         let v: Value = serde_json::from_str(include_str!("../../tests/golden/combat/potions.json")).unwrap();
         for game in ["sts2", "sts1"] {
             let _g = games::playing(game);
-            assert_eq!(json!(boss_floors()), v["boss_floors"][game]);
+            assert_eq!(json!(boss_floors(&Value::Null)), v["boss_floors"][game]);
         }
         let (worths, floors) = (v["boss_worth"].list(), v["saving"].list());
         assert!(worths.len() > 600 && floors.len() > 130);
@@ -382,7 +391,7 @@ mod tests {
         }
         for rec in floors {
             let _g = games::playing(rec["g"].s());
-            assert_eq!(json!(saving(&rec["floor"])), rec["r"], "{} floor {}", rec["g"], rec["floor"]);
+            assert_eq!(json!(saving(&json!({"floor": rec["floor"]}))), rec["r"], "{} floor {}", rec["g"], rec["floor"]);
         }
         assert_eq!((SPARE_BEYOND, SAVE_FLOORS[2], BOSS_WORTH["fortifier"], BOSS_WORTH.len()), (3, (3, 15), 8, 56));
     }

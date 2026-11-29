@@ -21,6 +21,7 @@ pub const DEFAULT_PORT: u16 = 15527;
 // how often, and for how many frames each time, to wait for a fight's intents
 pub const INTENT_WAITS: i64 = 5;
 pub const INTENT_WAIT_FRAMES: i64 = 10;
+pub const ESCAPE_WAITS: i64 = 20; // waits of 60 frames for a Smoke Bomb's escape (2.5 s of game time) to end the fight
 // what Scry discards; clicks before giving the screen back to the bot
 pub const SCRY_AWAY: [&str; 2] = ["STATUS", "CURSE"];
 pub const SCRY_STEPS: i64 = 12;
@@ -244,6 +245,7 @@ impl Sts1Client {
         if let Some(local) = self._local(action, params) {
             return Ok(local);
         }
+        let escape = action == "use_potion" && self.screens.potions().iter().any(|p| p["escape"].truthy() && p["slot"] == params["slot"]);
         let Some(command) = self.command(action, params) else {
             let shown = if params.is_object() { base::repr_of(params) } else { "{}".to_string() };
             return Ok(json!({"status": "error", "error": format!("{action} {shown} is not possible here (commands: {})", self.screens.commands().join(", "))}));
@@ -261,6 +263,19 @@ impl Sts1Client {
         }
         if answer["message"].is_object() {
             self.screens.translate(&answer["message"]);
+        }
+        if escape {
+            // The fight runs on while the character leaves, and an "end" sent meanwhile would give the enemies their turn.
+            for _ in 0..ESCAPE_WAITS {
+                if self.screens.game()["room_phase"].as_str() != Some("COMBAT") {
+                    break;
+                }
+                let answer = self.send("wait 60")?;
+                if !answered(&answer) {
+                    break;
+                }
+                self.screens.translate(&answer["message"]);
+            }
         }
         Ok(json!({"status": "ok", "message": command}))
     }

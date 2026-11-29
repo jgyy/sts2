@@ -473,6 +473,8 @@ pub fn actions(state: &Value) -> Vec<Action> {
     let mut out = potion_actions(state, planned_loss, Some(plan.line.as_deref().unwrap_or(&[])));
     if let Some(card) = card {
         out.push(card);
+    } else if out.is_empty() && planned_loss.is_some_and(|lost| lost >= _int_or(&state["player"]["hp"], 1)) {
+        out.extend(escape(&state["player"])); // dead whatever is left to do: out of the fight on a Smoke Bomb
     }
     out.push(("end_turn".to_string(), json!({})));
     out

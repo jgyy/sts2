@@ -117,7 +117,7 @@ fn test_damage_beyond_what_it_can_still_lose_counts_for_nothing() {
 #[test]
 fn test_the_way_through_act_4_keeps_the_belt_for_the_heart() {
     let _case = sts1_case();
-    assert_eq!([50, 51, 52, 53, 54].map(|f| potions::saving(&json!(f))), [false, true, true, true, false]);
+    assert_eq!([50, 51, 52, 53, 54].map(|f| potions::saving(&json!({"floor": f}))), [false, true, true, true, false]);
 }
 
 // class SnakePlant

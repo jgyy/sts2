@@ -275,8 +275,12 @@ impl Screens {
                 continue;
             }
             let key = text::potion_key(&p["id"], &p["name"]);
-            out.push(json!({"slot": slot, "id": key, "name": p["name"], "description": text::potion_text(&p["id"], &p["name"]), "target_type": if p["requires_target"].truthy() { "AnyEnemy" } else { "Self" },
-                        "can_use_in_combat": p["can_use"].truthy() && !text::potions::KEEP.contains(&key.as_str()), "can_discard": get(p, "can_discard", &Value::Bool(true)).truthy()}));
+            let mut entry = json!({"slot": slot, "id": key, "name": p["name"], "description": text::potion_text(&p["id"], &p["name"]), "target_type": if p["requires_target"].truthy() { "AnyEnemy" } else { "Self" },
+                        "can_use_in_combat": p["can_use"].truthy() && !text::potions::KEEP.contains(&key.as_str()), "can_discard": get(p, "can_discard", &Value::Bool(true)).truthy()});
+            if key == "SMOKE_BOMB" && p["can_use"].truthy() {
+                entry["escape"] = json!(true); // (never in a boss fight, nor surrounded: the game says so)
+            }
+            out.push(entry);
         }
         out
     }

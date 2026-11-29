@@ -9,7 +9,8 @@ use sts2bot::bot::BotArgs;
 use sts2bot::cards;
 use sts2bot::fight::combat;
 use sts2bot::games;
-use sts2bot::games::sts1::client::{Prefs, Sts1Client};
+use sts2bot::client::{Game, GameUnavailable};
+use sts2bot::games::sts1::client::{Prefs, Sts1Client, Wire};
 use sts2bot::games::sts1::screens::Screens;
 use sts2bot::games::sts1::{host, speedmod, text, tiers};
 use sts2bot::base::JsonExt;
@@ -188,6 +189,49 @@ fn test_potions_that_must_stay_on_the_belt_are_not_offered() {
     assert_eq!((&belt[1]["target_type"], &belt[1]["description"]), (&json!("AnyEnemy"), &json!("Deal 20 damage.")));
 }
 
+/// A fight with a Smoke Bomb on the belt (`can_use`: the game refuses it in boss fights). The escape ends two waits later.
+fn smoke_fight(can_use: bool, phase: &str) -> Value {
+    json!({"in_game": true, "available_commands": ["play", "end", "potion", "wait"],
+           "game_state": {"screen_type": "NONE", "room_phase": phase, "potions": [{"id": "SmokeBomb", "name": "Smoke Bomb", "can_use": can_use, "requires_target": false}]}})
+}
+
+struct Escaping(Rc<RefCell<Vec<String>>>);
+
+impl Wire for Escaping {
+    fn _message(&mut self) -> Result<Value, GameUnavailable> {
+        Ok(smoke_fight(true, "COMBAT"))
+    }
+
+    fn send(&mut self, command: &str) -> Result<Value, GameUnavailable> {
+        let mut sent = self.0.borrow_mut();
+        sent.push(command.to_string());
+        let phase = if sent.len() < 3 { "COMBAT" } else { "COMPLETE" };
+        Ok(json!({"status": "ok", "message": smoke_fight(true, phase)}))
+    }
+}
+
+#[test]
+fn test_a_smoke_bomb_is_the_way_out_of_certain_death() {
+    let _case = sts1_case();
+    // The bot never drank one, and 15 runs ended outside boss fights with it on the belt.
+    let belt = |can_use: bool| {
+        let mut s = Screens::new();
+        s.raw = Rc::new(smoke_fight(can_use, "COMBAT"));
+        s.potions()
+    };
+    assert_eq!((belt(true)[0]["escape"].truthy(), belt(false)[0]["escape"].truthy()), (true, false));
+    let state = |hp: i64| json!({"state_type": "elite", "run": {"act": 1, "floor": 6}, "player": {"hp": hp, "max_hp": 70, "energy": 0, "block": 0, "hand": [], "potions": belt(true)},
+                                 "battle": {"round": 6, "turn": "player", "is_play_phase": true, "enemies": [{"entity_id": "GREMLINNOB_0", "name": "Gremlin Nob", "hp": 40, "max_hp": 83, "block": 0, "status": [], "intents": [{"type": "Attack", "label": "27"}]}]}});
+    assert_eq!(combat::actions(&state(20)), [("use_potion".to_string(), json!({"slot": 0})), ("end_turn".to_string(), json!({}))]);
+    assert_eq!(combat::actions(&state(60)), [("end_turn".to_string(), json!({}))]);
+    // ... and the escape is waited out, for an "end" sent meanwhile would still give the enemies their turn.
+    let sent = Rc::new(RefCell::new(Vec::new()));
+    let mut client = Sts1Client::with_wire(Box::new(Escaping(sent.clone())), Prefs::None);
+    client.state().unwrap();
+    client.act("use_potion", &json!({"slot": 0})).unwrap();
+    assert_eq!(*sent.borrow(), ["potion use 0", "wait 60", "wait 60"]);
+}
+
 #[test]
 fn test_powers_take_the_names_the_planner_knows() {
     let _case = sts1_case();
@@ -217,10 +261,10 @@ fn test_the_second_games_ratings_stay_out_of_the_first() {
     assert_eq!(crowd::rating("INFLAME"), Some(tiers::TIER()["INFLAME"])); // (the first game's own tiers: games/sts1/tiers.rs)
     assert!(crowd::rating("CRIMSON_MANTLE").is_none()); // (a Slay the Spire 2 card)
     assert!(!cards::is_known(&json!({"id": "INFLAME", "name": "Inflame"})));
-    assert_eq!(potions::boss_floors(), potions::STS1_BOSS_FLOORS);
+    assert_eq!(potions::boss_floors(&json!({})), potions::STS1_BOSS_FLOORS);
     games::select("sts2").unwrap();
     assert!(crowd::rating("INFLAME").is_some());
-    assert_eq!(potions::boss_floors(), potions::BOSS_FLOORS);
+    assert_eq!(potions::boss_floors(&json!({})), potions::BOSS_FLOORS);
 }
 
 #[test]
