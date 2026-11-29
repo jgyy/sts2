@@ -220,6 +220,7 @@ pub struct Bot {
     pub _upgrades: Rc<RefCell<HashMap<String, Option<f64>>>>, // card id -> what its upgrade adds (None: the game could not say)
     pub knobs: learn::Knobs,
     pub _knobs_whole_run: bool, // the settings in force were there from the run's first floor
+    pub _blitz_saved: Option<IndexMap<String, f64>>, // the settings modes::BLITZ_KNOBS replaced for this Blitz run
     pub tune: bool,
     pub max_runs: Option<i64>,
     pub abandon_next: bool, // set by the supervisor to drop a run that keeps hanging
@@ -327,6 +328,7 @@ impl Bot {
             _upgrades,
             knobs,
             _knobs_whole_run: false,
+            _blitz_saved: None,
             tune,
             max_runs: None,
             abandon_next: false,
@@ -782,6 +784,10 @@ impl Bot {
                 let (p, run) = (&state["player"], &state["run"]);
                 let s = base::str_of;
                 crate::log_info!(LOG, "act {} floor {}  {}  hp {}/{}  gold {}", s(&run["act"]), s(&run["floor"]), s(kind), s(&p["hp"]), s(&p["max_hp"]), s(&p["gold"]));
+                if modes::of(run) == "blitz" && self._blitz_saved.is_none() {
+                    self._blitz_saved = Some(learn::knobs());
+                    learn::update_knobs(&modes::blitz_knobs());
+                }
             }
             let held = &state["run"]["keys"];
             if !held.is_null() && Some(held) != self._keys_seen.as_ref() {
@@ -803,6 +809,9 @@ impl Bot {
             self._keys_seen = None;
             self.mem.reset_run();
             self._crashed.clear();
+            if let Some(saved) = self._blitz_saved.take() {
+                learn::update_knobs(&saved);
+            }
             if self.tune {
                 let drawn = self.knobs.draw();
                 crate::log_info!(LOG, "settings for the next run: {{{}}}", drawn.iter().map(|(k, v)| format!("{}: {}", base::str_repr(k), base::float_repr(*v))).collect::<Vec<_>>().join(", "));

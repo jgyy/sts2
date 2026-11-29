@@ -325,6 +325,20 @@ fn test_resumes_a_saved_run_from_the_menu() {
 }
 
 #[test]
+fn test_a_blitz_run_plays_with_its_own_settings_and_gives_them_back() {
+    use sts2bot::{learn, run::modes};
+    let mut bot = make_bot(FakeGame::seeded(1, 3).shared());
+    let drawn = [("crowd", 0.6), ("model_lean", 0.0), ("block_want", 0.0), ("pickiness", 0.0)];
+    let _knobs = learn::with_knobs(&drawn);
+    let settings = || drawn.map(|(k, _)| (k, learn::knob(k)));
+    bot._note_state(&json!({"state_type": "event", "run": {"mode": "blitz", "act": 1, "floor": 1}, "player": {"hp": 52, "max_hp": 66}}));
+    assert_eq!(settings(), modes::BLITZ_KNOBS);
+    bot._over_logged = true; // (the run is over: the next screen starts another)
+    bot._note_state(&json!({"state_type": "menu"}));
+    assert_eq!(settings(), drawn);
+}
+
+#[test]
 fn test_abandons_when_told_to() {
     let (game, mut bot) = restarted(FakeGame::seeded(5, 4));
     bot.abandon_next = true;

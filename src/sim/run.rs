@@ -360,6 +360,9 @@ impl Run {
         let t0 = Instant::now();
         let g = self.game.clone();
         let mut knobs = learn::defaults(Some(g.KEY));
+        if self.blitz {
+            knobs.extend(crate::run::modes::blitz_knobs()); // (as the bot plays Blitz; --set still has the last word)
+        }
         for (k, v) in &self.knobs {
             knobs.insert(k.clone(), *v);
         }
@@ -420,6 +423,14 @@ impl Run {
                 return false;
             }
             if kind == "Boss" {
+                // A10's last act ends in two bosses, the second straight after the first (live 2026-11-28: no rest between)
+                if self.bosses.get(&self.act).is_some_and(|b| b.len() > 1) {
+                    self.bosses.get_mut(&self.act).map(|b| b.remove(0));
+                    self.floor += 1;
+                    if !self.room("Boss") {
+                        return false;
+                    }
+                }
                 (g.boss_won)(self);
                 return true;
             }

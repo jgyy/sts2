@@ -112,6 +112,16 @@ impl Record {
     }
 }
 
+/// The settings a Blitz run plays with, over the drawn ones (Blitz runs teach the bandit nothing, so it drew them from
+/// the standard game's record: crowd 0.6 and model_lean 0-1 in 181 of 207 live runs). Model runs, A5, 12,000 on the
+/// same seeds (2026-11-29): drawn as live, the act 1 boss passed 19.1%, the act 2 boss 1.1%; these 33.9% and 4.45%.
+/// Live runs at A3+ agreed where they could: crowd 0 33% past the act 1 boss (60 runs) against 26% at 0.6 (145).
+pub const BLITZ_KNOBS: [(&str, f64); 4] = [("crowd", 0.0), ("model_lean", 2.0), ("block_want", 1.5), ("pickiness", -1.0)];
+
+pub fn blitz_knobs() -> IndexMap<String, f64> {
+    BLITZ_KNOBS.iter().map(|(k, v)| (k.to_string(), *v)).collect()
+}
+
 // ------------------------------------------------------------- the Blitz shop
 pub const CURSE_COST: f64 = 4.0; // what the curse of a cursed entry takes off it
 

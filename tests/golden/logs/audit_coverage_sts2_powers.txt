@@ -1,6 +1,6 @@
-== sts2 powers: 56  rule 43  unnamed 13
+== sts2 powers: 56  rule 44  unnamed 12
    unnamed    219  Dexterity                  Smart: Dexterity: whenever this is here, things go as its name says.
    unnamed     43  Frail                      Frail: whenever this is here, things go as its name says.
-   unnamed     32  Suck                       Suck: whenever this is here, things go as its name says.
    unnamed     30  Surprise                   Surprise: whenever this is here, things go as its name says.
    unnamed     20  Shrink                     Smart: Shrink: whenever this is here, things go as its name says.
+   unnamed      4  Tangled                    Tangled: whenever this is here, things go as its name says.
