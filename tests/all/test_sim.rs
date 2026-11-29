@@ -144,6 +144,20 @@ fn test_each_game_keeps_its_own_ascension_rules() {
     assert_eq!((sts1.boss_heal)(&run), 0.75);
 }
 
+#[test]
+fn test_a_blitz_run_is_eight_fixed_floors_an_act() {
+    let (_scene, g) = _content("sts2");
+    let blitz = [("blitz".to_string(), 1.0)].into_iter().collect();
+    for seed in 1..=8 {
+        let mut run = Run::new(&g, "REGENT", seed, Some(&blitz), 4);
+        assert_eq!((run.hp, run.potion_slots()), (60, 2)); // (A1: 80% of 75 HP; A2: two slots)
+        let out = run.play();
+        let fights: Vec<(i64, String)> = out["fights"].list().iter().map(|f| (f["floor"].int(), f["kind"].text())).collect();
+        let usual = |(floor, kind): &(i64, String)| kind == ["monster", "monster", "", "elite", "", "", "boss", ""][(*floor as usize - 2) % 8];
+        assert!(fights.iter().all(usual) && out["floor"].int() <= 24, "{fights:?}");
+    }
+}
+
 /// A run's line as the card-table tests write it.
 fn table_run(floor: i64, picks: Value, lean: f64) -> Value {
     json!({"game": "sts2", "character": "SILENT", "floor": floor, "won": false, "picks": picks, "knobs": {}, "model_lean": lean})

@@ -1090,7 +1090,7 @@ pub fn encounter(run: &mut Run, kind: &str) -> Vec<Foe> {
     let act = _act(run);
     let pool_name = if kind == "monster" {
         run.fights_in_act += 1;
-        if run.fights_in_act <= act["weak_fights"].int() {
+        if run.fights_in_act <= if run.blitz { 1 } else { act["weak_fights"].int() } {
             "weak"
         } else {
             "normal"
@@ -1147,7 +1147,7 @@ pub fn _spec(key: &str, asc: i64) -> Rc<Spec> {
 
 /// `_new(key, n, run, slot=0, alone=False, hp=None)`.
 pub fn _new(key: &str, n: i64, run: &mut Run, slot: i64, alone: bool, hp: Option<i64>) -> Foe {
-    let spec = _spec(key, run.asc);
+    let spec = _spec(key, if run.blitz { crate::sim::blitz::foe_asc(run.asc) } else { run.asc });
     let hp = match hp {
         Some(hp) => hp,
         None => run.rng.randint(spec.hp.0, spec.hp.1),

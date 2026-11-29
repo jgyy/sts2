@@ -52,8 +52,9 @@ crate::tunables! {
     /// by little costs this less what it takes him under by, in points of damage (2026-11-28, model runs: 1,536 against 1,505
     /// of 2,723 fights met at the same HP; 100 was worse; 0: off)
     pub CHAMP_HOLD: f64 = 40.0;
-    /// a card that makes us Vulnerable (the first game's Berserk) puts half again on this turn's blows when we are not already
-    /// (2026-11-28: an Ironclad on 48 HP played Berserk into the reborn Awakened One's 44 and died to 66; off: as before)
+    /// a card that makes us Vulnerable (the first game's Berserk), or a Fungi Beast's death (Spore Cloud), puts half again on this
+    /// turn's blows when we are not already (2026-11-28: an Ironclad on 48 HP played Berserk into the reborn Awakened One's 44 and
+    /// died to 66; 2026-11-29: Fungi Beasts killed by Poison or a Lightning orb, 6 expected and 9 lost; off: as before)
     pub SELF_VULN: bool = true;
     /// the first game's Barricade (Spheric Guardian) is not Burrowed: its Block stays, but breaking it Stuns nothing (2026-11-28: a
     /// Defect with 4 Defends and 3 Lightning orbs took 12x2 for nothing, the orbs read as Stunning it; off: read as Burrowed, as before)
@@ -158,8 +159,10 @@ macro_rules! enemy {
             pub fn to_json(&self) -> Value {
                 let mut out = Map::new();
                 $(out.insert(stringify!($name).into(), EnemyField::put(&self.$name));)*
-                if !self.barricade {
-                    out.remove("barricade"); // (as the records older than it have it)
+                for (field, set) in [("barricade", self.barricade), ("spores", self.spores)] {
+                    if !set {
+                        out.remove(field); // (as the records older than it have it)
+                    }
                 }
                 Value::Object(out)
             }
@@ -298,6 +301,8 @@ enemy! {
     shifting: f64 = 0.0;
     /// Fading: it leaves by itself in a few turns, long before its HP runs out (`_progress`)
     fading: bool = false;
+    /// Spore Cloud (the first game's Fungi Beast): its death makes us Vulnerable before the others hit (SELF_VULN)
+    spores: bool = false;
 }
 
 impl Enemy {
@@ -719,6 +724,7 @@ pub fn read_enemies(state: &Value) -> Vec<Enemy> {
             // (as its intent shows the blow: with our Vulnerable and Wrath in it)
             shifting: if SHIFTING.get() && _has_power(e, "SHIFTING") { (if _has_power(player, "VULNERABLE") { 1.5 } else { 1.0 }) * (if player["stance"].text().to_uppercase() == "WRATH" { 2.0 } else { 1.0 }) } else { 0.0 },
             fading: SHIFTING.get() && _has_power(e, "FADING"),
+            spores: SELF_VULN.get() && _has_power(e, "SPORE_CLOUD"),
             blast: if crate::fight::eruption::ERUPTION.get() && (!spent || intents.iter().map(intent_damage).sum::<i64>() == 0) { _stacks(e, "STEAM_ERUPTION") } else { 0 },
             ..Enemy::default()
         });

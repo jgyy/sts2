@@ -248,3 +248,24 @@ fn test_lightning_orbs_do_not_hide_a_blow() {
     };
     assert_eq!((got(true).as_deref(), got(false)), (Some("play_card"), None)); // (off: as it played)
 }
+
+/// A Fungi Beast that dies makes us Vulnerable (Spore Cloud 2) before the others hit (2026-11-29: killed by Poison or a Lightning
+/// orb at the end of our turn, 6 expected and 9 lost, 5 and 9 behind a Shelled Parasite's 5x2).
+#[test]
+fn test_a_fungi_beast_poisoned_to_death_makes_the_next_blow_half_again() {
+    let _case = sts1_case();
+    let mut s = Screens::new();
+    let beast = |hp: i64, poison: i64| json!({"id": "FungiBeast", "name": "Fungi Beast", "current_hp": hp, "max_hp": 24, "block": 0, "intent": "BUFF",
+                                               "powers": [{"id": "Spore Cloud", "amount": 2}, {"id": "Poison", "amount": poison}]});
+    let worm = json!({"id": "JawWorm", "name": "Jaw Worm", "current_hp": 40, "max_hp": 40, "block": 0, "powers": [], "intent": "ATTACK", "move_adjusted_damage": 10, "move_hits": 1});
+    let mut loss = |poison: i64, on: bool| {
+        s.raw = Rc::new(json!({"in_game": true, "available_commands": ["end"], "game_state": {
+            "act": 1, "floor": 7, "room_type": "MonsterRoom", "screen_type": "NONE", "room_phase": "COMBAT", "current_hp": 50, "max_hp": 70,
+            "combat_state": {"turn": 3, "player": {"current_hp": 50, "max_hp": 70, "block": 0, "energy": 0, "powers": []},
+                             "hand": [], "draw_pile": [], "discard_pile": [], "exhaust_pile": [], "monsters": [beast(3, poison), worm.clone()]}}}));
+        let _rule = battle::SELF_VULN.set(on);
+        combat::expected_end_loss(&s.combat())
+    };
+    let got = [loss(3, true), loss(1, true), loss(3, false)];
+    assert_eq!(got, [Some(15), Some(10), Some(10)]);
+}

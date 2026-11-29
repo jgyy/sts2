@@ -1083,7 +1083,7 @@ pub fn shop(state: &Value, mem: &mut Memory, key: &str) -> Vec<Action> {
                 want = if gold - price >= 60 { 2.0 } else { -1.0 };
             }
         } else if cat == "blitz" {
-            want = modes::blitz_worth(item, &mem.deck, player["hp"].int(), player["max_hp"].int());
+            want = modes::blitz_worth(item, &mem.deck, player["hp"].int(), player["max_hp"].int(), slots(player) - player["potions"].list().len() as i64);
             rated = Some(want);
         } else {
             want = -1.0;

@@ -115,31 +115,44 @@ impl Record {
 // ------------------------------------------------------------- the Blitz shop
 pub const CURSE_COST: f64 = 4.0; // what the curse of a cursed entry takes off it
 
-/// What a Blitz shop entry is worth: three free picks of six, the cursed one adding a curse to the deck.
-pub fn blitz_worth(item: &Value, deck: &[Value], hp: i64, max_hp: i64) -> f64 {
+/// What a Blitz shop entry is worth: three free picks of six, a cursed one adding a curse to the deck (TwoRelics,
+/// TwoMoreChoices, Glam, CardRewardOfEachRarity, UpgradedRareCardReward and FullHealAndMaxHp always are). `free`: empty
+/// potion slots. From model runs that picked at random (`sim run --set blitz=1 --set blitz_random_shop=1`, A5, 48,000
+/// runs, 2026-11-29): 5 + the points of boss wins an entry adds over the average one, curse and all (two parts the act 1
+/// boss, one the act 2 boss), plus CURSE_COST for a cursed one. A full heal (and 6 Max HP) before the elite is worth 60
+/// points a share of HP missing less 8.5 (+6.5 at a quarter, +30 at two thirds; it was 3.0 + 14 a share); two relics with
+/// a curse no more than one without; rare cards no more than common ones. Enchantments and Glam were played as upgrades,
+/// other characters' cards as colorless ones.
+pub fn blitz_worth(item: &Value, deck: &[Value], hp: i64, max_hp: i64, free: i64) -> f64 {
     let cursed_deck = deck.iter().any(|c| base::str_of(&c["type"]) == "Curse");
     let missing = 1.0 - hp as f64 / max_hp.max(1) as f64;
     let worth = match item["blitz_type"].as_str().unwrap_or("") {
-        "TwoRelics" => 14.0,
-        "Relic" | "UpgradedRareCardReward" => 9.0,
-        "CardRewardOfEachRarity" => 8.5,
-        "RareCardReward" => 7.5,
-        "TwoMoreChoices" => 7.0,
-        "UpgradedRareCard" | "Potions" => 6.5,
-        "CardRewards" | "Glam" => 6.0,
+        "TwoRelics" => 10.8,
+        "TwoMoreChoices" => 9.7,
+        "RandomUpgrades" => 9.0,
+        "UpgradedCardReward" => 8.9,
+        "UpgradedRareCardReward" => 8.7,
+        "CardRewards" => 8.5,
+        "CardUpgrade" => 7.9,
+        "CardEnchant" => 7.5,
+        "Relic" => 6.7,
+        "RareCardReward" => 6.2,
+        "Glam" => 5.4,
+        "UpgradedRareCard" => 5.4,
+        "CardTransform" => 5.0,
+        "EnchantedCardReward" => 4.6,
+        "CardRewardOfEachRarity" => 4.2,
+        "Potions" => 3.5 + 1.5 * free.min(2) as f64,
         "CardRemoval" => {
             if cursed_deck {
-                8.0
+                6.3
             } else {
-                6.0
+                4.3
             }
         }
-        "CardUpgrade" | "RandomUpgrades" | "UpgradedCardReward" => 5.5,
-        "CardEnchant" | "EnchantedCardReward" => 5.0,
-        "CardTransform" => 4.5,
-        "ColorlessCardReward" => 4.0,
-        "FullHealAndMaxHp" => 3.0 + 14.0 * missing,
-        _ => 3.5, // PrismaticCardReward (another character's cards), and anything new
+        "ColorlessCardReward" => 3.9,
+        "FullHealAndMaxHp" => 60.0 * missing + 0.5,
+        _ => 3.2, // PrismaticCardReward (another character's cards), and anything new
     };
     worth - if item["cursed"].truthy() { CURSE_COST } else { 0.0 }
 }
@@ -217,10 +230,12 @@ mod tests {
     #[test]
     fn a_curse_is_paid_for_only_where_it_is_worth_it() {
         let entry = |kind: &str, cursed: bool| json!({"blitz_type": kind, "cursed": cursed});
-        let worth = |kind: &str, cursed: bool, hp: i64| blitz_worth(&entry(kind, cursed), &[], hp, 80);
+        let worth = |kind: &str, cursed: bool, hp: i64| blitz_worth(&entry(kind, cursed), &[], hp, 80, 0);
         assert!(worth("TwoRelics", true, 80) > worth("Relic", false, 80));
         assert!(worth("FullHealAndMaxHp", true, 80) < 0.0); // (nothing to heal)
         assert!(worth("FullHealAndMaxHp", true, 20) > worth("CardUpgrade", false, 20));
-        assert!(blitz_worth(&entry("CardRemoval", false), &[json!({"type": "Curse"})], 80, 80) > worth("CardRemoval", false, 80));
+        assert!(blitz_worth(&entry("CardRemoval", false), &[json!({"type": "Curse"})], 80, 80, 0) > worth("CardRemoval", false, 80));
+        assert!(worth("FullHealAndMaxHp", true, 48) > worth("TwoRelics", true, 48)); // (two fifths missing: before the elite and the boss)
+        assert!(blitz_worth(&entry("Potions", false), &[], 80, 80, 2) > blitz_worth(&entry("Potions", false), &[], 80, 80, 0));
     }
 }

@@ -11,6 +11,7 @@ use crate::cards as bot_cards;
 use crate::learn;
 use crate::base::{self, JsonExt, Random};
 use crate::run::strategy;
+use crate::sim::blitz;
 use crate::sim::cards::{Card, ViewArgs};
 use crate::sim::content::{Content, Item, Nodes};
 use crate::sim::effects::Powers;
@@ -72,6 +73,7 @@ pub struct Run {
     pub fights_in_act: i64,               // (set by the game's act_start)
     pub act_id: String,                   // (Slay the Spire 2's act: OVERGROWTH, UNDERDOCKS, HIVE, GLORY)
     pub bosses: HashMap<i64, Vec<String>>, // act -> the boss drawn for it (the encounter's name)
+    pub blitz: bool,                       // Blitz (the knob `blitz`): sim/blitz.rs
 }
 
 impl Run {
@@ -83,6 +85,7 @@ impl Run {
         run.seed = seed;
         run.rng = Random::new(seed as i128);
         run.asc = ascension;
+        run.blitz = knobs.is_some_and(|k| k.get("blitz").is_some_and(|b| *b > 0.0));
         run.title = start.title.clone();
         run.max_hp = start.hp - (game.max_hp_penalty)(ascension, character);
         run.hp = (game.start_hp)(&run);
@@ -105,7 +108,11 @@ impl Run {
         for rid in &start.relics {
             run.gain_relic(rid);
         }
-        (game.setup_run)(&mut run);
+        if run.blitz {
+            blitz::setup(&mut run);
+        } else {
+            (game.setup_run)(&mut run);
+        }
         run
     }
 
@@ -139,6 +146,7 @@ impl Run {
             fights_in_act: 0,
             act_id: String::new(),
             bosses: HashMap::new(),
+            blitz: false,
         }
     }
 
@@ -153,7 +161,11 @@ impl Run {
     }
 
     pub fn r#where(&self) -> Value {
-        json!({"act": self.act, "floor": self.floor, "ascension": self.asc})
+        let mut at = json!({"act": self.act, "floor": self.floor, "ascension": self.asc});
+        if self.blitz {
+            at["mode"] = json!("blitz");
+        }
+        at
     }
 
     pub fn relic_views(&self) -> Vec<Value> {
@@ -354,7 +366,11 @@ impl Run {
         learn::set_knobs(&knobs);
         self.mem.reset_run();
         self.mem.card_stats = None;
-        (g.run_start)(self);
+        if self.blitz {
+            blitz::start(self);
+        } else {
+            (g.run_start)(self);
+        }
         let mut won = false;
         for act in 1..=g.ACTS {
             self.act = act;
@@ -384,6 +400,9 @@ impl Run {
 
     pub fn play_act(&mut self) -> bool {
         let g = self.game.clone();
+        if self.blitz {
+            return blitz::act(self);
+        }
         let nodes = (g.make_map)(self);
         let mut at: Option<(i64, i64)> = None;
         loop {
@@ -444,6 +463,8 @@ impl Run {
         match kind.as_str() {
             "Monster" | "Elite" | "Boss" => return self.fight(&kind.to_lowercase()),
             "RestSite" => self.rest_site(),
+            "Shop" if self.blitz => blitz::shop(self),
+            "Treasure" if self.blitz => blitz::treasure(self),
             "Shop" => self.shop(),
             "Treasure" => self.treasure(),
             "Event" => self.event(),
@@ -513,7 +534,7 @@ impl Run {
             Value::Object(m) => m,
             _ => Map::new(),
         };
-        let gold = (g.fight_gold)(self, kind);
+        let gold = if self.blitz { 0 } else { (g.fight_gold)(self, kind) };
         if gold != 0 {
             items.push((item(json!({"type": "gold", "gold_amount": gold})), None, None));
         }

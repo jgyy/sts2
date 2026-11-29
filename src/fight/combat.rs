@@ -1027,6 +1027,7 @@ pub fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy], args: 
     // (blast, still Weak when it comes: one turn of its Weak wears off in the Stun)
     let blast_due: Option<(i64, bool)> = foes.iter().zip(enemies).find(|(e, orig)| orig.blast > 0 && (!e.alive() || orig.spent)).map(|(e, orig)| (orig.blast, e.weak_turns >= 2));
     let kills = foes.iter().zip(enemies).filter(|(e, orig)| !e.alive() && orig.alive()).count() as i64;
+    exposed |= foes.iter().zip(enemies).any(|(e, orig)| orig.spores && orig.alive() && !e.alive()); // (Spore Cloud)
     score += 25.0 * base::fsum(foes.iter().zip(enemies).filter(|(e, orig)| !e.alive() && orig.alive()).map(|(e, _)| e.worth()));
     score += FORM_WORTH.get() * foes.iter().filter(|e| e.adapted).count() as f64; // a form beaten: that much of the fight is done
     let mut survivors: Vec<usize> = (0..foes.len()).filter(|&i| foes[i].alive()).collect();
