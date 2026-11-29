@@ -811,6 +811,24 @@ fn test_what_was_asked_when_the_game_died_is_not_asked_again_in_that_room() {
     assert!(!bot._careful());
 }
 
+#[test]
+fn test_a_crash_in_a_fight_is_not_blamed_on_an_earlier_request() {
+    let game = FakeGame::new(3, 50, 70, 22).shared();
+    let mut bot = make_bot(game.clone());
+    for _ in 0..400 {
+        if game.borrow_mut().state()["state_type"] == "monster" {
+            break;
+        }
+        bot.step().unwrap();
+    }
+    assert_eq!(game.borrow_mut().state()["state_type"], "monster");
+    // A hand-select confirm was the last request outside the fight; the bot then plays in the fight
+    bot._last_sent = Some((json!(1), json!(4), "combat_confirm_selection".to_string(), "{}".to_string()));
+    bot.step().unwrap();
+    assert!(bot._last_sent.is_none()); // (a request made in the fight clears the record)
+    assert!(!bot.note_crash()); // so nothing earlier is banned
+}
+
 // HttpClient
 // The real Client against a local HTTP server that fronts the fake game.
 

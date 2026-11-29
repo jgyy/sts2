@@ -1015,8 +1015,9 @@ impl Bot {
             if buy.as_ref().is_some_and(|buy| self._dead_buys.get(buy).copied().unwrap_or(0) >= MAX_STRIKES) {
                 continue;
             }
-            if action != "menu_select" && !in_combat(&state["state_type"]) {
-                self._last_sent = Some((act.clone(), floor.clone(), key.0.clone(), key.1.clone()));
+            if action != "menu_select" {
+                // (a request made in a fight clears the record: a crash there must not be blamed on an earlier request, such as a hand-select confirm)
+                self._last_sent = (!in_combat(&state["state_type"])).then(|| (act.clone(), floor.clone(), key.0.clone(), key.1.clone()));
             }
             let t = Instant::now();
             let result = self.client.borrow_mut().act(&action, &params);
