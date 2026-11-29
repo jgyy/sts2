@@ -480,6 +480,7 @@ mod tests {
         assert_eq!(json!([SCRY_AWAY, SCRY_STEPS]), g["scry"]);
         assert_eq!(json!(DEFAULT_PORT), g["default_port"]);
         let _game = games::playing("sts1");
+        let _older = super::super::screens::SHORT_OF_ENERGY.set(false);
         let grid = g["grid"].list();
         let (mut calls, mut sent, mut commands) = (0, 0, 0);
         for (n, script) in g["scripts"].list().iter().enumerate() {

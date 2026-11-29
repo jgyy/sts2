@@ -23,7 +23,7 @@ use crate::sim::run::{Potion, Run};
 
 pub const KEY: &str = "sts1";
 pub const ACTS: i64 = 3;
-pub const SHORT_REASON: bool = false; // (CommunicationMod marks a card it cannot pay for unplayable and says no more)
+pub const SHORT_REASON: bool = true; // (CommunicationMod only marks a card it cannot pay for unplayable; the client says why, `screens::SHORT_OF_ENERGY`)
 
 pub fn UNKNOWN_ODDS() -> IndexMap<String, f64> {
     [("Monster", 0.1), ("Shop", 0.03), ("Treasure", 0.02)].into_iter().map(|(k, v)| (k.to_string(), v)).collect()

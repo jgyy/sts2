@@ -193,6 +193,8 @@ crate::defaults! {
         pub sadness: i64,
         /// a Power's (Sadness, cards drawn) added at the start of every turn: Ennui (1, 2); Ecstasy's Joy (-1, 0) (fight/fool/sadness.rs) (the original: that pair, or the empty tuple: None here)
         pub sad_turn: Option<(i64, i64)>,
+        /// the first game's Intangible gained ("Gain 2 Intangible": every hit takes 1 HP, this enemy turn and the next; Wraith Form, Apparition, Ghost in a Jar)
+        pub intangible: i64,
     }
 }
 
@@ -747,6 +749,7 @@ pub fn _parse(card: &Value) -> CardInfo {
     let random_target = found!(r"random\s+enemy", text);
     let (aim, stretch) = (int!(r"gain\s+(\d+)\s+aim", text), int!(r"gain\s+(\d+)\s+stretch", text));
     let mantra = int!(r"gain\s+(\d+)\s+mantra", text);
+    let intangible = int!(r"gain\s+(\d+)\s+intangible", full_text); // (at once, a Power too: Wraith Form)
     let stance = match search!(r"\benter\s+(wrath|calm|divinity)\b", text) {
         Some(m) => m[1].to_uppercase(),
         None => {
@@ -861,6 +864,7 @@ pub fn _parse(card: &Value) -> CardInfo {
         mantra,
         sadness: _sadness(text),
         sad_turn: if ctype == "Power" { _sad_turn(full_text) } else { None },
+        intangible,
     }
 }
 

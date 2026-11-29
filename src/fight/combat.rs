@@ -302,6 +302,7 @@ pub fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy], args: 
     let (mut energy, mut stars, mut hp, max_hp, mut block) = (args.energy, args.stars, args.hp, args.max_hp, args.block);
     let (fight, round_no, can_block, hand_size) = (args.fight.as_str(), args.round_no, args.can_block, args.hand_size);
     let (mut card_limit, mut buffer, mut friends, mut drained) = (args.card_limit, args.buffer, args.friends, args.drained);
+    let mut intangible = 0i64; // Intangible the line gives us (any we had already is in the intents the game shows)
     let (deck, taint, pet_start) = (args.deck, args.taint, args.pet);
     let (caution, debuff_worth) = (knob("caution"), knob("debuff_worth"));
     if card_limit.is_some_and(|limit| line.len() as i64 > limit) {
@@ -846,6 +847,7 @@ pub fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy], args: 
             debris += if c.debris > 0 { c.debris } else { 0.max(10 - (hand_size - (n + 1) + drawn + debris)) };
         }
         buffer += (c.key == "BUFFER") as i64; // played now, it stops this turn's hit
+        intangible = intangible.max(c.intangible);
         exposed |= c.key == "BERSERK";
         for e in foes.iter_mut() {
             if e.slow >= 0 {
@@ -1094,7 +1096,12 @@ pub fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy], args: 
         }
     }
     let survivors: Vec<&Enemy> = survivors.iter().map(|&i| &foes[i]).collect();
-    let incoming = base::round(survivors.iter().map(|e| e.incoming + tainted * e.incoming_hits).sum::<i64>() as f64 * st.taken()) + survivors.iter().map(|e| e.fuse).sum::<i64>();
+    let mut incoming = base::round(survivors.iter().map(|e| e.incoming + tainted * e.incoming_hits).sum::<i64>() as f64 * st.taken()) + survivors.iter().map(|e| e.fuse).sum::<i64>();
+    if intangible > 0 && battle::INTANGIBLE.get() {
+        // Intangible: every hit takes 1 HP, Wrath and all (Wraith Form's second turn is left unpriced: pricing it as Block then lost 0.26 floors in
+        // model runs; it is a Power valued already, and its Dexterity loss is not)
+        incoming = survivors.iter().map(|e| (if e.incoming > 0 { e.incoming_hits.max(1) } else { 0 }) + e.fuse.min(1)).sum();
+    }
     if block <= 0 && can_block {
         block = args.bare_block;
     }

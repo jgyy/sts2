@@ -59,6 +59,9 @@ crate::tunables! {
     /// the first game's Barricade (Spheric Guardian) is not Burrowed: its Block stays, but breaking it Stuns nothing (2026-11-28: a
     /// Defect with 4 Defends and 3 Lightning orbs took 12x2 for nothing, the orbs read as Stunning it; off: read as Burrowed, as before)
     pub BARRICADE_HOLDS: bool = true;
+    /// Intangible a played card gives us (the first game's Wraith Form, Apparition, Ghost in a Jar) makes every hit 1 HP (2026-11-29: a
+    /// Silent on 6 HP held Wraith Form against a Snecko's 27 and ended the turn; off: read as nothing, as before)
+    pub INTANGIBLE: bool = true;
     /// Enrage (the first game's Gremlin Nob; Curiosity too): the Strength a Skill gives is in this turn's blow at once (2026-11-29:
     /// three Defends against a Nob on 24 took it to 33, and each had counted for its whole 5; off: only ENRAGE_PRICE, as before)
     pub ENRAGE_NOW: bool = true;

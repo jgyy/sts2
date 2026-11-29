@@ -424,3 +424,40 @@ fn test_communication_mod_is_pointed_at_the_relay() {
     assert!(written.contains("runAtGameStart=true"));
     assert!(written.contains("verbose=false")); // (every message echoed into game.log otherwise)
 }
+
+#[test]
+fn test_a_card_short_of_energy_waits_for_the_miracles_that_pay_for_it() {
+    let _case = sts1_case();
+    // 2026-11-29 10:08: a Watcher on 60 HP in Wrath before Hexaghost's 12x6 played Fasting+ (energy 3 -> 1); the game then marks
+    // Vigilance unplayable, and the planner dropped it, though the two Miracles in hand paid for it: she ended "expecting to lose 72".
+    let c = |id: &str, name: &str, kind: &str, cost: i64, playable: bool| json!({"id": id, "name": name, "type": kind, "cost": cost, "is_playable": playable, "has_target": kind == "ATTACK"});
+    let hand = [c("Miracle", "Miracle", "SKILL", 0, true), c("Miracle", "Miracle", "SKILL", 0, true), c("Strike_P", "Strike", "ATTACK", 1, true), c("Vigilance", "Vigilance", "SKILL", 2, false)];
+    let msg = json!({"in_game": true, "available_commands": ["play", "end"], "game_state": {"screen_type": "NONE", "room_phase": "COMBAT", "room_type": "MonsterRoomBoss",
+        "class": "WATCHER", "current_hp": 60, "max_hp": 86, "floor": 16, "act": 1, "ascension_level": 8, "relics": [], "potions": [],
+        "combat_state": {"turn": 2, "hand": hand, "draw_pile": [], "discard_pile": [], "exhaust_pile": [],
+            "player": {"current_hp": 60, "max_hp": 86, "block": 0, "energy": 1, "powers": [], "orbs": [], "stance": "Wrath"},
+            "monsters": [{"id": "Hexaghost", "name": "Hexaghost", "current_hp": 193, "max_hp": 250, "block": 0, "powers": [], "intent": "ATTACK", "move_adjusted_damage": 12, "move_hits": 6}]}}});
+    let state = Screens::new().translate(&msg);
+    assert!(cards::parse(&state["player"]["hand"][3]).short);
+    assert!(!cards::parse(&state["player"]["hand"][2]).short);
+    assert_eq!(combat::actions(&state)[0].0, "play_card");
+    assert!(matches!(combat::actions(&state)[0].1["card_index"].as_i64(), Some(0 | 1)), "{:?}", combat::actions(&state));
+}
+
+#[test]
+fn test_intangible_makes_every_hit_one() {
+    let _case = sts1_case();
+    // 2026-11-29 10:08:15: a Silent on 6 HP before a Snecko's 27 ended the turn with Wraith Form playable, "expecting to lose 27".
+    let s = Screens::new();
+    let wraith = s.card(&json!({"id": "Wraith Form v2", "name": "Wraith Form", "type": "POWER", "cost": 3, "is_playable": true}), Some(0), true);
+    let defend = s.card(&json!({"id": "Defend_G", "name": "Defend", "type": "SKILL", "cost": 1, "is_playable": true}), Some(1), true);
+    assert_eq!(cards::parse(&wraith).intangible, 2);
+    let state = |hand: Value, potions: Value| json!({"state_type": "monster", "run": {"act": 2, "floor": 20, "ascension": 9},
+        "player": {"hp": 6, "max_hp": 70, "block": 0, "energy": 3, "hand": hand, "potions": potions, "draw_pile": [], "discard_pile": []},
+        "battle": {"round": 4, "turn": "player", "is_play_phase": true, "enemies": [{"entity_id": "SNECKO_0", "name": "Snecko", "hp": 67, "max_hp": 120, "block": 0, "status": [], "intents": [{"type": "Attack", "label": "27"}]}]}});
+    assert_eq!(combat::actions(&state(json!([wraith, defend]), json!([])))[0], ("play_card".to_string(), json!({"card_index": 0})));
+    // ... and a Ghost in a Jar is drunk for it
+    let mut s = Screens::new();
+    s.raw = Rc::new(json!({"in_game": true, "game_state": {"potions": [{"id": "GhostInAJar", "name": "Ghost In A Jar", "can_use": true, "requires_target": false}]}}));
+    assert_eq!(combat::actions(&state(json!([defend]), json!(s.potions())))[0], ("use_potion".to_string(), json!({"slot": 0})));
+}

@@ -12,6 +12,10 @@ use super::{keys, text};
 use crate::cards::key_of;
 use crate::base::{self, JsonExt};
 
+crate::tunables! {
+    pub SHORT_OF_ENERGY: bool = true; // a hand card the game refuses for want of energy alone is said so (false: the recordings, older than it)
+}
+
 pub const CHARACTERS: [&str; 4] = ["IRONCLAD", "THE_SILENT", "DEFECT", "WATCHER"];
 pub const CHARACTER_NAMES: &[(&str, &str)] = &[("IRONCLAD", "The Ironclad"), ("THE_SILENT", "The Silent"), ("DEFECT", "The Defect"), ("WATCHER", "The Watcher")];
 
@@ -301,7 +305,20 @@ impl Screens {
             return p;
         }
         let me = &cs["player"];
-        let hand: Vec<Value> = cs["hand"].list().iter().enumerate().map(|(i, c)| self.card(c, Some(i as i64), true)).collect();
+        let energy = int_or(&me["energy"], 0);
+        let hand: Vec<Value> = cs["hand"]
+            .list()
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                let mut card = self.card(c, Some(i as i64), true);
+                if SHORT_OF_ENERGY.get() && !card["can_play"].truthy() && card["unplayable_reason"].is_null() && c["cost"].int() > energy {
+                    // (as STS2 says it: a Miracle or Plasma played first may still pay for it)
+                    card["unplayable_reason"] = json!("EnergyCostTooHigh");
+                }
+                card
+            })
+            .collect();
         let draw: Vec<Value> = cs["draw_pile"].list().iter().map(|c| self.card(c, None, false)).collect();
         let orbs: Vec<&Value> = me["orbs"].list().iter().filter(|o| !matches!(base::str_of(&o["id"]).as_str(), "Empty" | "None")).collect();
         let turn = (g["floor"].clone(), cs["turn"].clone());
@@ -771,6 +788,7 @@ mod tests {
 
     #[test]
     fn sequences() {
+        let _older = SHORT_OF_ENERGY.set(false);
         let g = golden();
         let (mut calls, mut kinds) = (0, BTreeSet::new());
         for (s, seq) in g["sequences"].as_array().unwrap().iter().enumerate() {
