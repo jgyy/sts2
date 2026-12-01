@@ -607,6 +607,18 @@ pub fn set_time_scale(client: &mut dyn Game, scale: f64) -> Result<bool, BotErro
     Ok(true)
 }
 
+/// Draw `fps` frames a second (negative: the screen's refresh rate) and only process the others (the mod's McpMod.Pace.cs): the
+/// game steps several times between two pictures, so a fast clock stays smooth. For this session.
+pub fn set_render_fps(client: &mut dyn Game, fps: f64) -> Result<bool, BotError> {
+    let result = client.act("set_render_fps", &json!({"fps": fps}))?;
+    if _failed(&result) {
+        log_warning!(log, "could not set the render rate ({}); re-run scripts/install_mod.sh to update the mod", base::str_of(&result["error"]));
+        return Ok(false);
+    }
+    log_info!(log, "drawing {} frames a second{}", base::str_of(&result["render_fps"]), if fps < 0.0 { " (the screen's rate)" } else { "" });
+    Ok(true)
+}
+
 /// Under systemd, Steam and the game get a scope of their own: restarting the bot's service leaves them running.
 pub fn _detached(argv: &[String]) -> Vec<String> {
     if environ_or("INVOCATION_ID").is_some() && which("systemd-run").is_some_and(|w| !w.is_empty()) {
@@ -752,6 +764,9 @@ impl Host for Sts2Host {
         if sup.time_scale != 0.0 && sup.time_scale != 1.0 && set_time_scale(&mut *client.borrow_mut(), sup.time_scale)? {
             sup.bot.time_scale = sup.time_scale; // the bot keeps it set: the game resets it
         }
+        if sup.render_fps != 0.0 {
+            set_render_fps(&mut *client.borrow_mut(), sup.render_fps)?;
+        }
         Ok(())
     }
 }
@@ -769,6 +784,8 @@ crate::defaults! {
         pub small_window: bool,
         pub fullscreen: bool = true,
         pub time_scale: f64 = 1.0,
+        /// frames drawn a second (0: every frame the game processes; negative: the screen's refresh rate)
+        pub render_fps: f64,
         pub boot_timeout: f64 = 240.0,
         pub outage_grace: f64 = 45.0,
         pub heal_mod: bool = true,
@@ -786,6 +803,7 @@ pub struct Supervisor {
     pub small_window: bool,
     pub fullscreen: bool,
     pub time_scale: f64,
+    pub render_fps: f64,
     pub boot_timeout: f64,
     pub outage_grace: f64,
     pub heal_mod: bool,
@@ -803,7 +821,7 @@ impl Supervisor {
     /// `Supervisor(bot, client, *, host=None, launch_cmd=DEFAULT_LAUNCH, manage_game=True, fast_mode="instant", light_graphics=True,
     /// small_window=False, fullscreen=True, time_scale=1.0, boot_timeout=240.0, outage_grace=45.0, heal_mod=True)`.
     pub fn new(bot: Bot, client: SharedGame, args: SupervisorArgs) -> Supervisor {
-        let SupervisorArgs { host, launch_cmd, manage_game, fast_mode, light_graphics, small_window, fullscreen, time_scale, boot_timeout, outage_grace, heal_mod } = args;
+        let SupervisorArgs { host, launch_cmd, manage_game, fast_mode, light_graphics, small_window, fullscreen, time_scale, render_fps, boot_timeout, outage_grace, heal_mod } = args;
         let host: Rc<dyn Host> = host.unwrap_or_else(|| Rc::new(Sts2Host));
         let heal_mod = heal_mod && manage_game && host.heals_mod();
         Supervisor {
@@ -817,6 +835,7 @@ impl Supervisor {
             small_window,
             fullscreen,
             time_scale,
+            render_fps,
             boot_timeout,
             outage_grace,
             heal_mod,

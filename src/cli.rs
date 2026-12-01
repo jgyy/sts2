@@ -25,6 +25,11 @@ pub static log: Logger = Logger::new("sts2bot");
 // (x3 to x6 made no difference while the bot's 0.2 s waits and the mod's 27 ms state builds held up every turn; with both cut, 2026-11-25: x6;
 // 2026-11-26, the user: "x16 the speed for both sts1 and sts2" (the mod allows up to 20).)
 pub const DEFAULT_TIME_SCALE: f64 = 16.0;
+// 2026-12-01, the user: smoother frames, to try the clock at x60, drawn at the screen's 165 a second. The game drew every frame it
+// processed, 150-280 a second on one core; drawing only the screen's rate (-1) and processing the rest leaves it several steps
+// between two pictures. With the mod's other two changes that day (see McpMod.Pace.cs) frames of 20 ms or more went from 40% of
+// the time to 15%. The mod takes a clock up to x100.
+pub const DEFAULT_RENDER_FPS: f64 = -1.0;
 // The first game's clock, through our own mod (games/sts1/speedmod.rs). It runs at 240 frames a second there, so even x10
 // leaves each frame the time step of a 24 fps game: the game's logic sees nothing unusual. (x8 until 2026-11-25: its enemy
 // turns, 0.5-0.7 s, were then most of the time a round takes.)
@@ -774,6 +779,7 @@ pub struct Args {
     pub host: String,
     pub port: Option<i64>,
     pub character: String,
+    pub ascension: Option<i64>,
     pub runs: Option<i64>,
     pub first: Option<String>,
     pub no_tuning: bool,
@@ -784,6 +790,7 @@ pub struct Args {
     pub small_window: bool,
     pub windowed: bool,
     pub time_scale: f64,
+    pub render_fps: f64,
     pub sts1_time_scale: f64,
     pub stuck_timeout: f64,
     pub poll: f64,
@@ -805,6 +812,7 @@ pub fn parser() -> Parser {
     ap.add(Opt::new(&["--character"], Kind::Str, Val::Str("auto".into())).help(
         "\"auto\" and \"random\" play a character with the lowest ascension unlocked (drawn at random among those on that level), always at the highest ascension it has unlocked; or a character id (e.g. IRONCLAD; THE_SILENT, DEFECT or WATCHER in sts1), or \"cycle\" over unlocked ones (default: auto)",
     ));
+    ap.add(Opt::new(&["--ascension"], Kind::Int, Val::None).metavar("LEVEL").help("play only the standard game at this ascension (or the highest unlocked below it), the characters taking turns (default: climb, every run at the highest ascension unlocked, Blitz and Dread in their turn)"));
     ap.add(Opt::new(&["--runs"], Kind::Int, Val::None).help("stop after this many runs (default: never stop)"));
     ap.add(Opt::new(&["--first"], Kind::Str, Val::None).metavar("CHARACTER").help("with --character auto: play this character until it has earned all of its own epochs, then carry on as usual"));
     ap.add(Opt::new(&["--no-tuning"], Kind::Flag, Val::Bool(false)).help("always play with the default settings instead of trying variations and learning from the results"));
@@ -823,6 +831,9 @@ pub fn parser() -> Parser {
         "how many times faster the game's clock runs, set through the mod for the session (default: {}; 1 leaves it alone)",
         g(DEFAULT_TIME_SCALE)
     )));
+    ap.add(Opt::new(&["--render-fps"], Kind::Float, Val::Float(DEFAULT_RENDER_FPS)).metavar("FPS").help(
+        "frames Slay the Spire 2 draws a second; the frames between are processed without drawing, which keeps a fast clock smooth (default: the screen's refresh rate; 0 draws every frame)",
+    ));
     ap.add(Opt::new(&["--sts1-time-scale"], Kind::Float, Val::Float(DEFAULT_STS1_TIME_SCALE)).help(format!(
         "the same for the first Slay the Spire, through the bot's own ModTheSpire mod (default: {}; 1 leaves it alone)",
         g(DEFAULT_STS1_TIME_SCALE)
@@ -855,6 +866,7 @@ pub fn parse_args(argv: &[String]) -> Result<Args, Exit> {
         host: text("host").unwrap_or_default(),
         port: int("port"),
         character: text("character").unwrap_or_default(),
+        ascension: int("ascension"),
         runs: int("runs"),
         first: text("first"),
         no_tuning: flag("no_tuning"),
@@ -865,6 +877,7 @@ pub fn parse_args(argv: &[String]) -> Result<Args, Exit> {
         small_window: flag("small_window"),
         windowed: flag("windowed"),
         time_scale: float("time_scale"),
+        render_fps: float("render_fps"),
         sts1_time_scale: float("sts1_time_scale"),
         stuck_timeout: float("stuck_timeout"),
         poll: float("poll"),
@@ -970,9 +983,13 @@ pub fn try_main(args: Vec<String>) -> Result<i32, Exit> {
         Some(first) if !first.is_empty() && args.character.to_lowercase() == "auto" => format!("auto:{first}"),
         _ => args.character.clone(),
     };
-    let mut bot = Bot::new(Rc::clone(&client), BotArgs { character, log_dir: Some(log_dir.clone()), poll: args.poll, stuck_timeout: args.stuck_timeout, tune: !args.no_tuning, ..Default::default() });
+    let mut bot = Bot::new(Rc::clone(&client), BotArgs { character, ascension: args.ascension, log_dir: Some(log_dir.clone()), poll: args.poll, stuck_timeout: args.stuck_timeout, tune: !args.no_tuning, ..Default::default() });
     if args.game == "sts1" {
         (bot.room_pause, bot.room_poll) = (0.0, 0.03); // (see Bot::new: CommunicationMod already waits for the game)
+    } else {
+        // The game now runs 1,500-2,300 frames a second (McpMod.Pace.cs) and answers within one: the 0.03 s before each look
+        // for what an action did and the 0.08 s between looks in an enemy's turn were half of every 65 ms step (2026-12-01).
+        (bot.change_poll, bot.fight_poll) = (0.012, 0.03);
     }
     let mut sup = Supervisor::new(
         bot,
@@ -986,6 +1003,7 @@ pub fn try_main(args: Vec<String>) -> Result<i32, Exit> {
             small_window: args.small_window,
             fullscreen: !args.windowed,
             time_scale: args.time_scale,
+            render_fps: if args.game == "sts1" || args.full_graphics { 0.0 } else { args.render_fps },
             ..Default::default()
         },
     );

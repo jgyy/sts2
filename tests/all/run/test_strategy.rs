@@ -784,6 +784,29 @@ fn test_embarks_at_the_highest_unlocked_ascension() {
 }
 
 #[test]
+fn test_a_pinned_ascension_is_played_by_every_character_in_turn() {
+    let mut s = character_select(&[("IRONCLAD", false), ("SILENT", false)]);
+    let recent = strings(&["The Silent", "The Ironclad", "The Silent"]);
+    let mut mem = Memory { max_ascension: table(&[("IRONCLAD", 10), ("SILENT", 9)]), pin_ascension: Some(0), recent, ..Memory::new() };
+    // The Silent is a level behind, but the levels do not count: the Ironclad played longest ago.
+    assert_eq!(strategy::menu(&s, &mut mem, "auto")[0], act("menu_select", json!({"option": "IRONCLAD"})));
+    mem.character_selected = true;
+    (s["ascension"], s["max_ascension"]) = (json!(10), json!(10));
+    assert_eq!(strategy::menu(&s, &mut mem, "auto")[0], act("set_ascension", json!({"level": 0})));
+    s["ascension"] = json!(0);
+    assert_eq!(strategy::menu(&s, &mut mem, "auto")[0], act("menu_select", json!({"option": "confirm"})));
+    // The level is not on screen yet: wait for it rather than embark on whatever the game remembers.
+    s.as_object_mut().unwrap().shift_remove("ascension");
+    assert_eq!(strategy::menu(&s, &mut mem, "auto")[0], act("menu_select", json!({"option": "IRONCLAD"})));
+    // A level not unlocked yet: the highest one below it.
+    (mem.pin_ascension, s["ascension"], s["max_ascension"]) = (Some(5), json!(0), json!(3));
+    assert_eq!(strategy::menu(&s, &mut mem, "auto")[0], act("set_ascension", json!({"level": 3})));
+    // Only the standard game is played.
+    let menu = json!({"state_type": "menu", "menu_screen": "singleplayer", "options": ["standard", "blitz", "dread"]});
+    assert_eq!(strategy::menu(&menu, &mut mem, "auto"), [act("menu_select", json!({"option": "standard"}))]);
+}
+
+#[test]
 fn test_auto_rotates_among_the_lowest_by_who_played_longest_ago() {
     let ids = ["IRONCLAD", "THE_SILENT", "DEFECT"];
     let levels = [("IRONCLAD", 0), ("THE_SILENT", 0), ("DEFECT", 3)];

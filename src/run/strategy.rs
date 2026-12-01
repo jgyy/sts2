@@ -30,6 +30,13 @@ pub const POTION_SWAP: f64 = 6.0; // how much more a potion on offer must be wor
 
 crate::tunables! {
     pub ELITE_FLOOR: f64 = 0.35; // share of Max HP under which an elite is never chosen while there is another way on
+    /// Elites at a low ascension in Slay the Spire 2 (FIGHT_COST and `elite_worth` are from Ascension 7-9). At Ascension 0 an act 1 elite
+    /// takes a fifth of Max HP and kills 1 time in 100, an act 2 one a quarter and 3-5 in 100; model runs won more the more they fought
+    /// (2026-12-01, 6,000 an arm: 25.5% at 0.25 elites a run, 29.0% at 1.9 with these, 30.4% at 2.8), act 3's apart. Fades to none at EASE_BELOW.
+    pub ELITE_COST: f64 = 0.6; // an act 1-2 elite's HP cost on the route, as a share of FIGHT_COST's
+    pub ELITE_MORE: f64 = 12.0; // added to what an act 1-2 elite is worth on the route (the `elite_worth` setting)
+    pub EASE_BELOW: i64 = 5; // the ascension from which elites are costed as recorded
+    pub UPG_W: f64 = 1000.0;
     /// The first game's Emerald Key (user, 2026-11-28: "focus even more to get key"; 0: all of this off): from EMERALD_HOLD of
     /// Max HP up the route keeps the burning elite in reach, whatever the path values say, taking the best way through it, and
     /// steps into it from EMERALD_GO; below that the values decide. In act 3 (the last chance) from EMERALD_LAST_HOLD and
@@ -78,6 +85,7 @@ crate::defaults! {
         pub upgrade_gain: Option<UpgradeGain>, // callable(card) -> what its upgrade adds, or None if unknown
         pub over_waits: i64,            // looks at an end-of-run summary that is still animating
         pub max_ascension: IndexMap<String, i64>, // character id -> highest unlocked ascension
+        pub pin_ascension: Option<i64>, // `--ascension`: every run is a standard one at this level, the characters in turn
         pub ascension_waits: i64,       // times we held off embarking for the ascension level to show
         pub epochs: IndexMap<String, String>, // epoch id -> state, from the game's profile
         pub last_result: String,        // "win" or "loss": how the run on the end screen went (set when it is recorded)
@@ -105,7 +113,6 @@ impl Memory {
     }
 }
 
-
 // ------------------------------------------------------------- test hooks
 thread_local! {
     static DECK_VALUE: RefCell<Option<Rc<dyn Fn(&Value) -> f64>>> = const { RefCell::new(None) };
@@ -113,6 +120,13 @@ thread_local! {
     static CARD_SELECT: RefCell<Option<Rc<dyn Fn(&Value, &mut Memory) -> Vec<Action>>>> = const { RefCell::new(None) };
     static UNKNOWN_COST_NOW: RefCell<Option<IndexMap<i64, f64>>> = const { RefCell::new(None) };
     static SESSION: Cell<Option<i64>> = const { Cell::new(None) };
+    static EASE: Cell<f64> = const { Cell::new(0.0) };
+}
+
+/// How much of ELITE_COST and ELITE_MORE applies (1 at Ascension 0; 0 from EASE_BELOW, in the first game, and with no ascension on screen); set by the screens that walk the map.
+fn note_ease(state: &Value) {
+    let asc = as_int(&state["run"]["ascension"]).filter(|_| crate::games::active() == "sts2");
+    EASE.with(|e| e.set(asc.map_or(0.0, |asc| (1.0 - asc as f64 / EASE_BELOW.get().max(1) as f64).clamp(0.0, 1.0))));
 }
 
 /// Puts the earlier `deck_value` back when dropped.
@@ -315,7 +329,7 @@ pub fn menu(state: &Value, mem: &mut Memory, character: &str) -> Vec<Action> {
     }
     if screen == "singleplayer" {
         let offered: Vec<String> = lower.keys().cloned().collect();
-        let mode = mem.modes.next(&offered, &mem.max_ascension);
+        let mode = if mem.pin_ascension.is_some() { "standard" } else { mem.modes.next(&offered, &mem.max_ascension) };
         return if mode == "standard" { pick(&[mode]) } else { pick(&[mode, "standard"]) };
     }
     if screen == "character_select" {
@@ -323,8 +337,9 @@ pub fn menu(state: &Value, mem: &mut Memory, character: &str) -> Vec<Action> {
         // The lowest in this mode first: standard by the ascension unlocked (then a win at it), epochs owed before that.
         let mode = modes::of(state);
         let unlocked = |id: &str| mem.max_ascension.iter().find(|(k, _)| k.to_uppercase() == id.to_uppercase()).map_or(0, |(_, v)| *v);
-        let levels: IndexMap<String, i64> = ids.iter().map(|id| (id.clone(), mem.modes.level(mode, id, unlocked(id)))).collect();
-        let (epochs, recent) = if mode == "standard" { (Some(&mem.epochs), &mem.recent[..]) } else { (None, mem.modes.recent.get(mode).map_or(&[][..], |r| &r[..])) };
+        let pin = mem.pin_ascension.filter(|_| mode == "standard");
+        let levels: IndexMap<String, i64> = ids.iter().map(|id| (id.clone(), if pin.is_some() { 0 } else { mem.modes.level(mode, id, unlocked(id)) })).collect();
+        let (epochs, recent) = if mode == "standard" { (Some(&mem.epochs).filter(|_| pin.is_none()), &mem.recent[..]) } else { (None, mem.modes.recent.get(mode).map_or(&[][..], |r| &r[..])) };
         let want = choose_character(character, &ids, mem.runs_finished, Some(&levels), epochs, Some(recent));
         let select: Vec<Action> = match &want {
             Some(w) if !w.is_empty() => vec![act_("menu_select", json!({"option": w}))],
@@ -336,10 +351,15 @@ pub fn menu(state: &Value, mem: &mut Memory, character: &str) -> Vec<Action> {
         }
         // Every run is played at the highest ascension the character (in Blitz: everyone) has unlocked: a win there unlocks the next.
         let (top, now) = (as_int(&state["max_ascension"]), as_int(&state["ascension"]));
-        let raise_asc: Vec<Action> = match (top, now) {
-            (Some(top), Some(now)) if now != top => vec![act_("set_ascension", json!({"level": state["max_ascension"]}))],
+        let goal = top.map(|top| pin.map_or(top, |pin| pin.min(top)));
+        let raise_asc: Vec<Action> = match (goal, now) {
+            (Some(goal), Some(now)) if now != goal => vec![act_("set_ascension", json!({"level": if pin.is_some() { json!(goal) } else { state["max_ascension"].clone() }}))],
             _ => vec![],
         };
+        if pin.is_some() && raise_asc.is_empty() {
+            mem.ascension_waits += (now != goal) as i64; // (a pinned level is never embarked on unseen: the screen must show it first, not for ever)
+            return if now != goal && mem.ascension_waits <= 20 { select } else { [embark, select].concat() };
+        }
         // The levels of a character just picked show a moment later (embarking before then starts at ascension 0): wait, not for ever.
         let wanted = want.as_deref().unwrap_or("None").to_uppercase();
         let mut known = 0;
@@ -645,13 +665,15 @@ pub fn path_value<S: AsRef<str>>(rooms: &[(S, Option<i64>)], hp: f64, max_hp: i6
             if let (false, Some(late), Some(row)) = (elite, late, row) {
                 cost *= if row >= LATE_ROW { late.1 } else { late.0 };
             }
+            let ease = if elite && act <= 2 { EASE.with(|e| e.get()) } else { 0.0 };
+            cost *= 1.0 - (1.0 - ELITE_COST.get()) * ease;
             if !elite && act >= 2 && hp < 0.3 * max {
                 score -= if act >= 3 { 14.0 } else { 10.0 }; // the same for an ordinary fight met badly hurt (a run ended is 30 here)
             } else if !elite && act >= 2 && hp < 0.6 * max {
                 score -= if act >= 3 { 3.0 } else { 1.5 };
             }
             hp -= cost * harsh;
-            score += if elite { knob("elite_worth") } else { 1.0 };
+            score += if elite { knob("elite_worth") + ELITE_MORE.get() * ease } else { 1.0 };
             gold += if elite { 30 } else { 15 };
             if hp <= 0.0 {
                 score -= 30.0; // this is where the run ends, on average
@@ -730,6 +752,7 @@ fn _burning_after(nodes: &IndexMap<(i64, i64), Value>, key: (i64, i64), seen: &m
 }
 
 pub fn map_screen(state: &Value, mem: &mut Memory) -> Vec<Action> {
+    note_ease(state);
     let m = &state["map"];
     let options = m["next_options"].list();
     if options.is_empty() {
@@ -923,6 +946,7 @@ pub fn card_reward(state: &Value, mem: &mut Memory) -> Vec<Action> {
 
 // ---------------------------------------------------------------- rest site
 pub fn rest_site(state: &Value, mem: &mut Memory) -> Vec<Action> {
+    note_ease(state);
     let rs = &state["rest_site"];
     let opts: Vec<Value> = rs["options"].list().iter().filter(|o| get_or_true(o, "is_enabled")).cloned().collect();
     let (player, hp_now, max_hp) = _vitals(state);
@@ -1148,10 +1172,16 @@ pub fn _pick_order(cards: &[Value], prompt: &str, screen_type: &str, gain: Optio
             // A good card we play often, and an upgrade that does a lot for it (capped, and little for a card we hardly play).
             let g = gain.and_then(|gain| gain(c));
             let v = deck_value(c);
-            match g {
+            let old = match g {
                 None => v,
                 Some(g) => 0.6 * v + (if 12.0 < g { 12.0 } else { g }) * (if v >= 2.5 { 1.0 } else { 0.3 }),
-            }
+            };
+            // (trial) UPG_TABLE: a file of what each card's upgrade did at the last boss in model runs
+            thread_local! { static TABLE: Option<HashMap<String, f64>> = std::env::var("UPG_TABLE").ok().map(|p| serde_json::from_str(&std::fs::read_to_string(p).expect("the table")).expect("json")); }
+            TABLE.with(|t| match t {
+                Some(t) => UPG_W.get() * (t.get(&base::str_of(&c["name"])).copied().unwrap_or(0.1) - 0.1) + old,
+                None => old,
+            })
         };
 
         let ranked = sorted_by(if fresh.is_empty() { cards.to_vec() } else { fresh }, rank, true);

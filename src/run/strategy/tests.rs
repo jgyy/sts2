@@ -76,6 +76,7 @@ fn mem_of(j: &Value, gain: UpgradeGain) -> Memory {
             _ => None,
         },
         potion_swaps: j["potion_swaps"].list().iter().map(|kn| (where_of(&kn[0]), kn[1].as_i64().unwrap())).collect(),
+        pin_ascension: None,
     }
 }
 
@@ -136,7 +137,7 @@ fn replay(text: &str) -> usize {
         let case = resolve(case, blobs);
         let name = case["fn"].s();
         let _game = games::playing(case["game"].s());
-        let _newer = (EMERALD_HOLD.set(0.0), crate::run::sphere::SPHERE_AIM.set(false)); // (the recordings are older than these rules)
+        let _newer = (EMERALD_HOLD.set(0.0), crate::run::sphere::SPHERE_AIM.set(false), ELITE_MORE.set(0.0), ELITE_COST.set(1.0)); // (the recordings are older than these rules)
         let knob: IndexMap<String, f64> = case["knob"].entries().map(|(k, v)| (k.clone(), v.float())).collect();
         let before = learn::knobs();
         learn::set_knobs(&knob);

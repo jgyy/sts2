@@ -39,11 +39,14 @@ git -C "$BUILD_DIR" reset --quiet
 git -C "$BUILD_DIR" clean --quiet -f -- '*.cs'
 git -C "$BUILD_DIR" checkout --quiet --force --detach "$COMMIT"
 
-# Small additions the bot needs on top of the pinned commit (scripts/mod_patches).
+# What the bot adds on top of the pinned commit. Its own code is in scripts/mod/*.cs: more parts of the mod's
+# partial class, copied in beside the mod's files. scripts/mod_patches/*.patch holds only what has to change
+# inside the mod's own files (after editing those in .build/STS2MCP: git -C .build/STS2MCP diff > the patch).
 for patch in "$(dirname "$0")"/mod_patches/*.patch; do
     [[ -e "$patch" ]] || continue
     git -C "$BUILD_DIR" apply "$(cd "$(dirname "$patch")" && pwd)/$(basename "$patch")"
 done
+cp "$(dirname "$0")"/mod/*.cs "$BUILD_DIR/"
 
 dotnet build "$BUILD_DIR/STS2_MCP.csproj" -c Release -o "$BUILD_DIR/out" \
     -p:STS2GameDir="$GAME_DIR" --nologo -v quiet

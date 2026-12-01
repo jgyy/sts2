@@ -170,6 +170,8 @@ impl std::fmt::Display for Progress {
 /// The keyword arguments of `Bot(client, ...)`, with the original's defaults.
 pub struct BotArgs {
     pub character: String,
+    /// every run a standard one at this ascension, the characters in turn (None: climb, as `character` says)
+    pub ascension: Option<i64>,
     pub log_dir: Option<PathBuf>,
     pub poll: f64,
     pub settle: f64,
@@ -184,7 +186,7 @@ pub struct BotArgs {
 
 impl Default for BotArgs {
     fn default() -> Self {
-        BotArgs { character: "auto".to_string(), log_dir: None, poll: 0.4, settle: 3.0, stuck_timeout: 300.0, tune: false, clock: None, sleep: None }
+        BotArgs { character: "auto".to_string(), ascension: None, log_dir: None, poll: 0.4, settle: 3.0, stuck_timeout: 300.0, tune: false, clock: None, sleep: None }
     }
 }
 
@@ -199,6 +201,7 @@ pub struct Bot {
     pub room_pause: f64,
     pub room_poll: f64,
     pub fight_poll: f64,
+    pub change_poll: f64, // seconds between looks for what an action did (0.03 until 2026-12-01: half of every step at a fast clock)
     pub _seen: (f64, Option<Value>), // (when, state) the last wait for an action to show ended on
     pub settle: f64,
     pub travel_settle: f64,
@@ -265,7 +268,7 @@ pub struct Bot {
 impl Bot {
     /// `Bot(client, character="auto", log_dir=None, poll=0.4, settle=3.0, stuck_timeout=300.0, tune=False, clock=time.monotonic, sleep=time.sleep)`.
     pub fn new(client: SharedGame, args: BotArgs) -> Bot {
-        let BotArgs { character, log_dir, poll, settle, stuck_timeout, tune, clock, sleep } = args;
+        let BotArgs { character, ascension, log_dir, poll, settle, stuck_timeout, tune, clock, sleep } = args;
         let clock: Box<dyn Fn() -> f64> = clock.unwrap_or_else(|| Box::new(both::monotonic));
         let sleep: Box<dyn Fn(f64)> = sleep.unwrap_or_else(|| {
             Box::new(|seconds| {
@@ -275,6 +278,7 @@ impl Bot {
 
         let runs = log_dir.as_ref().map(|d| d.join("runs.jsonl"));
         let mut mem = Memory::new();
+        mem.pin_ascension = ascension;
         let card_stats = Rc::new(RefCell::new(learn::CardStats::new(log_dir.as_ref().map(|d| d.join("card_stats.json")))));
         mem.card_stats = Some(card_stats.clone());
         if let Some(runs) = &runs {
@@ -308,6 +312,7 @@ impl Bot {
             room_pause: ROOM_PAUSE,
             room_poll: ROOM_POLL,
             fight_poll: FIGHT_POLL,
+            change_poll: 0.03,
             _seen: (0.0, None),
             settle,
             travel_settle: 8.0,
@@ -944,7 +949,7 @@ impl Bot {
             };
         let mut changed = false;
         // Ask less often while a room loads (a state request walks the scene being rebuilt; rapid polling crashed the game).
-        let mut pause = (if leave.is_some() || slow { self.room_poll } else { 0.03 }).min(self.poll);
+        let mut pause = (if leave.is_some() || slow { self.room_poll } else { self.change_poll }).min(self.poll);
         if self._careful() {
             pause = pause.max(0.5);
         }
@@ -1242,7 +1247,7 @@ mod tests {
         let _playing = crate::games::playing(game);
         strategy::set_session(Some(12345)); // (the draw of who plays next: as the recorder set it)
         learn::set_knobs(&learn::defaults(Some(game)));
-        let _older = (crate::fight::battle::BARRICADE_HOLDS.set(false), crate::run::sphere::SPHERE_AIM.set(false)); // (the recordings are older than these rules)
+        let _older = (crate::fight::battle::BARRICADE_HOLDS.set(false), crate::run::sphere::SPHERE_AIM.set(false), strategy::ELITE_MORE.set(0.0), strategy::ELITE_COST.set(1.0)); // (the recordings are older than these rules)
         for op in g["pre"].list() {
             assert!(op[0] == "tunable" && op[1] == "SKIP_THRESHOLD");
             crate::run::decks::SKIP_THRESHOLD.set_forever(op[2].as_f64().unwrap());

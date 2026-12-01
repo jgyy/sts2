@@ -1,5 +1,5 @@
 diff --git a/McpMod.Actions.cs b/McpMod.Actions.cs
-index 2553f3f..c0c3cb4 100644
+index 2553f3f..9f14af7 100644
 --- a/McpMod.Actions.cs
 +++ b/McpMod.Actions.cs
 @@ -362,8 +362,10 @@ public static partial class McpMod
@@ -36,7 +36,18 @@ index 2553f3f..c0c3cb4 100644
          {
              treasureUI.ProceedButton.ForceClick();
              return new Dictionary<string, object?> { ["status"] = "ok", ["message"] = "Proceeding from treasure room" };
-@@ -665,6 +668,23 @@ public static partial class McpMod
+@@ -645,6 +648,10 @@ public static partial class McpMod
+ 
+             var holder = holders[index];
+             string cardName = SafeGetText(() => holder.CardModel?.Title) ?? "unknown";
++            // sts2bot: the screen drops a click that comes within 350 ms of its opening (SelectHolder, by the wall
++            // clock, so a faster game clock does not shorten it): every such choice stood for half a second
++            // until the bot clicked again. For this click the screen has been open since the game started.
++            chooseScreen.GetType().GetField("_openedTicks", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.SetValue(chooseScreen, 0UL);
+             holder.EmitSignal(NCardHolder.SignalName.Pressed, holder);
+ 
+             return new Dictionary<string, object?>
+@@ -665,6 +672,23 @@ public static partial class McpMod
          if (overlay is not NCardGridSelectionScreen screen)
              return Error("No card selection screen is open");
  
@@ -60,7 +71,7 @@ index 2553f3f..c0c3cb4 100644
          // Check all preview containers (upgrade uses UpgradeSinglePreviewContainer / UpgradeMultiPreviewContainer,
          // NDeckCardSelectScreen uses PreviewContainer with %PreviewConfirm)
          foreach (var containerName in new[] { "%UpgradeSinglePreviewContainer", "%UpgradeMultiPreviewContainer", "%PreviewContainer" })
-@@ -689,7 +709,8 @@ public static partial class McpMod
+@@ -689,7 +713,8 @@ public static partial class McpMod
          // Try main confirm button
          var mainConfirm = screen.GetNodeOrNull<NConfirmButton>("Confirm")
                            ?? screen.GetNodeOrNull<NConfirmButton>("%Confirm");
@@ -70,7 +81,7 @@ index 2553f3f..c0c3cb4 100644
          {
              mainConfirm.ForceClick();
              return new Dictionary<string, object?>
-@@ -947,7 +968,7 @@ public static partial class McpMod
+@@ -947,7 +972,7 @@ public static partial class McpMod
          int index = indexElem.GetInt32();
  
          var holders = FindAll<NTreasureRoomRelicHolder>(relicCollection)
@@ -79,7 +90,16 @@ index 2553f3f..c0c3cb4 100644
              .ToList();
  
          if (index < 0 || index >= holders.Count)
-@@ -1094,14 +1115,19 @@ public static partial class McpMod
+@@ -955,6 +980,8 @@ public static partial class McpMod
+ 
+         var holder = holders[index];
+         string relicName = SafeGetText(() => holder.Relic?.Model?.Title) ?? "unknown";
++        // sts2bot: as on the choose-a-card screen, a pick within 200 ms of the chest opening is dropped (PickRelic).
++        relicCollection.GetType().GetField("_openedTicks", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.SetValue(relicCollection, 0UL);
+         holder.ForceClick();
+ 
+         return new Dictionary<string, object?>
+@@ -1094,14 +1121,19 @@ public static partial class McpMod
          gameOver ??= FindAll<NGameOverScreen>(tree.Root).FirstOrDefault(IsNodeVisible);
          if (gameOver != null)
          {
@@ -103,7 +123,7 @@ index 2553f3f..c0c3cb4 100644
                  return result;
  
              var returnMethod = gameOver.GetType().GetMethod(
-@@ -1112,7 +1138,7 @@ public static partial class McpMod
+@@ -1112,7 +1144,7 @@ public static partial class McpMod
              if (returnMethod != null)
              {
                  returnMethod.Invoke(gameOver, null);
@@ -112,7 +132,7 @@ index 2553f3f..c0c3cb4 100644
              }
  
              return Error("Game-over main_menu option is not available");
-@@ -1181,6 +1207,25 @@ public static partial class McpMod
+@@ -1181,6 +1213,25 @@ public static partial class McpMod
              if (string.Equals(option, "advance", System.StringComparison.OrdinalIgnoreCase) ||
                  string.Equals(option, "proceed", System.StringComparison.OrdinalIgnoreCase))
              {
@@ -138,7 +158,7 @@ index 2553f3f..c0c3cb4 100644
                  // Check for timeline tutorial screen (first-time "Proceed" button).
                  var tutorial = FindFirst<NTimelineTutorial>(tree.Root);
                  if (tutorial != null && IsNodeVisible(tutorial))
-@@ -1223,8 +1268,8 @@ public static partial class McpMod
+@@ -1223,8 +1274,8 @@ public static partial class McpMod
                          closeClickable.ForceClick();
                          return new Dictionary<string, object?> { ["status"] = "ok", ["message"] = "Closed epoch inspect screen" };
                      }
@@ -149,7 +169,7 @@ index 2553f3f..c0c3cb4 100644
                  }
  
                  // Check for queued unlock screens.
-@@ -1232,12 +1277,49 @@ public static partial class McpMod
+@@ -1232,12 +1283,49 @@ public static partial class McpMod
                  if (queuedUnlockResult != null)
                      return queuedUnlockResult;
  
@@ -200,7 +220,7 @@ index 2553f3f..c0c3cb4 100644
                          ["pending_epoch_ids"] = unrevealedEpochs,
                          ["manual_action_required"] = true,
                          ["done"] = true
-@@ -1286,8 +1368,16 @@ public static partial class McpMod
+@@ -1286,8 +1374,16 @@ public static partial class McpMod
  
          // Character select can outlive or be mounted separately from NMainMenu,
          // so handle it before main-menu-specific routing.
@@ -219,7 +239,7 @@ index 2553f3f..c0c3cb4 100644
          {
              return ExecuteCharacterSelectMenuOption(charSelect, option, seed);
          }
-@@ -1316,10 +1406,12 @@ public static partial class McpMod
+@@ -1316,10 +1412,12 @@ public static partial class McpMod
                      "standard" => "_standardButton",
                      "daily" => "_dailyButton",
                      "custom" => "_customButton",
@@ -233,7 +253,7 @@ index 2553f3f..c0c3cb4 100644
  
                  return ClickMenuButtonField(spSubmenu, fieldName, $"Selected {option}", $"Option '{option}' is not available (locked)");
              }
-@@ -1371,12 +1463,7 @@ public static partial class McpMod
+@@ -1371,12 +1469,7 @@ public static partial class McpMod
  
              // Main menu buttons
              var normalizedMainMenuOption = option.ToLowerInvariant();
@@ -247,7 +267,7 @@ index 2553f3f..c0c3cb4 100644
  
              var menuFieldName = normalizedMainMenuOption switch
              {
-@@ -1578,7 +1665,7 @@ public static partial class McpMod
+@@ -1578,7 +1671,7 @@ public static partial class McpMod
      }
  
      private static Dictionary<string, object?> ExecuteCharacterSelectMenuOption(
@@ -256,7 +276,7 @@ index 2553f3f..c0c3cb4 100644
          string option,
          string? seed)
      {
-@@ -1621,14 +1708,14 @@ public static partial class McpMod
+@@ -1621,14 +1714,14 @@ public static partial class McpMod
              if (!string.IsNullOrWhiteSpace(seed))
              {
                  seed = seed.Trim();
@@ -273,185 +293,21 @@ index 2553f3f..c0c3cb4 100644
                  }
                  catch (System.Exception ex)
                  {
-diff --git a/McpMod.CrashGuards.cs b/McpMod.CrashGuards.cs
-new file mode 100644
-index 0000000..72c1f84
---- /dev/null
-+++ b/McpMod.CrashGuards.cs
-@@ -0,0 +1,160 @@
-+using System;
-+using System.Threading.Tasks;
-+using Godot;
-+using HarmonyLib;
-+
-+namespace STS2_MCP;
-+
-+public static partial class McpMod
-+{
-+    // The Punch Off event opens with two creatures punching each other in a
-+    // visual-only combat room. In game v0.111 that animation crashes the game
-+    // natively every time (Signal '_internal_spine_objects_invalidated' is
-+    // already connected, then a crash in MegaSpine SetAnimation), on entering
-+    // the event and again on every resume of the save. Skipping the animation
-+    // leaves the event itself as it is.
-+    private static void TryApplyCrashGuards()
-+    {
-+        var harmony = new Harmony("com.sts2mcp.crashguards");
-+        try
-+        {
-+            var type = AccessTools.TypeByName("MegaCrit.Sts2.Core.Models.Events.PunchOff");
-+            var method = type == null ? null : AccessTools.Method(type, "PunchEachOther");
-+            if (method == null)
-+            {
-+                GD.Print("[STS2 MCP] Crash guard skipped: PunchOff.PunchEachOther not found");
-+            }
-+            else
-+            {
-+                harmony.Patch(method, prefix: new HarmonyMethod(typeof(McpMod), nameof(SkipPunchOffAnimation)));
-+                GD.Print("[STS2 MCP] Crash guard on: Punch Off animation is skipped");
-+            }
-+        }
-+        catch (Exception ex)
-+        {
-+            GD.Print($"[STS2 MCP] Crash guard skipped: {ex.GetType().Name}: {ex.Message}");
-+        }
-+
-+        // The merchant's dialogue for a purchase that failed throws for a status it has no
-+        // lines for (ArgumentOutOfRangeException in MerchantDialogueSet.GetPurchaseSuccessLines,
-+        // "Actual value was FailureOutOfStock"). The relic Lord's Parasol buys the whole shelf in
-+        // a loop of its own; when one item on it is already gone, that exception comes out of
-+        // LordsParasol.PurchaseEverything and the game dies, at the shop door of the save, on
-+        // every resume. A line of dialogue is not worth that: the exception is dropped.
-+        foreach (var name in new[] { "ShowForPurchaseAttempt" })
-+        {
-+            try
-+            {
-+                var type = AccessTools.TypeByName("MegaCrit.Sts2.Core.Nodes.Screens.Shops.NMerchantDialogue");
-+                var method = type == null ? null : AccessTools.Method(type, name);
-+                if (method == null)
-+                {
-+                    GD.Print($"[STS2 MCP] Crash guard skipped: NMerchantDialogue.{name} not found");
-+                    continue;
-+                }
-+                harmony.Patch(method, finalizer: new HarmonyMethod(typeof(McpMod), nameof(DropException)));
-+                GD.Print($"[STS2 MCP] Crash guard on: merchant dialogue ({name}) cannot throw");
-+            }
-+            catch (Exception ex)
-+            {
-+                GD.Print($"[STS2 MCP] Crash guard skipped: {ex.GetType().Name}: {ex.Message}");
-+            }
-+        }
-+
-+        // A card flying to a pile leaves a trail (NCardTrail, a Line2D): CreatePoint fills the gap to
-+        // the last point with one point every 48 pixels, `for (d = 48f; d < dist - 12f; d += 48f)`.
-+        // When the card's position is infinite (or so far off that a float no longer moves by 48)
-+        // that loop never ends: the list grows until "OutOfMemoryException: Array dimensions exceeded
-+        // supported range" and the game stands still, answering pings and nothing else (2026-11-28
-+        // 10:21, a Ceremonial Beast fight at 16 times the clock). Such a point is left out.
-+        try
-+        {
-+            var type = AccessTools.TypeByName("MegaCrit.Sts2.Core.Nodes.Vfx.NCardTrail");
-+            var method = type == null ? null : AccessTools.Method(type, "CreatePoint");
-+            if (method == null)
-+            {
-+                GD.Print("[STS2 MCP] Crash guard skipped: NCardTrail.CreatePoint not found");
-+            }
-+            else
-+            {
-+                harmony.Patch(method, prefix: new HarmonyMethod(typeof(McpMod), nameof(SkipWildTrailPoint)));
-+                GD.Print("[STS2 MCP] Crash guard on: card trails skip points out of range");
-+            }
-+        }
-+        catch (Exception ex)
-+        {
-+            GD.Print($"[STS2 MCP] Crash guard skipped: {ex.GetType().Name}: {ex.Message}");
-+        }
-+
-+        // These screens ease positions with Lerp(from, to, delta * k), k = 4 to 36, with no upper bound,
-+        // and delta is the frame's time on the game clock: at 16 times the clock a frame slower than
-+        // 1/96 s makes delta * 12 > 2, every step overshoots by more than it was off, and the position
-+        // runs away to infinity and NaN. The card grid then reallocates a row it does not have and the
-+        // game dies (ArgumentOutOfRangeException in NCardGrid.ReallocateAbove: 6 of the crash dumps of
-+        // 26-28 November 2026, among them Brain Leech's five-card screen). For these nodes only, a
-+        // frame's step is at most that of a 30 fps game at normal speed.
-+        int capped = 0;
-+        foreach (var name in new[]
-+        {
-+            "Cards.NCardGrid", "GodotExtensions.NScrollableContainer", "CommonUi.NDropdownContainer",
-+            "Screens.NRewardsScreen", "Screens.Map.NMapScreen", "Screens.Shops.NMerchantHand",
-+            "Screens.Timeline.NSlotsContainer", "Vfx.NSovereignBladeVfx", "Combat.NTargetingArrow",
-+        })
-+        {
-+            try
-+            {
-+                var type = AccessTools.TypeByName("MegaCrit.Sts2.Core.Nodes." + name);
-+                var method = type == null ? null : AccessTools.DeclaredMethod(type, "_Process");
-+                if (method == null)
-+                {
-+                    GD.Print($"[STS2 MCP] Crash guard skipped: {name}._Process not found");
-+                    continue;
-+                }
-+                harmony.Patch(method, prefix: new HarmonyMethod(typeof(McpMod), nameof(CapFrameStep)));
-+                capped++;
-+            }
-+            catch (Exception ex)
-+            {
-+                GD.Print($"[STS2 MCP] Crash guard skipped: {ex.GetType().Name}: {ex.Message}");
-+            }
-+        }
-+        GD.Print($"[STS2 MCP] Crash guard on: frame step capped on {capped} easing nodes");
-+    }
-+
-+    private const double MaxFrameStep = 1.0 / 30.0;
-+
-+    private static void CapFrameStep(ref double delta)
-+    {
-+        if (delta > MaxFrameStep)
-+            delta = MaxFrameStep;
-+    }
-+
-+    private const float TrailRange = 100000f;
-+    private static bool _wildTrailSeen;
-+
-+    // False (the point is not made) unless both coordinates are finite and within TrailRange.
-+    private static bool SkipWildTrailPoint(Vector2 pointPos)
-+    {
-+        bool sane = float.IsFinite(pointPos.X) && float.IsFinite(pointPos.Y)
-+            && Math.Abs(pointPos.X) < TrailRange && Math.Abs(pointPos.Y) < TrailRange;
-+        if (!sane && !_wildTrailSeen)
-+        {
-+            _wildTrailSeen = true;
-+            GD.Print($"[STS2 MCP] Crash guard: card trail point out of range ({pointPos.X}, {pointPos.Y}) left out");
-+        }
-+        return sane;
-+    }
-+
-+    private static Exception? DropException(Exception? __exception)
-+    {
-+        if (__exception != null)
-+            GD.Print($"[STS2 MCP] Crash guard: dropped {__exception.GetType().Name}: {__exception.Message}");
-+        return null;
-+    }
-+
-+    private static bool SkipPunchOffAnimation(ref Task __result)
-+    {
-+        __result = Task.CompletedTask;
-+        return false;
-+    }
-+}
 diff --git a/McpMod.Helpers.cs b/McpMod.Helpers.cs
-index 3eb9b38..cb634f7 100644
+index 3eb9b38..50d1d97 100644
 --- a/McpMod.Helpers.cs
 +++ b/McpMod.Helpers.cs
-@@ -435,7 +435,24 @@ public static partial class McpMod
+@@ -435,7 +435,26 @@ public static partial class McpMod
          }
      }
  
 +    // sts2bot: the scans below walk the whole scene tree three or four times, 24 of every 27 ms a state took (2026-11-25), and
-+    // a combat state is asked for every few dozen ms. A scan that found nothing is trusted for PopupScanMs of real time; any
-+    // action sent clears it (an action is what opens a popup), so a popup shows by the next look after it or within that time.
++    // a combat state is asked for every few dozen ms. A scan that found nothing is trusted for PopupScanMs of real time; a menu
++    // choice clears it (that is what opens a popup), so a popup shows by the next look after it or within that time.
++    // (Until 2026-12-01 every action cleared it and then scanned before it ran: 20 ms a card played, a quarter of the main
++    // thread's time at a fast clock and the frames that stood still. A tutorial popup that a play opens shows within two seconds.)
 +    internal static long NoPopupUntilMs;
-+    private const long PopupScanMs = 200;
++    private const long PopupScanMs = 2000;
 +
      private static Dictionary<string, object?>? BuildVisibleFtueState(Node root)
 +    {
@@ -468,83 +324,6 @@ index 3eb9b38..cb634f7 100644
      {
          var tutorialFtue = FindVisibleAcceptTutorialsFtue(root);
          if (tutorialFtue != null && IsFtueNodeActive(tutorialFtue))
-diff --git a/McpMod.Modes.cs b/McpMod.Modes.cs
-new file mode 100644
-index 0000000..3ed18cf
---- /dev/null
-+++ b/McpMod.Modes.cs
-@@ -0,0 +1,71 @@
-+using System;
-+using System.Collections.Generic;
-+using Godot;
-+using MegaCrit.Sts2.Core.Entities.Merchant;
-+using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
-+using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
-+using MegaCrit.Sts2.Core.Nodes.Screens.Blitz;
-+using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
-+using MegaCrit.Sts2.Core.Nodes.Screens.Dread;
-+
-+namespace STS2_MCP;
-+
-+// sts2bot: Blitz and Dread. Their menus are screens of their own (not NCharacterSelectScreen), laid out alike: the same
-+// character buttons, _embarkButton, _backButton and _lobby. A first visit puts an information panel over the screen.
-+public static partial class McpMod
-+{
-+    /// <summary>The character select of any mode that is on screen, or null.</summary>
-+    private static Control? FindModeScreen(Node root)
-+    {
-+        Control? screen = FindFirst<NCharacterSelectScreen>(root);
-+        if (screen != null && IsNodeVisible(screen))
-+            return screen;
-+        screen = FindFirst<NBlitzScreen>(root);
-+        if (screen != null && IsNodeVisible(screen))
-+            return screen;
-+        screen = FindFirst<NDreadScreen>(root);
-+        return screen != null && IsNodeVisible(screen) ? screen : null;
-+    }
-+
-+    private static string ModeOf(Control screen) =>
-+        screen is NBlitzScreen ? "blitz" : screen is NDreadScreen ? "dread" : "standard";
-+
-+    private static StartRunLobby? LobbyOf(Control screen) =>
-+        screen is NCharacterSelectScreen select ? select.Lobby : GetInstanceFieldValue(screen, "_lobby") as StartRunLobby;
-+
-+    /// <summary>The button that closes the Blitz or Dread information panel, if one is up.</summary>
-+    private static NClickableControl? FindModeDisclaimerConfirm(Node root)
-+    {
-+        Control? panel = FindFirst<NBlitzInfoDisclaimer>(root);
-+        if (panel == null || !IsNodeVisible(panel))
-+            panel = FindFirst<NDreadInfoDisclaimer>(root);
-+        if (panel == null || !IsNodeVisible(panel))
-+            return null;
-+        return GetInstanceFieldValue(panel, "_confirmButton") as NClickableControl;
-+    }
-+
-+    // The Blitz shop: a few picks, no gold. Its entries follow the (empty) cards, relics and potions in AllEntries, so
-+    // the index here is the one shop_purchase takes.
-+    private static void AddBlitzShopState(Dictionary<string, object?> state, MerchantInventory inventory, List<Dictionary<string, object?>> items)
-+    {
-+        if (!inventory.IsBlitzShop)
-+            return;
-+        int index = items.Count;
-+        foreach (var entry in inventory.BlitzEntries)
-+        {
-+            items.Add(new Dictionary<string, object?>
-+            {
-+                ["index"] = index++,
-+                ["category"] = "blitz",
-+                ["blitz_type"] = entry.MerchantEntryType.ToString(),
-+                ["name"] = SafeGetText(() => entry.Title),
-+                ["description"] = SafeGetText(() => entry.Description),
-+                ["cursed"] = entry.IsCursed,
-+                ["price"] = 0,
-+                ["is_stocked"] = entry.IsStocked,
-+                ["can_afford"] = true
-+            });
-+        }
-+        state["blitz_choices"] = inventory.BlitzChoicesRemaining;
-+    }
-+}
 diff --git a/McpMod.Profile.cs b/McpMod.Profile.cs
 index d429ba8..4c8ca1d 100644
 --- a/McpMod.Profile.cs
@@ -565,8 +344,29 @@ index d429ba8..4c8ca1d 100644
  
          var cards = new List<Dictionary<string, object?>>();
          foreach (var kv in progress.CardStats)
+diff --git a/McpMod.SettingsUI.cs b/McpMod.SettingsUI.cs
+index 0e6e44a..d3085d5 100644
+--- a/McpMod.SettingsUI.cs
++++ b/McpMod.SettingsUI.cs
+@@ -142,12 +142,15 @@ public static partial class McpMod
+         static void Postfix(NFastModeHoverTip __instance)
+         {
+             if (!IsInInstantModeLine(__instance)) return;
++            // sts2bot: since game v0.114 HoverTip.Id has no setter, and this threw on every settings screen built
++            // (40-58 logged exceptions a session). The tip is decoration: without the setter it is left as it is.
++            if (typeof(HoverTip).GetProperty("Id")?.GetSetMethod(true) == null) return;
+ 
+             // Build a HoverTip with custom strings via reflection
+             // (HoverTip is a record struct; Title/Description have private setters)
+             object boxed = (object)default(HoverTip);
+             var ht = typeof(HoverTip);
+-            ht.GetProperty("Id")!.SetValue(boxed, "sts2mcp_instant_mode");
++            ht.GetProperty("Id")!.GetSetMethod(true)!.Invoke(boxed, ["sts2mcp_instant_mode"]);
+             ht.GetProperty("Title")!.GetSetMethod(true)!
+                 .Invoke(boxed, ["Instant Mode"]);
+             ht.GetProperty("Description")!.GetSetMethod(true)!
 diff --git a/McpMod.StateBuilder.cs b/McpMod.StateBuilder.cs
-index 76eee84..1fdec28 100644
+index 76eee84..6066ea7 100644
 --- a/McpMod.StateBuilder.cs
 +++ b/McpMod.StateBuilder.cs
 @@ -65,7 +65,7 @@ public static partial class McpMod
@@ -902,7 +702,17 @@ index 76eee84..1fdec28 100644
          state["relics"] = relics;
  
          // Potions
-@@ -1564,7 +1606,8 @@ public static partial class McpMod
+@@ -1412,6 +1454,9 @@ public static partial class McpMod
+                 var optData = new Dictionary<string, object?>
+                 {
+                     ["index"] = index,
++                    // sts2bot: which page's option this is. Two pages of an event can show the same lone "Continue"
++                    // (Museum of Torture): without the key the state did not change and the bot stood 3 s for it to.
++                    ["text_key"] = SafeGetText(() => opt.TextKey),
+                     ["title"] = SafeGetText(() => opt.Title),
+                     ["description"] = SafeGetText(() => opt.Description),
+                     ["is_locked"] = opt.IsLocked,
+@@ -1564,7 +1609,8 @@ public static partial class McpMod
      {
          var state = new Dictionary<string, object?>();
  
@@ -912,7 +722,7 @@ index 76eee84..1fdec28 100644
          if (inventory == null)
          {
              state["items"] = new List<Dictionary<string, object?>>();
-@@ -1662,6 +1705,7 @@ public static partial class McpMod
+@@ -1662,6 +1708,7 @@ public static partial class McpMod
              });
          }
  
@@ -920,7 +730,7 @@ index 76eee84..1fdec28 100644
          state["items"] = items;
  
          var proceedButton = NMerchantRoom.Instance?.ProceedButton;
-@@ -1670,6 +1714,38 @@ public static partial class McpMod
+@@ -1670,6 +1717,38 @@ public static partial class McpMod
          return state;
      }
  
@@ -959,7 +769,7 @@ index 76eee84..1fdec28 100644
      private static Dictionary<string, object?> BuildMapState(RunState runState)
      {
          var state = new Dictionary<string, object?>();
-@@ -1739,6 +1815,9 @@ public static partial class McpMod
+@@ -1739,6 +1818,9 @@ public static partial class McpMod
          }
          state["next_options"] = nextOptions;
  
@@ -969,7 +779,7 @@ index 76eee84..1fdec28 100644
          // Full map - all nodes organized for planning
          var nodes = new List<Dictionary<string, object?>>();
  
-@@ -1933,6 +2012,12 @@ public static partial class McpMod
+@@ -1933,6 +2015,12 @@ public static partial class McpMod
          bool previewShowing = (previewSingle?.Visible ?? false)
                              || (previewMulti?.Visible ?? false)
                              || (previewGeneric?.Visible ?? false);
@@ -982,7 +792,7 @@ index 76eee84..1fdec28 100644
          state["preview_showing"] = previewShowing;
          if (previewShowing)
          {
-@@ -2313,7 +2398,8 @@ public static partial class McpMod
+@@ -2313,7 +2401,8 @@ public static partial class McpMod
          if (relicCollection?.Visible == true)
          {
              var holders = FindAll<NTreasureRoomRelicHolder>(relicCollection)
@@ -992,7 +802,7 @@ index 76eee84..1fdec28 100644
                  .ToList();
  
              var relics = new List<Dictionary<string, object?>>();
-@@ -2336,7 +2422,8 @@ public static partial class McpMod
+@@ -2336,7 +2425,8 @@ public static partial class McpMod
              state["relics"] = relics;
          }
  
@@ -1003,18 +813,38 @@ index 76eee84..1fdec28 100644
          return state;
      }
 diff --git a/McpMod.cs b/McpMod.cs
-index 3b5ed64..166db49 100644
+index 3b5ed64..33db3b5 100644
 --- a/McpMod.cs
 +++ b/McpMod.cs
-@@ -84,6 +84,7 @@ public static partial class McpMod
+@@ -84,6 +84,8 @@ public static partial class McpMod
          {
              // Optional settings UI patches should not block the HTTP bridge itself.
              TryApplyHarmonyPatches();
 +            TryApplyCrashGuards();
++            TryApplyPacePatches();
  
              // Connect to main thread process frame for action execution
              var tree = (SceneTree)Engine.GetMainLoop();
-@@ -388,7 +389,7 @@ public static partial class McpMod
+@@ -126,13 +128,18 @@ public static partial class McpMod
+ 
+     private static void ProcessMainThreadQueue()
+     {
++        PaceRendering();
++        NoteMainThread();
+         int processed = 0;
++        long began = System.Diagnostics.Stopwatch.GetTimestamp();
+         while (_mainThreadQueue.TryDequeue(out var action) && processed < 10)
+         {
+             try { action(); }
+             catch (Exception ex) { GD.PrintErr($"[STS2 MCP] Main thread action error: {ex}"); }
+             processed++;
+         }
++        if (processed > 0)
++            JobTicks += System.Diagnostics.Stopwatch.GetTimestamp() - began;
+     }
+ 
+     internal static Task<T> RunOnMainThread<T>(Func<T> func)
+@@ -388,7 +395,7 @@ public static partial class McpMod
  
          try
          {
@@ -1023,201 +853,24 @@ index 3b5ed64..166db49 100644
              var state = stateTask.GetAwaiter().GetResult();
  
              if (format == "markdown")
-@@ -449,6 +450,158 @@ public static partial class McpMod
+@@ -449,6 +456,11 @@ public static partial class McpMod
          }
  
          string action = actionElem.GetString() ?? "";
-+        NoPopupUntilMs = 0;  // (sts2bot: whatever this does may open a popup; see BuildVisibleFtueState)
++        if (action == "menu_select")
++            NoPopupUntilMs = 0;  // (sts2bot: a menu choice is what opens a popup; see BuildVisibleFtueState)
 +
-+        // sts2bot: set the animation speed for this session ("normal", "fast", "instant").
-+        // Same effect as the Fast Mode / Instant Mode tickboxes in Settings.
-+        if (action == "set_fast_mode")
-+        {
-+            try
-+            {
-+                var mode = parsed.TryGetValue("mode", out var modeElem) ? modeElem.GetString() ?? "" : "";
-+                var resultTask = RunOnMainThread(() =>
-+                {
-+                    if (!Enum.TryParse<MegaCrit.Sts2.Core.Settings.FastModeType>(mode, true, out var fastMode) ||
-+                        !Enum.IsDefined(typeof(MegaCrit.Sts2.Core.Settings.FastModeType), fastMode))
-+                        return Error($"Unknown fast mode: {mode}. Use: " +
-+                            string.Join(", ", Enum.GetNames(typeof(MegaCrit.Sts2.Core.Settings.FastModeType))).ToLowerInvariant());
-+                    var prefs = MegaCrit.Sts2.Core.Saves.SaveManager.Instance?.PrefsSave;
-+                    if (prefs == null)
-+                        return Error("Preferences are not loaded yet");
-+                    prefs.FastMode = fastMode;
-+                    return new Dictionary<string, object?>
-+                    {
-+                        ["status"] = "ok",
-+                        ["message"] = $"Fast mode set to {fastMode.ToString().ToLowerInvariant()}",
-+                        ["fast_mode"] = fastMode.ToString().ToLowerInvariant()
-+                    };
-+                });
-+                SendJson(response, resultTask.GetAwaiter().GetResult());
-+            }
-+            catch (Exception ex)
-+            {
-+                SendError(response, 500, $"Setting fast mode failed: {ex.Message}");
-+            }
++        if (TryHandleBotAction(action, parsed, response))
 +            return;
-+        }
-+
-+        // sts2bot: cheaper rendering for unattended play. Requests are answered once per
-+        // rendered frame, so a faster frame rate makes every request faster. Applies to
-+        // this session only; the saved graphics settings are not touched.
-+        if (action == "set_light_graphics")
-+        {
-+            try
-+            {
-+                int width = parsed.TryGetValue("width", out var wElem) && wElem.TryGetInt32(out var w) ? w : 960;
-+                int height = parsed.TryGetValue("height", out var hElem) && hElem.TryGetInt32(out var h) ? h : 540;
-+                bool maximize = parsed.TryGetValue("maximize", out var mElem) && mElem.ValueKind == System.Text.Json.JsonValueKind.True;
-+                bool fullscreen = parsed.TryGetValue("fullscreen", out var fElem) && fElem.ValueKind == System.Text.Json.JsonValueKind.True;
-+                var resultTask = RunOnMainThread(() =>
-+                {
-+                    var tree = (SceneTree)Engine.GetMainLoop();
-+                    double before = Engine.GetFramesPerSecond();
-+                    tree.Root.Msaa2D = Viewport.Msaa.Disabled;
-+                    tree.Root.Msaa3D = Viewport.Msaa.Disabled;
-+                    DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
-+                    Engine.MaxFps = 0;
-+                    if (fullscreen)
-+                    {
-+                        // sts2bot: borderless full screen at the desktop's size (asked for on 2026-11-24).
-+                        DisplayServer.WindowSetMode(DisplayServer.WindowMode.Fullscreen);
-+                    }
-+                    else if (maximize)
-+                    {
-+                        DisplayServer.WindowSetMode(DisplayServer.WindowMode.Maximized);
-+                    }
-+                    else if (width >= 320 && height >= 180)
-+                    {
-+                        DisplayServer.WindowSetMode(DisplayServer.WindowMode.Windowed);
-+                        DisplayServer.WindowSetSize(new Vector2I(width, height));
-+                    }
-+                    return new Dictionary<string, object?>
-+                    {
-+                        ["status"] = "ok",
-+                        ["message"] = $"Light graphics on ({(fullscreen ? "full screen" : maximize ? "maximized" : $"{width}x{height}")}, no anti-aliasing, uncapped frame rate)",
-+                        ["maximized"] = maximize || fullscreen,
-+                        ["fullscreen"] = fullscreen,
-+                        ["fps_before"] = before
-+                    };
-+                });
-+                SendJson(response, resultTask.GetAwaiter().GetResult());
-+            }
-+            catch (Exception ex)
-+            {
-+                SendError(response, 500, $"Setting light graphics failed: {ex.Message}");
-+            }
-+            return;
-+        }
-+
-+        // sts2bot: run the whole game clock faster (animations, timers, delays between enemy moves).
-+        // Applies to this session only.
-+        if (action == "set_time_scale")
-+        {
-+            try
-+            {
-+                double scale = parsed.TryGetValue("scale", out var sElem) && sElem.TryGetDouble(out var sc) ? sc : 1.0;
-+                if (scale < 0.25 || scale > 20.0)
-+                {
-+                    SendError(response, 400, "scale must be between 0.25 and 20");
-+                    return;
-+                }
-+                var resultTask = RunOnMainThread(() =>
-+                {
-+                    double before = Engine.TimeScale;
-+                    Engine.TimeScale = scale;
-+                    return new Dictionary<string, object?>
-+                    {
-+                        ["status"] = "ok",
-+                        ["message"] = $"Time scale {scale}",
-+                        ["scale_before"] = before
-+                    };
-+                });
-+                SendJson(response, resultTask.GetAwaiter().GetResult());
-+            }
-+            catch (Exception ex)
-+            {
-+                SendError(response, 500, $"Setting the time scale failed: {ex.Message}");
-+            }
-+            return;
-+        }
-+
-+        // sts2bot: choose the ascension level on the singleplayer character select screen.
-+        if (action == "set_ascension")
-+        {
-+            try
-+            {
-+                int level = parsed.TryGetValue("level", out var levelElem) && levelElem.TryGetInt32(out var parsedLevel) ? parsedLevel : -1;
-+                var resultTask = RunOnMainThread(() =>
-+                {
-+                    var tree = (SceneTree)Engine.GetMainLoop();
-+                    var charSelect = FindModeScreen(tree.Root);
-+                    if (charSelect == null)
-+                        return Error("Not on the character select screen");
-+                    var lobby = LobbyOf(charSelect);
-+                    if (lobby == null)
-+                        return Error("Character select has no lobby yet");
-+                    if (level < 0 || level > lobby.MaxAscension)
-+                        return Error($"Ascension {level} is not available (max {lobby.MaxAscension})");
-+                    lobby.SyncAscensionChange(level);
-+                    return new Dictionary<string, object?>
-+                    {
-+                        ["status"] = "ok",
-+                        ["message"] = $"Ascension set to {lobby.Ascension}",
-+                        ["ascension"] = lobby.Ascension,
-+                        ["max_ascension"] = lobby.MaxAscension
-+                    };
-+                });
-+                SendJson(response, resultTask.GetAwaiter().GetResult());
-+            }
-+            catch (Exception ex)
-+            {
-+                SendError(response, 500, $"Setting ascension failed: {ex.Message}");
-+            }
-+            return;
-+        }
  
          // Handle menu actions separately (no run required)
          if (action == "menu_select")
-@@ -480,3 +633,38 @@ public static partial class McpMod
+@@ -470,7 +482,7 @@ public static partial class McpMod
+ 
+         try
+         {
+-            var resultTask = RunOnMainThread(() => ExecuteAction(action, parsed));
++            var resultTask = RunOnMainThread(() => Prof.Time("act " + action, () => ExecuteAction(action, parsed)));
+             var result = resultTask.GetAwaiter().GetResult();
+             SendJson(response, result);
          }
-     }
- }
-+
-+/// <summary>Where a state request's time goes on the main thread (sts2bot): section totals, printed every 400 builds.</summary>
-+internal static class Prof
-+{
-+    private static readonly Dictionary<string, double[]> _t = new();
-+    private static int _builds;
-+
-+    internal static T Time<T>(string key, Func<T> f)
-+    {
-+        var sw = System.Diagnostics.Stopwatch.StartNew();
-+        try { return f(); }
-+        finally { Add(key, sw.Elapsed.TotalMilliseconds); }
-+    }
-+
-+    internal static void Add(string key, double ms)
-+    {
-+        if (!_t.TryGetValue(key, out var v)) _t[key] = v = new double[3];
-+        v[0] += ms; v[1] += 1; v[2] = Math.Max(v[2], ms);
-+    }
-+
-+    internal static Dictionary<string, object?> Build(Func<Dictionary<string, object?>> build)
-+    {
-+        var state = Time("build", build);
-+        if (++_builds % 400 == 0)
-+        {
-+            var sb = new StringBuilder("[STS2 MCP] state build ms over 400 (total/calls, mean, max): ");
-+            foreach (var kv in _t)
-+                sb.Append($"{kv.Key} {kv.Value[0]:F0}/{kv.Value[1]:F0} {kv.Value[0] / Math.Max(1, kv.Value[1]):F2} {kv.Value[2]:F1}; ");
-+            GD.Print(sb.ToString());
-+            _t.Clear();
-+        }
-+        return state;
-+    }
-+}
-+

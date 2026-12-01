@@ -631,6 +631,7 @@ fn the_supervisor_does_as_the_record_did_in_a_scripted_world() {
             small_window: a["small_window"].as_bool().unwrap_or(d_args.small_window),
             fullscreen: a["fullscreen"].as_bool().unwrap_or(d_args.fullscreen),
             time_scale: a["time_scale"].as_f64().unwrap_or(d_args.time_scale),
+            render_fps: d_args.render_fps,
             boot_timeout: a["boot_timeout"].as_f64().unwrap_or(d_args.boot_timeout),
             outage_grace: a["outage_grace"].as_f64().unwrap_or(d_args.outage_grace),
             heal_mod: a["heal_mod"].as_bool().unwrap_or(d_args.heal_mod),

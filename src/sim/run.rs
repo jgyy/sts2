@@ -308,7 +308,15 @@ impl Run {
 
     pub fn upgrade_one(&mut self) -> Option<Card> {
         let fresh: Vec<Card> = self.deck.iter().filter(|c| !c.up && !matches!(c.r#type(), "Status" | "Curse")).cloned().collect();
-        let mut c = self.choose_from_deck("upgrade", "Choose a card to Upgrade.", Some(fresh))?;
+        // (trial) x_upg 1: a random card; 2: the bot's choice, written to the run's log
+        let trial = self.knobs.get("x_upg").copied().unwrap_or(0.0);
+        let mut c = if trial == 1.0 && !fresh.is_empty() { fresh[self.rng.randrange1(fresh.len() as i64) as usize].clone() } else { self.choose_from_deck("upgrade", "Choose a card to Upgrade.", Some(fresh))? };
+        if trial > 0.0 {
+            if !self.log.contains_key("upgrades") {
+                self.log.insert("upgrades".to_string(), json!([]));
+            }
+            self.log_push("upgrades", json!([self.floor, c.key()]));
+        }
         c.up = true;
         if let Some(own) = self.deck.iter_mut().find(|d| d.uid == c.uid) {
             own.up = true;

@@ -76,12 +76,23 @@ Ctrl+C; the game saves the run and the bot resumes it next time.
 
 **Game updates** often break the mod ("Loaded 0 mods WITH ERRORS"). The bot rebuilds it before launching when the
 game files changed, and when the game's log says the mod failed; if the build fails it logs the compiler errors and
-retries later (5 minutes, then up to hourly). Fixing such a break means updating `scripts/mod_patches/sts2bot.patch`.
+retries later (5 minutes, then up to hourly). Fixing such a break means updating the bot's part of the mod:
+`scripts/mod/*.cs` are its own files (more parts of the mod's partial class, copied in by `install_mod.sh`), and
+`scripts/mod_patches/sts2bot.patch` holds only the lines changed inside the mod's own files (edit those in
+`.build/STS2MCP`, then `git -C .build/STS2MCP diff > scripts/mod_patches/sts2bot.patch`).
 
 **Unlocks.** Epochs only take effect once revealed on the Timeline, so the bot reveals them from the main menu. With
 `--character auto` (the default) it plays characters that still have epochs of their own to earn, then the one with
 the lowest ascension (rotating among equals), always at its highest unlocked ascension. It clicks through the
 end-of-run summary because that is where score epochs are earned.
+
+**One ascension only.** `--ascension 0` plays nothing but the standard game at that level (or the highest unlocked
+below it), the characters taking turns: the way to measure a win rate.
+
+**Speed.** `--time-scale` runs the game's clock faster (default 16, the mod takes up to 100). The mod draws only as
+many frames a second as the screen shows (`--render-fps`, default the screen's refresh rate) and processes the ones
+between without drawing, so the game takes several small steps between two pictures; `{"action": "perf"}` posted to
+the mod answers with the frames processed and drawn a second and the time lost to long frames.
 
 **Blitz and Dread** (`src/run/modes.rs`, v0.113+). While every character has Ascension 10 and Blitz is not yet at its
 Ascension 5, it plays Blitz only; after that Blitz and the standard game take turns until every character has won at
