@@ -987,9 +987,12 @@ pub fn try_main(args: Vec<String>) -> Result<i32, Exit> {
     if args.game == "sts1" {
         (bot.room_pause, bot.room_poll) = (0.0, 0.03); // (see Bot::new: CommunicationMod already waits for the game)
     } else {
-        // The game now runs 1,500-2,300 frames a second (McpMod.Pace.cs) and answers within one: the 0.03 s before each look
-        // for what an action did and the 0.08 s between looks in an enemy's turn were half of every 65 ms step (2026-12-01).
-        (bot.change_poll, bot.fight_poll) = (0.012, 0.03);
+        // The game now runs 1,500-2,300 frames a second (McpMod.Pace.cs) and answers within one, and what used to bring it down
+        // under quick asking is guarded in the mod (McpMod.CrashGuards.cs). So the waits made for a game at 60-200 frames are cut
+        // (2026-12-01, the user: "help edit the bot script to be even faster"): before each look for what an action did 0.03 ->
+        // 0.008 s, between looks in an enemy's turn 0.08 -> 0.02, after leaving a room 0.1 -> 0.03 and while it loads 0.06 -> 0.03,
+        // after ticking a card of a grid 0.3 -> 0.03 (five of twenty took 1.5 s).
+        (bot.change_poll, bot.fight_poll, bot.room_pause, bot.room_poll, bot.quiet_settle) = (0.008, 0.02, 0.03, 0.03, 0.03);
     }
     let mut sup = Supervisor::new(
         bot,
