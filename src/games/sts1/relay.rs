@@ -21,7 +21,7 @@ use crate::client::os_error_text;
 use crate::base::{self, JsonExt};
 
 pub const DEFAULT_PORT: u16 = 15527;
-pub const ANSWER_TIMEOUT: f64 = 20.0; // seconds to wait for the game to answer a command (an enemy turn can take a while)
+pub const ANSWER_TIMEOUT: f64 = 5.0; // seconds to wait for the game to answer a command (20 until 2026-12-03: at x60 an answer takes under a second, and a state CommunicationMod failed to notice held every action 20 s)
 
 fn localtime(format: &str) -> String {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs() as libc::time_t;

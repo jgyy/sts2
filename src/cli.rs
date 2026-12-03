@@ -974,6 +974,8 @@ pub fn try_main(args: Vec<String>) -> Result<i32, Exit> {
         }
         client = Rc::new(RefCell::new(Sts1Client::new(&args.host, port16, 30.0, Prefs::Read(Box::new(|| sts1_host::read_prefs(None))))));
         host = Some(Rc::new(sts1_host::Sts1Host::new(Some(log_dir.clone()), !args.windowed, args.sts1_time_scale)));
+        crate::games::sts1::achieve::follow(sts1_host::prefs_dir().join("STSAchievements")); // (the Steam achievements still to earn)
+
         launch_cmd = args.launch_cmd.clone().filter(|c| !c.is_empty()).unwrap_or_else(sts1_host::default_launch);
     } else {
         client = Rc::new(RefCell::new(Client::new(&args.host, port16, 15.0)));
@@ -986,6 +988,10 @@ pub fn try_main(args: Vec<String>) -> Result<i32, Exit> {
     let mut bot = Bot::new(Rc::clone(&client), BotArgs { character, ascension: args.ascension, log_dir: Some(log_dir.clone()), poll: args.poll, stuck_timeout: args.stuck_timeout, tune: !args.no_tuning, ..Default::default() });
     if args.game == "sts1" {
         (bot.room_pause, bot.room_poll) = (0.0, 0.03); // (see Bot::new: CommunicationMod already waits for the game)
+        // A command's answer is the state the game settled in, and a look is the relay's copy of it: the 0.03 s before each look
+        // were 42% of every step at x60 (2026-12-02), so the first look comes at once (as for the second game, below).
+        (bot.change_poll, bot.fight_poll, bot.quiet_settle) = (0.002, 0.02, 0.03);
+        bot.refresh_after = 3600.0; // (a fresh game every hour, between two runs: Bot::refresh_now)
     } else {
         // The game now runs 1,500-2,300 frames a second (McpMod.Pace.cs) and answers within one, and what used to bring it down
         // under quick asking is guarded in the mod (McpMod.CrashGuards.cs). So the waits made for a game at 60-200 frames are cut

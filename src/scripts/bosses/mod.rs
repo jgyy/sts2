@@ -2,6 +2,7 @@
 
 pub mod aeonfight;
 pub mod bowlfight;
+pub mod deckbench;
 pub mod giantfight;
 pub mod matriarchfight;
 pub mod queenfight;

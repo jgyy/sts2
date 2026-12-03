@@ -32,6 +32,9 @@ pub const RECENT_RUNS: usize = 40; // runs whose characters the rotation looks b
 /// Screens strategy.rs has a handler for, under the screen's own name (the map's is map_screen).
 pub const SCREENS: [&str; 14] = ["hand_select", "rewards", "card_reward", "map", "event", "rest_site", "shop", "treasure", "card_select", "bundle_select", "relic_select", "crystal_sphere", "game_over", "overlay"];
 pub const MAX_STRIKES: i64 = 2; // failed attempts before an action is shelved for the current state
+// The same action accepted this often on one floor outside a fight is a loop between two screens (2026-12-02: a boss chest
+// opened, its relics skipped, the chest shown shut again, 100 times in 40 s): shelved there for good.
+pub const REPEAT_LIMIT: i64 = 30;
 pub const FRESH: f64 = 0.05; // a state the wait for the last action fetched this recently is the next step's (one request less a play)
 pub const PACE_STEPS: i64 = 1000; // steps between pace lines in the log
 pub const ROOM_PAUSE: f64 = 0.1; // after leaving a room or buying; between looks while a room loads (StS2)
@@ -231,6 +234,10 @@ pub struct Bot {
     pub wins: i64,
     pub _strikes: HashMap<(String, String), i64>,
     pub _dead_buys: HashMap<(String, String, String), i64>, // purchases accepted that changed nothing, by (act, floor, item): never forgiven
+    pub _repeats: HashMap<(String, String, String, String), i64>, // actions accepted outside fights, by (act, floor, action, params): a loop past REPEAT_LIMIT
+    pub refresh_after: f64, // seconds a game may run before it is started afresh between two runs (0: never; set for the first game)
+    pub game_up: Option<Instant>, // when the supervisor last started the game (or first saw it)
+    pub refresh_now: bool, // a run has just ended on a game older than refresh_after: the supervisor starts it afresh
     pub _last_fp: String,
     pub _last_change: f64,
     pub _last_retry: f64,
@@ -341,6 +348,10 @@ impl Bot {
             wins: 0,
             _strikes: HashMap::new(),
             _dead_buys: HashMap::new(),
+            _repeats: HashMap::new(),
+            refresh_after: 0.0,
+            game_up: None,
+            refresh_now: false,
             _last_fp: String::new(),
             _last_change,
             _last_retry,
@@ -811,6 +822,9 @@ impl Bot {
             }
         } else if self._over_logged {
             self._over_logged = false;
+            // The game has run long enough to be started afresh, between two runs (2026-12-03: after two hours the first game's
+            // frame took ten times the work, 0.8 -> 8 ms, its worst frames 2.5 s, 4 GB held).
+            self.refresh_now = self.refresh_after > 0.0 && self.game_up.is_some_and(|t| t.elapsed().as_secs_f64() > self.refresh_after);
             self._keys_seen = None;
             self.mem.reset_run();
             self._crashed.clear();
@@ -850,6 +864,7 @@ impl Bot {
 
     /// (the original's default: `died` false.)
     pub fn _record_run(&mut self, state: &Value, died: bool) {
+        self._repeats.clear(); // (the next run's floors are new ones)
         let (p, run) = (&state["player"], &state["run"]);
         // The end screen looks the same for a win and a loss, and its HP is unreliable; the game's win counter goes up on a win.
         let (before, mut now) = (self._wins_seen, self._profile_wins());
@@ -1003,6 +1018,7 @@ impl Bot {
             // clicks sent mid-animation are ignored; try again soon
             self._last_retry = now;
             self._strikes.clear(); // give shelved actions another go
+            self.client.borrow_mut().refresh()?; // (and the state is asked for anew)
         }
 
         self._note_state(&state);
@@ -1029,6 +1045,13 @@ impl Bot {
             if buy.as_ref().is_some_and(|buy| self._dead_buys.get(buy).copied().unwrap_or(0) >= MAX_STRIKES) {
                 continue;
             }
+            // (a fight's own screens repeat for as long as it lasts: Well-Laid Plans' Retain or Nilry's Codex every turn)
+            let fight_screen = state["state_type"] == "hand_select" || state["card_reward"]["in_combat"].truthy() || action.starts_with("combat_");
+            let counted = floor.as_i64().is_some_and(|f| f > 0) && !in_combat(&state["state_type"]) && !fight_screen && !["menu_select", "choose_map_node"].contains(&action.as_str());
+            let repeat = counted.then(|| (base::json_dumps(act), base::json_dumps(floor), key.0.clone(), key.1.clone()));
+            if repeat.as_ref().is_some_and(|r| self._repeats.get(r).copied().unwrap_or(0) >= REPEAT_LIMIT) {
+                continue;
+            }
             if action != "menu_select" {
                 // (a request made in a fight clears the record: a crash there must not be blamed on an earlier request, such as a hand-select confirm)
                 self._last_sent = (!in_combat(&state["state_type"])).then(|| (act.clone(), floor.clone(), key.0.clone(), key.1.clone()));
@@ -1044,6 +1067,13 @@ impl Bot {
                 return Ok(true);
             }
             crate::log_debug!(LOG, "{} {} -> {}", action, base::repr_of(&params), base::str_of(&result["message"]));
+            if let Some(r) = repeat {
+                let n = self._repeats.entry(r).or_insert(0);
+                *n += 1;
+                if *n == REPEAT_LIMIT {
+                    crate::log_warning!(LOG, "{} {} sent {} times on this floor: a loop, not tried here again", action, base::repr_of(&params), REPEAT_LIMIT);
+                }
+            }
             self._after_success(&state, &action, &params);
             if action == "menu_select" && state["menu_screen"] == "timeline" {
                 self._after_timeline_click(&params, &result);
@@ -1105,7 +1135,7 @@ impl Bot {
 
     /// True once the requested number of runs is over and its end screen is dismissed.
     pub fn _done(&self) -> bool {
-        self.max_runs.is_some_and(|max_runs| self.runs_finished >= max_runs) && !self._over_logged
+        (self.max_runs.is_some_and(|max_runs| self.runs_finished >= max_runs) || self.refresh_now) && !self._over_logged
     }
 
     /// Play until `max_runs` runs have finished (forever if None). Told to stop (Ctrl+C, SIGTERM: `games::both::stopped()`),

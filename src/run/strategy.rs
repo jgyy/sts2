@@ -337,10 +337,11 @@ pub fn menu(state: &Value, mem: &mut Memory, character: &str) -> Vec<Action> {
         // The lowest in this mode first: standard by the ascension unlocked (then a win at it), epochs owed before that.
         let mode = modes::of(state);
         let unlocked = |id: &str| mem.max_ascension.iter().find(|(k, _)| k.to_uppercase() == id.to_uppercase()).map_or(0, |(_, v)| *v);
-        let pin = mem.pin_ascension.filter(|_| mode == "standard");
+        let climb = crate::games::sts1::achieve::climb(mem.runs_finished, &mem.max_ascension.iter().map(|(k, v)| (k.clone(), *v)).collect::<Vec<_>>()).filter(|c| mode == "standard" && ids.contains(c));
+        let pin = mem.pin_ascension.filter(|_| mode == "standard" && climb.is_none());
         let levels: IndexMap<String, i64> = ids.iter().map(|id| (id.clone(), if pin.is_some() { 0 } else { mem.modes.level(mode, id, unlocked(id)) })).collect();
         let (epochs, recent) = if mode == "standard" { (Some(&mem.epochs).filter(|_| pin.is_none()), &mem.recent[..]) } else { (None, mem.modes.recent.get(mode).map_or(&[][..], |r| &r[..])) };
-        let want = choose_character(character, &ids, mem.runs_finished, Some(&levels), epochs, Some(recent));
+        let want = climb.or_else(|| choose_character(character, &ids, mem.runs_finished, Some(&levels), epochs, Some(recent)));
         let select: Vec<Action> = match &want {
             Some(w) if !w.is_empty() => vec![act_("menu_select", json!({"option": w}))],
             _ => vec![],
@@ -859,13 +860,7 @@ pub fn _belt_full(player: &Value) -> bool {
 }
 
 /// `int(player.get("max_potion_slots") or 3)`.
-fn slots(player: &Value) -> i64 {
-    if player["max_potion_slots"].truthy() {
-        player["max_potion_slots"].int()
-    } else {
-        3
-    }
-}
+fn slots(player: &Value) -> i64 { if player["max_potion_slots"].truthy() { player["max_potion_slots"].int() } else { 3 } }
 
 pub fn rewards(state: &Value, mem: &mut Memory) -> Vec<Action> {
     let r = &state["rewards"];
@@ -910,7 +905,7 @@ pub fn card_reward(state: &Value, mem: &mut Memory) -> Vec<Action> {
         if let Some(stats) = &mem.card_stats {
             v += stats.borrow_mut().shift(&who, &base::str_of(&c["name"]), Some(_kind(c)));
         }
-        v += model_shift(&who, &c["name"].text());
+        v += model_shift(&who, &c["name"].text()) + crate::games::sts1::achieve::lean(&who, &c["name"].text());
         // The starter deck cannot kill anything quickly: an attack first (deck_fit sees to it once the deck is known).
         if mem.deck.is_empty() && act == Some(1) && mem.deck_size < 18 && base::str_of(&c["type"]) == "Attack" && v > 0.0 {
             v += 0.8;
@@ -1078,7 +1073,7 @@ pub fn shop(state: &Value, mem: &mut Memory, key: &str) -> Vec<Action> {
             want = w;
         } else if cat == "card" {
             let card = _shop_card(item);
-            let mut v = deck_value(&card) + deck_fit(&card, &mem.deck, act, mem.max_energy);
+            let mut v = deck_value(&card) + deck_fit(&card, &mem.deck, act, mem.max_energy) + crate::games::sts1::achieve::lean(&player["character"].text(), &card["name"].text());
             if let Some(stats) = &mem.card_stats {
                 // (what our own runs say of the card and of its kind, as at a card reward)
                 v += stats.borrow_mut().shift(&player["character"].text(), &base::str_of(&item["card_name"]), Some(_kind(&card)));
@@ -1449,9 +1444,7 @@ pub fn bundle_select(state: &Value, _mem: &mut Memory) -> Vec<Action> {
 pub fn relic_select(state: &Value, _mem: &mut Memory) -> Vec<Action> {
     let rs = &state["relic_select"];
     let mut out: Vec<Action> = rs["relics"].list().iter().map(|r| act_("select_relic", json!({"index": index_of(r)}))).collect();
-    if rs["can_skip"].truthy() {
-        out.push(act_("skip_relic_selection", json!({})));
-    }
+    out.extend(rs["can_skip"].truthy().then(|| act_("skip_relic_selection", json!({}))));
     out
 }
 

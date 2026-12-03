@@ -169,7 +169,8 @@ pub fn read_prefs(folder: Option<&Path>) -> Value {
     json!({"max_ascension": max_ascension, "wins": total, "locked": locked})
 }
 
-// What a game started by the bot is set to. A higher frame cap shortens every wait the game measures in frames.
+// What a game started by the bot is set to. A higher frame cap shortens every wait the game measures in frames. (Our speed
+// mod draws at the screen's refresh rate instead once the game is up: the game's own choices stop at 240.)
 pub const FRAME_CAP: i64 = 240;
 // Sound at full while the game has the focus, none while it is behind another window (the game's own Mute in Bg).
 pub const SOUND: [(&str, &str); 5] = [("Master Volume", "1.0"), ("Music Volume", "1.0"), ("Sound Volume", "1.0"), ("Ambience On", "true"), ("Mute in Bg", "true")];
@@ -379,8 +380,9 @@ impl Sts1Host {
         let mut env = None;
         let scale = if self.time_scale != 0.0 { self.time_scale } else { 1.0 };
         if cmd.contains(&format!("--mods {MODS}")) && speedmod::ensure(&game_dir(), mts_jar().as_deref()) {
-            // Our own mod: the faster game clock (Fast Mode alone left a run at 12-15 minutes), the unlocks and more state.
-            cmd = cmd.replace(&format!("--mods {MODS}"), &format!("--mods {MODS},{}", speedmod::MOD_ID));
+            // Our own mods: the faster game clock (Fast Mode alone left a run at 12-15 minutes), the unlocks and more state; and
+            // Steam achievements (2026-12-02, the user's ask).
+            cmd = cmd.replace(&format!("--mods {MODS}"), &format!("--mods {MODS},{}", speedmod::mod_ids()));
             let mut with = supervisor::environ();
             with.insert(speedmod::ENV.to_string(), base::float_g(scale));
             env = Some(with);
@@ -460,6 +462,12 @@ impl Host for Sts1Host {
 
     fn running(&self) -> bool {
         Sts1Host::running(self)
+    }
+
+    fn age(&self) -> Option<f64> {
+        let pid = _game_processes().into_iter().next()?;
+        let argv: Vec<String> = ["ps", "-o", "etimes=", "-p", &pid].iter().map(|a| a.to_string()).collect();
+        supervisor::run(&argv, None).ok()?.stdout.trim().parse().ok()
     }
 
     fn launch(&self, cmd: &str) -> Result<(), BotError> {

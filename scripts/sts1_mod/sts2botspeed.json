@@ -1,0 +1,10 @@
+{
+  "modid": "sts2botspeed",
+  "name": "sts2bot speed",
+  "author_list": ["sts2bot"],
+  "description": "For the bot: runs the game clock faster (STS2BOT_TIME_SCALE, in steps the game's logic takes in its stride) and draws at the screen's refresh rate (STS2BOT_FPS), does what the death screen's button would (unlocks, ascension, act 4), turns the player to face a target when surrounded and adds card numbers, keys, stances, who is behind and the face-up card of Match and Keep to CommunicationMod's state.",
+  "version": "1.0.0",
+  "sts_version": "12-18-2022",
+  "mts_version": "3.18.0",
+  "dependencies": []
+}

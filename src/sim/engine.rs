@@ -847,6 +847,11 @@ impl Fight {
         self.skills_turn += (ctype == "Skill") as i64;
         self.last_type = ctype;
         effects::played(self, &c);
+        // Beat of Death (the Corrupt Heart): each card played hurts us
+        let beat: i64 = self.alive().iter().map(|&i| self.foes[i].powers.get("BEAT_OF_DEATH").copied().unwrap_or(0)).sum();
+        if beat > 0 {
+            self.take(beat, None, false);
+        }
         let uid = c.uid;
         self.put_away(c);
         fool::put_back(self, uid);

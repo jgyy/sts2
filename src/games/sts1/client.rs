@@ -41,10 +41,14 @@ fn int(v: &Value) -> i64 {
     }
 }
 
-/// A fight's message whose monsters have no intent yet (CommunicationMod says "DEBUG" until the game sets them).
-/// (`msg`: null for the original's None.)
+/// A fight's message whose monsters have no intent yet (CommunicationMod says "DEBUG" until the game sets them). Not while a
+/// screen is up over the fight (2026-12-02: Nilry's Codex's choice at the end of a turn, the Champ between intents: the
+/// game never answered the "wait" and the bot hung). (`msg`: null for the original's None.)
 pub fn _intents_pending(msg: &Value) -> bool {
     if !msg.is_object() || !msg["available_commands"].list().iter().any(|c| c.as_str() == Some("wait")) {
+        return false;
+    }
+    if msg["game_state"]["screen_type"].as_str().is_some_and(|s| s != "NONE") {
         return false;
     }
     let monsters = msg["game_state"]["combat_state"]["monsters"].list();
@@ -246,11 +250,17 @@ impl Sts1Client {
             return Ok(local);
         }
         let escape = action == "use_potion" && self.screens.potions().iter().any(|p| p["escape"].truthy() && p["slot"] == params["slot"]);
-        let Some(command) = self.command(action, params) else {
+        let Some(mut command) = self.command(action, params) else {
             let shown = if params.is_object() { base::repr_of(params) } else { "{}".to_string() };
             return Ok(json!({"status": "error", "error": format!("{action} {shown} is not possible here (commands: {})", self.screens.commands().join(", "))}));
         };
-        let answer = self.send(&command)?;
+        let mut answer = self.send(&command)?;
+        if command == "start daily" && answer["status"].as_str() != Some("ok") {
+            crate::log_info!(LOG, "no Daily Climb to play now ({}): a run of our own", base::str_of(&answer["error"]));
+            super::achieve::daily_refused();
+            command = self.command(action, params).unwrap_or(command);
+            answer = self.send(&command)?;
+        }
         if answer["status"].as_str() != Some("ok") {
             if command.starts_with("start ") {
                 let who = command.split_whitespace().nth(1).unwrap_or("").to_string();
@@ -329,6 +339,9 @@ impl Sts1Client {
         if action == "menu_select" {
             let option = p["option"].text();
             if matches!(option.as_str(), "confirm" | "embark") && sc.character.as_deref().is_some_and(|c| !c.is_empty()) && cmds.contains("start") {
+                if super::achieve::daily_wanted() {
+                    return Some("start daily".to_string()); // (today's Daily Climb, by our mod: achieve.rs; `act` falls back when refused)
+                }
                 return Some(format!("start {} {}", sc.character.as_deref().unwrap_or(""), sc.ascension.unwrap_or(0)));
             }
             if matches!(option.as_str(), "main_menu" | "force_main_menu" | "continue") {
@@ -401,6 +414,16 @@ impl Sts1Client {
 impl Game for Sts1Client {
     fn state(&mut self) -> Result<Value, GameUnavailable> {
         Sts1Client::state(self)
+    }
+
+    /// CommunicationMod's "state": the game's state as it is now (2026-12-02: a rest site first seen without its options was
+    /// never sent again, and the bot waited 300 s for the restart).
+    fn refresh(&mut self) -> Result<(), GameUnavailable> {
+        let answer = self.send("state")?;
+        if answered(&answer) {
+            self.screens.translate(&answer["message"]);
+        }
+        Ok(())
     }
 
     fn act(&mut self, action: &str, params: &Value) -> Result<Value, GameUnavailable> {
@@ -555,6 +578,9 @@ mod tests {
         assert!(!_intents_pending(&fight("DEBUG", 10, true)));
         assert!(!_intents_pending(&Value::Null));
         assert!(!_intents_pending(&json!("wait")));
+        let mut codex = fight("DEBUG", 30, false);
+        codex["game_state"]["screen_type"] = json!("CARD_REWARD");
+        assert!(_intents_pending(&fight("DEBUG", 30, false)) && !_intents_pending(&codex));
         assert!(!_intents_pending(&json!({"available_commands": ["play"], "game_state": fight("DEBUG", 10, false)["game_state"]})));
     }
 

@@ -4818,7 +4818,7 @@ null,
 "mts.jar",
 "--skip-launcher",
 "--mods",
-"basemod,CommunicationMod,sts2botspeed"
+"basemod,CommunicationMod,sts2botspeed,sts2botachieve"
 ],
 "cwd": "<T>/game",
 "scale": "3",
@@ -4850,7 +4850,7 @@ null
 ],
 [
 "INFO",
-"launching game: java -jar mts.jar --skip-launcher --mods basemod,CommunicationMod,sts2botspeed"
+"launching game: java -jar mts.jar --skip-launcher --mods basemod,CommunicationMod,sts2botspeed,sts2botachieve"
 ]
 ],
 "after": {
@@ -4941,7 +4941,7 @@ false
 "-jar",
 "mts.jar",
 "--mods",
-"basemod,CommunicationMod,sts2botspeed"
+"basemod,CommunicationMod,sts2botspeed,sts2botachieve"
 ],
 "cwd": "<T>/game",
 "scale": "1",
@@ -4971,7 +4971,7 @@ null
 ],
 [
 "INFO",
-"launching game: java -jar mts.jar --mods basemod,CommunicationMod,sts2botspeed"
+"launching game: java -jar mts.jar --mods basemod,CommunicationMod,sts2botspeed,sts2botachieve"
 ]
 ],
 "after": {},
@@ -5002,10 +5002,10 @@ false
 "-jar",
 "mts.jar",
 "--mods",
-"basemod,CommunicationMod,sts2botspeed",
+"basemod,CommunicationMod,sts2botspeed,sts2botachieve",
 "--x",
 "--mods",
-"basemod,CommunicationMod,sts2botspeed"
+"basemod,CommunicationMod,sts2botspeed,sts2botachieve"
 ],
 "cwd": "<T>/game",
 "scale": "2.5",
@@ -5037,7 +5037,7 @@ null
 ],
 [
 "INFO",
-"launching game: 'my java' -jar mts.jar --mods basemod,CommunicationMod,sts2botspeed --x --mods basemod,CommunicationMod,sts2botspeed"
+"launching game: 'my java' -jar mts.jar --mods basemod,CommunicationMod,sts2botspeed,sts2botachieve --x --mods basemod,CommunicationMod,sts2botspeed,sts2botachieve"
 ]
 ],
 "after": {
@@ -5120,7 +5120,7 @@ false
 "argv": [
 "java",
 "--mods",
-"basemod,CommunicationMod,sts2botspeed,more"
+"basemod,CommunicationMod,sts2botspeed,sts2botachieve,more"
 ],
 "cwd": "<T>/game",
 "scale": "1e-05",
@@ -5156,7 +5156,7 @@ null
 ],
 [
 "INFO",
-"launching game: java --mods basemod,CommunicationMod,sts2botspeed,more"
+"launching game: java --mods basemod,CommunicationMod,sts2botspeed,sts2botachieve,more"
 ]
 ],
 "after": {
@@ -5185,7 +5185,7 @@ false
 "argv": [
 "java",
 "--mods",
-"basemod,CommunicationMod,sts2botspeed"
+"basemod,CommunicationMod,sts2botspeed,sts2botachieve"
 ],
 "cwd": "<T>/game",
 "scale": "16",
@@ -5215,7 +5215,7 @@ null
 ],
 [
 "INFO",
-"launching game: java --mods basemod,CommunicationMod,sts2botspeed"
+"launching game: java --mods basemod,CommunicationMod,sts2botspeed,sts2botachieve"
 ],
 [
 "WARNING",

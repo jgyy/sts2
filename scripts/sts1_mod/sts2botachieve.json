@@ -1,0 +1,10 @@
+{
+  "modid": "sts2botachieve",
+  "name": "sts2bot achievements",
+  "author_list": ["sts2bot"],
+  "description": "Steam achievements in a modded game: the game's achievement unlocks run as they do unmodded (none in a seeded or trial run), and those already in the game's record are sent to Steam at start.",
+  "version": "1.0.0",
+  "sts_version": "12-18-2022",
+  "mts_version": "3.18.0",
+  "dependencies": []
+}

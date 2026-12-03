@@ -36,6 +36,11 @@ pub trait Game {
     /// The game's own entry for a card we have met: its text as it is and as it is upgraded.
     fn card(&mut self, card_id: &str) -> Result<Option<Value>, GameUnavailable>;
     fn ping(&mut self) -> bool;
+    /// Have the game say its state anew, when nothing has changed for a while (the first game's CommunicationMod sends one only
+    /// when it sees a change, and can miss one).
+    fn refresh(&mut self) -> Result<(), GameUnavailable> {
+        Ok(())
+    }
 }
 
 /// `str(e)` of the OSError the original would have raised: "[Errno 111] Connection refused", "timed out".

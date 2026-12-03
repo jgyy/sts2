@@ -550,6 +550,13 @@ fn _specs() -> Table {
          vec![("spawn", mx(0, vec![Fx::named("summon", "BRONZE_ORB", 2)])), ("flail", mh(7, 2)), ("boost", M { block: 9, fx: vec![Fx::n("str", 3)], ..M::default() }), ("hyper_beam", m(45)),
               ("stunned", mk("Stun"))],
          opening(&["spawn"], cycle(&["flail", "boost", "flail", "boost", "hyper_beam", "stunned"], 0)), powers(&[("ARTIFACT", 3)]));
+    // The Corrupt Heart at Ascension 0 (act 4: only the boss bench meets it): Invincible as Hardened Shell, Beat of Death, its
+    // Debilitate first, then Blood Shots, Echo and a Buff of 2 Strength in turn (its later Buffs' extras left out).
+    spec(s, "CORRUPT_HEART", "Corrupt Heart", (750, 750),
+         vec![("debilitate", mx(0, vec![Fx::n("vuln", 2), Fx::n("weak", 2), Fx::n("frail", 2), Fx::status("DAZED", 1, "draw"), Fx::status("SLIMED", 1, "draw"),
+                                         Fx::status("WOUND", 1, "draw"), Fx::status("BURN", 1, "draw"), Fx::status("VOID", 1, "draw")])),
+              ("blood_shots", mh(2, 12)), ("echo", m(40)), ("buff", mx(0, vec![Fx::n("str", 2)]))],
+         opening(&["debilitate"], cycle(&["blood_shots", "echo", "buff"], 0)), powers(&[("HARDENED_SHELL", 300), ("BEAT_OF_DEATH", 1)]));
     spec(s, "THE_COLLECTOR", "The Collector", (282, 282),
          vec![("spawn", mx(0, vec![Fx::named("summon", "TORCH_HEAD", 2)])), ("fireball", m(18)), ("buff", M { block: 15, fx: vec![Fx::n("str_all", 3)], ..M::default() }),
               ("mega_debuff", mx(0, vec![Fx::n("weak", 3), Fx::n("vuln", 3), Fx::n("frail", 3)]))],
@@ -689,7 +696,8 @@ fn _encounters() -> HashMap<i64, HashMap<&'static str, Vec<Encounter>>> {
         ("elite", vec![keys(&["GIANT_HEAD"]), keys(&["NEMESIS"]), keys(&["REPTOMANCER", "SNAKE_DAGGER", "SNAKE_DAGGER"])]),
         ("boss", vec![keys(&["AWAKENED_ONE", "CULTIST", "CULTIST"]), keys(&["TIME_EATER"]), keys(&["DONU", "DECA"])]),
     ]);
-    HashMap::from([(1, act1), (2, act2), (3, act3)])
+    let act4 = HashMap::from([("boss", vec![keys(&["CORRUPT_HEART"])])]); // (the boss bench's)
+    HashMap::from([(1, act1), (2, act2), (3, act3), (4, act4)])
 }
 
 /// act -> pool -> list of encounters.

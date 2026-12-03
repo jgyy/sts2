@@ -704,6 +704,10 @@ pub trait Host {
     fn no_api_hint(&self) -> String;
     /// Session settings, sent each time the bot (re)connects.
     fn configure(&self, sup: &mut Supervisor) -> Result<(), BotError>;
+    /// Seconds the game's process has run (None: not known), so that a bot started later still sees how old the game is.
+    fn age(&self) -> Option<f64> {
+        None
+    }
 }
 
 /// What the supervisor needs to know about Slay the Spire 2 (calls look the module's functions up, so tests can replace them).
@@ -989,6 +993,8 @@ impl Supervisor {
         };
         while max_runs.is_none_or(|max_runs| self.bot.runs_finished < max_runs) {
             self.ensure_game().map_err(interrupted)?;
+            let age = std::time::Duration::from_secs_f64(self.host.age().unwrap_or(0.0));
+            self.bot.game_up.get_or_insert_with(|| std::time::Instant::now().checked_sub(age).unwrap_or_else(std::time::Instant::now));
             let host = Rc::clone(&self.host);
             let played = match host.configure(self) {
                 Ok(()) => match seam!(bot_run) {
@@ -998,6 +1004,10 @@ impl Supervisor {
                 Err(e) => Err(e),
             };
             match played {
+                Ok(()) if self.bot.refresh_now => {
+                    (self.bot.refresh_now, self.bot.game_up) = (false, None);
+                    self.restart_game(&format!("a fresh game after {:.0} minutes", self.bot.refresh_after / 60.0)).map_err(interrupted)?;
+                }
                 Ok(()) => {}
                 Err(BotError::Interrupted(stop)) => return Err(stop),
                 Err(BotError::GameUnavailable(e)) => {

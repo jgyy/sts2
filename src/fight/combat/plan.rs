@@ -447,6 +447,8 @@ pub fn _choose_card(state: &Value, plan: Option<&mut Plan>) -> Option<Action> {
 
 /// Ordered candidate actions for a combat state (first workable one is taken).
 pub fn actions(state: &Value) -> Vec<Action> {
+    let stalled = crate::games::sts1::achieve::stall(state); // (the attacks held back while an achievement's engine builds up)
+    let state = stalled.as_ref().unwrap_or(state);
     if LOG.enabled(Level::Debug) {
         crate::log_debug!(LOG, "combat {}", describe(state));
         if let Some(sandpit) = _sandpit(state) {
@@ -475,6 +477,9 @@ pub fn actions(state: &Value) -> Vec<Action> {
         out.push(card);
     } else if out.is_empty() && planned_loss.is_some_and(|lost| lost >= _int_or(&state["player"]["hp"], 1)) {
         out.extend(escape(&state["player"])); // dead whatever is left to do: out of the fight on a Smoke Bomb
+    }
+    if let Some(play) = crate::games::sts1::achieve::fight_play(state) {
+        out.insert(0, play); // (an achievement earned on the spot by one card: achieve.rs)
     }
     out.push(("end_turn".to_string(), json!({})));
     out

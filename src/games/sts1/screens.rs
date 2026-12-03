@@ -8,7 +8,7 @@ use std::rc::Rc;
 use indexmap::IndexMap;
 use serde_json::{json, Map, Value};
 
-use super::{keys, text};
+use super::{achieve, keys, text};
 use crate::cards::key_of;
 use crate::base::{self, JsonExt};
 
@@ -543,8 +543,8 @@ impl Screens {
             if kind == "SAPPHIRE_KEY" && !key_wanted {
                 continue; // (taking it gives up the relic beside it)
             }
-            if kind == "RELIC" && key_wanted && linked.contains(&key_of(&r["relic"]["id"].text())) {
-                continue;
+            if kind == "RELIC" && (key_wanted && linked.contains(&key_of(&r["relic"]["id"].text())) || achieve::refuses_relic(g, &key_of(&r["relic"]["id"].text()))) {
+                continue; // (or the run is to win with one relic: achieve.rs)
             }
             let mut item = json!({"index": i, "type": if kind == "STOLEN_GOLD" { "gold".to_string() } else { kind.to_lowercase() }});
             if kind == "GOLD" || kind == "STOLEN_GOLD" {
@@ -570,8 +570,14 @@ impl Screens {
         let raw = self.held();
         let g = &raw["game_state"];
         let ss = &g["screen_state"];
-        let mut cards: Vec<Value> = ss["cards"].list().iter().enumerate().map(|(i, c)| self.card(c, Some(i as i64), false)).collect();
         let fight = g["room_phase"].as_str() == Some("COMBAT");
+        // (none the run's achievement aim will not have in the deck: achieve.rs)
+        let kept = ss["cards"].list().iter().enumerate().filter(|(_, c)| fight || !achieve::refuses_card(g, c));
+        let mut cards: Vec<Value> = kept.map(|(i, c)| self.card(c, Some(i as i64), false)).collect();
+        if !fight {
+            let shown: Vec<Value> = ss["cards"].list().iter().filter(|c| !achieve::refuses_card(g, c)).cloned().collect();
+            super::rollout::prepare(g, &shown); // (the offer judged by fighting this act's boss: live only)
+        }
         if fight {
             // the Stance Potion's two choices: as the planner can weigh them (a free Skill that changes the stance)
             for c in cards.iter_mut() {
@@ -609,6 +615,16 @@ impl Screens {
             let locked = o["disabled"].truthy() || o["choice_index"].is_null();
             opts.push(json!({"index": get(o, "choice_index", &json!(-1)), "title": title, "description": desc, "is_locked": locked, "is_proceed": options.len() == 1}));
         }
+        // Options the run's achievement aim would be broken by (achieve.rs) are shut, while another stays open.
+        let event_id = key_of(&ss["event_id"].or(&ss["event_name"]).text());
+        let refused: Vec<bool> = options.iter().map(|o| achieve::refuses_option(&raw["game_state"], &event_id, &clean(&o["text"]))).collect();
+        if opts.iter().zip(&refused).any(|(o, r)| !r && !o["is_locked"].truthy()) {
+            for (o, r) in opts.iter_mut().zip(refused) {
+                if r {
+                    o["is_locked"] = json!(true);
+                }
+            }
+        }
         let mut event = json!({"event_id": key_of(&ss["event_id"].or(&ss["event_name"]).text()), "event_name": ss["event_name"],
                                "body": clean(&ss["body_text"]), "options": opts, "in_dialogue": false});
         if let Some(first) = raw["game_state"]["match_first"].as_str() {
@@ -625,6 +641,9 @@ impl Screens {
             ss["rest_options"].list().iter().enumerate().map(|(i, o)| json!({"index": i, "id": base::str_of(o).to_lowercase(), "name": base::title(&base::str_of(o)), "is_enabled": true})).collect();
         // Recall (the Ruby Key): alone when it has to be taken here, beside the rest while the key is missing (strategy::rest_site
         // takes it over an upgrade), and never by accident once the key is held or act 4 is shut.
+        if achieve::saves_gold(g) && opts.iter().any(|o| o["id"] == "toke") && g["deck"].list().len() > 5 {
+            opts.retain(|o| o["id"] == "toke" || o["id"] == "rest"); // (Peace Pipe's removal, in a Minimalist run)
+        }
         let recall: Vec<Value> = opts.iter().filter(|o| o["id"] == "recall").cloned().collect();
         if !recall.is_empty() && keys::wants_ruby(g) {
             opts = recall;
@@ -648,6 +667,10 @@ impl Screens {
         let gold = g["gold"].int();
         let mut items: Vec<Value> = vec![];
         self.shop_names = IndexMap::new();
+        // the cards on the shelf judged by fighting this act's boss, as a card reward's (live only), once a visit (a purchase leaves
+        // the rest as they were judged) and those the gold pays for alone
+        let shelf: Vec<Value> = ss["cards"].list().iter().filter(|c| !achieve::refuses_card(g, c) && c["price"].int() <= gold).cloned().collect();
+        super::rollout::prepare_once(g, &shelf);
 
         let mut add = |names: &mut IndexMap<i64, String>, cat: &str, name: String, price: &Value, fields: Vec<(String, Value)>| {
             let i = items.len() as i64;
@@ -659,16 +682,16 @@ impl Screens {
             items.push(item);
         };
 
-        for c in ss["cards"].list() {
+        for c in ss["cards"].list().iter().filter(|c| !achieve::refuses_card(g, c)) {
             let card = self.card(c, None, false);
             let fields = card.entries().map(|(k, v)| (format!("card_{k}"), v.clone())).collect();
             add(&mut self.shop_names, "card", base::str_of(&c["name"]), &c["price"], fields);
         }
-        for r in ss["relics"].list() {
+        for r in ss["relics"].list().iter().filter(|r| !achieve::refuses_relic(g, &key_of(&r["id"].text())) && !achieve::saves_gold(g)) {
             let fields = vec![("relic_id".to_string(), json!(key_of(&r["id"].text()))), ("relic_name".to_string(), r["name"].clone()), ("description".to_string(), json!(text::relic_text(&r["id"], &r["name"])))];
             add(&mut self.shop_names, "relic", base::str_of(&r["name"]), &r["price"], fields);
         }
-        for p in ss["potions"].list() {
+        for p in ss["potions"].list().iter().filter(|_| !achieve::saves_gold(g)) {
             let fields = vec![
                 ("potion_id".to_string(), json!(text::potion_key(&p["id"], &p["name"]))),
                 ("potion_name".to_string(), p["name"].clone()),
@@ -685,16 +708,23 @@ impl Screens {
     pub fn _chest(&mut self) -> Value {
         let raw = self.held();
         let ss = &raw["game_state"]["screen_state"];
-        let relics = if ss["chest_open"].truthy() { json!([]) } else { json!([{"index": 0, "name": "chest", "id": key_of(&ss["chest_type"].text())}]) };
+        // (a boss's chest stays shut in a run to win with one relic: skipping its relics leaves it shown shut, to be opened again)
+        let boss = ss["chest_type"].text() == "BossChest" && achieve::refuses_relics(&raw["game_state"]);
+        let relics = if ss["chest_open"].truthy() || boss { json!([]) } else { json!([{"index": 0, "name": "chest", "id": key_of(&ss["chest_type"].text())}]) };
         self._wrap("treasure", vec![("treasure", json!({"relics": relics, "can_proceed": true}))])
     }
 
     pub fn _boss_reward(&mut self) -> Value {
         let raw = self.held();
         let ss = &raw["game_state"]["screen_state"];
-        let mut relics: Vec<Value> = ss["relics"].list().iter().enumerate().map(|(i, r)| json!({"index": i, "id": key_of(&r["id"].text()), "name": r["name"]})).collect();
-        base::sort_by_key(&mut relics, text::boss_relic_rank);
         let can_skip = self.can("skip");
+        let g = &raw["game_state"];
+        let refused = |r: &Value| can_skip && achieve::refuses_relic(g, &key_of(&r["id"].text())); // (the run's achievement aim)
+        let mut relics: Vec<Value> = ss["relics"].list().iter().enumerate().filter(|(_, r)| !refused(r)).map(|(i, r)| json!({"index": i, "id": key_of(&r["id"].text()), "name": r["name"]})).collect();
+        base::sort_by_key(&mut relics, text::boss_relic_rank);
+        if achieve::saves_gold(g) {
+            base::sort_by_key(&mut relics, |r| !r["id"].text().eq_ignore_ascii_case("empty_cage")); // (a Minimalist run: two removals; lower case for the coverage audit)
+        }
         self._wrap("relic_select", vec![("relic_select", json!({"relics": relics, "can_skip": can_skip}))])
     }
 

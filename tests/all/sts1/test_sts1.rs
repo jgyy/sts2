@@ -403,7 +403,7 @@ fn test_the_game_is_launched_with_its_clock_sped_up_and_its_output_kept() {
         host::Sts1Host::new(Some(dir.clone()), true, 3.0).launch(&format!("java -jar mts.jar --skip-launcher --mods {}", host::MODS));
     }
     let (argv, env) = spawned.borrow_mut().take().unwrap();
-    assert!(argv.contains(&format!("{},{}", host::MODS, speedmod::MOD_ID)), "{argv:?}");
+    assert!(argv.contains(&format!("{},{}", host::MODS, speedmod::mod_ids())), "{argv:?}");
     assert_eq!(env.unwrap()[speedmod::ENV], "3");
     assert!(dir.join("game.log").exists());
     {

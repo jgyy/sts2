@@ -13,7 +13,7 @@ pub mod modelfight;
 pub mod relearn;
 pub mod roomfight;
 
-pub const NAMES: &str = "audit/coverage, audit/noeffect, audit/parse_vs_text, audit/simcards, bosses/aeonfight, bosses/bowlfight, bosses/giantfight, bosses/matriarchfight, bosses/queenfight, bosses/sadfight, bosses/subjectfight, crabfight, decklog, demon/ancients, demon/offers, demon/scaling, demonfight, fightlog, kinfight, knightfight, relearn, roomfight";
+pub const NAMES: &str = "audit/coverage, audit/noeffect, audit/parse_vs_text, audit/simcards, bosses/aeonfight, bosses/bowlfight, bosses/deckbench, bosses/giantfight, bosses/matriarchfight, bosses/queenfight, bosses/sadfight, bosses/subjectfight, crabfight, decklog, demon/ancients, demon/offers, demon/scaling, demonfight, fightlog, kinfight, knightfight, relearn, roomfight";
 
 pub fn main(args: Vec<String>) -> i32 {
     let Some(name) = args.first().cloned() else {
@@ -28,6 +28,7 @@ pub fn main(args: Vec<String>) -> i32 {
         "audit/simcards" | "audit_simcards" => audit::simcards::main(rest),
         "bosses/aeonfight" | "bosses_aeonfight" => bosses::aeonfight::main(rest),
         "bosses/bowlfight" | "bosses_bowlfight" => bosses::bowlfight::main(rest),
+        "bosses/deckbench" | "bosses_deckbench" => bosses::deckbench::main(rest),
         "bosses/giantfight" | "bosses_giantfight" => bosses::giantfight::main(rest),
         "bosses/matriarchfight" | "bosses_matriarchfight" => bosses::matriarchfight::main(rest),
         "bosses/queenfight" | "bosses_queenfight" => bosses::queenfight::main(rest),

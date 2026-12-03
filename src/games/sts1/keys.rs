@@ -15,9 +15,10 @@ pub const RUBY_HP_LAST: f64 = 0.45; // ... and the last one before the boss from
 // rest site and `strategy::rest_site` takes it wherever it would have smithed (`ruby_open`); act 3 then only has to catch the rest.
 pub const BOSS_ROW_FLOOR: i64 = 15; // floor % 17 of the row of rest sites before every boss (floors 15, 32, 49)
 
-/// The keys this run still needs (none while act 4 is shut: then a key is worth nothing).
+/// The keys this run still needs (none while act 4 is shut: then a key is worth nothing; nor in a run the act 3 boss decides,
+/// achieve.rs `keys_wanted`, nor in a Daily Climb, won at the act 3 boss).
 pub fn missing(game: &Value) -> BTreeSet<String> {
-    if !game["final_act_available"].truthy() {
+    if !game["final_act_available"].truthy() || game["daily"].truthy() || !super::achieve::keys_wanted(game) {
         return BTreeSet::new();
     }
     let held = &game["keys"];
