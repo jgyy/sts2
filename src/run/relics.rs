@@ -8,54 +8,118 @@ use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 use std::sync::LazyLock;
 
+use anyhow::anyhow;
 use indexmap::IndexMap;
 use serde_json::Value;
 
+use crate::base::{self, JsonExt};
 use crate::learn::history;
 use crate::logging::Logger;
-use crate::base::{self, JsonExt};
 
 static LOG: Logger = Logger::new("sts2bot.relics");
-pub const WIN_BONUS: i64 = 15; // as learn::WIN_BONUS: a win counts as this many floors beyond the last one
-pub const PRIOR_RUNS: f64 = 25.0; // runs a relic needs before its record counts for half
-pub const POINTS_PER_FLOOR: f64 = 1.0; // a floor further than usual, in the points of events::_ANCIENT (its ratings spread about as wide as the floors do)
-pub const MAX_SHIFT: f64 = 3.0; // a rating never moves further than this
-pub const FEW: i64 = 5; // runs of a character on an ascension band before "the usual" means anything
-pub const BAND: i64 = 2; // ascension levels taken together for "the usual"
+/// As learn::WIN_BONUS: a win counts as this many floors beyond the last one.
+const WIN_BONUS: i64 = 15;
+/// Runs a relic needs before its record counts for half.
+const PRIOR_RUNS: f64 = 25.0;
+/// A floor further than usual, in the points of events::_ANCIENT (its ratings spread about as wide as the floors do).
+const POINTS_PER_FLOOR: f64 = 1.0;
+/// A rating never moves further than this.
+pub const MAX_SHIFT: f64 = 3.0;
+/// Runs of a character on an ascension band before "the usual" means anything.
+const FEW: i64 = 5;
+/// Ascension levels taken together for "the usual".
+const BAND: i64 = 2;
 
-// The relics of the Ancients that open act 2 (Orobas, Pael, Tezcatara) and act 3 (Nonupeipe, Tanx, Vakuu), and Darv's (either); any other is Neow's.
-pub static ACT2: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+/// The relics of the Ancients that open act 2 (Orobas, Pael, Tezcatara); ACT3 those of act 3 (Nonupeipe, Tanx, Vakuu), DARV
+/// Darv's (either act); any other is Neow's.
+pub(crate) static ACT2: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     HashSet::from([
-        "ALCHEMICAL_COFFER", "ARCHAIC_TOOTH", "DRIFTWOOD", "ELECTRIC_SHRYMP", "GEAR_GLASS", "GLASS_EYE", "LICH_GLASS", "NOBLE_GLASS", "VENOM_GLASS", "PRISMATIC_GEM", "RADIANT_PEARL", "SAND_CASTLE", "PAELS_BLOOD", "PAELS_CLAW", "PAELS_EYE",
-        "PAELS_FLESH", "PAELS_GROWTH", "PAELS_HORN", "PAELS_LEGION", "PAELS_TEARS", "PAELS_TOOTH", "PAELS_WING", "BIIIG_HUG", "GOLDEN_COMPASS", "NUTRITIOUS_SOUP", "PUMPKIN_CANDLE", "SEAL_OF_GOLD", "STORYBOOK", "TOASTY_MITTENS", "TOY_BOX",
-        "VERY_HOT_COCOA", "YUMMY_COOKIE",
+        "ALCHEMICAL_COFFER",
+        "ARCHAIC_TOOTH",
+        "DRIFTWOOD",
+        "ELECTRIC_SHRYMP",
+        "GEAR_GLASS",
+        "GLASS_EYE",
+        "LICH_GLASS",
+        "NOBLE_GLASS",
+        "VENOM_GLASS",
+        "PRISMATIC_GEM",
+        "RADIANT_PEARL",
+        "SAND_CASTLE",
+        "PAELS_BLOOD",
+        "PAELS_CLAW",
+        "PAELS_EYE",
+        "PAELS_FLESH",
+        "PAELS_GROWTH",
+        "PAELS_HORN",
+        "PAELS_LEGION",
+        "PAELS_TEARS",
+        "PAELS_TOOTH",
+        "PAELS_WING",
+        "BIIIG_HUG",
+        "GOLDEN_COMPASS",
+        "NUTRITIOUS_SOUP",
+        "PUMPKIN_CANDLE",
+        "SEAL_OF_GOLD",
+        "STORYBOOK",
+        "TOASTY_MITTENS",
+        "TOY_BOX",
+        "VERY_HOT_COCOA",
+        "YUMMY_COOKIE",
     ])
 });
-pub static ACT3: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+/// See ACT2.
+pub(crate) static ACT3: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     HashSet::from([
-        "BEAUTIFUL_BRACELET", "BLESSED_ANTLER", "BRILLIANT_SCARF", "DELICATE_FROND", "DIAMOND_DIADEM", "FUR_COAT", "GLITTER", "JEWELRY_BOX", "LOOMING_FRUIT", "SIGNET_RING", "CLAWS", "CROSSBOW", "IRON_CLUB", "MEAT_CLEAVER", "SAI",
-        "SPIKED_GAUNTLETS", "TANXS_WHISTLE", "THROWING_AXE", "TRI_BOOMERANG", "WAR_HAMMER", "BLOOD_SOAKED_ROSE", "CHOICES_PARADOX", "DISTINGUISHED_CAPE", "FIDDLE", "JEWELED_MASK", "LORDS_PARASOL", "MUSIC_BOX", "PRESERVED_FOG",
+        "BEAUTIFUL_BRACELET",
+        "BLESSED_ANTLER",
+        "BRILLIANT_SCARF",
+        "DELICATE_FROND",
+        "DIAMOND_DIADEM",
+        "FUR_COAT",
+        "GLITTER",
+        "JEWELRY_BOX",
+        "LOOMING_FRUIT",
+        "SIGNET_RING",
+        "CLAWS",
+        "CROSSBOW",
+        "IRON_CLUB",
+        "MEAT_CLEAVER",
+        "SAI",
+        "SPIKED_GAUNTLETS",
+        "TANXS_WHISTLE",
+        "THROWING_AXE",
+        "TRI_BOOMERANG",
+        "WAR_HAMMER",
+        "BLOOD_SOAKED_ROSE",
+        "CHOICES_PARADOX",
+        "DISTINGUISHED_CAPE",
+        "FIDDLE",
+        "JEWELED_MASK",
+        "LORDS_PARASOL",
+        "MUSIC_BOX",
+        "PRESERVED_FOG",
         "WHISPERING_EARRING",
     ])
 });
-pub static DARV: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
-    HashSet::from([
-        "ASTROLABE", "BLACK_STAR", "CALLING_BELL", "DUSTY_TOME", "ECTOPLASM", "EMPTY_CAGE", "PHILOSOPHERS_STONE", "RUNIC_PYRAMID", "SNECKO_EYE", "SOZU", "VELVET_CHOKER",
-    ])
-});
-pub const FLOOR2: i64 = 18; // the floors acts 2 and 3 open on
-pub const FLOOR3: i64 = 34;
+/// See ACT2.
+pub(crate) static DARV: LazyLock<HashSet<&'static str>> =
+    LazyLock::new(|| HashSet::from(["ASTROLABE", "BLACK_STAR", "CALLING_BELL", "DUSTY_TOME", "ECTOPLASM", "EMPTY_CAGE", "PHILOSOPHERS_STONE", "RUNIC_PYRAMID", "SNECKO_EYE", "SOZU", "VELVET_CHOKER"]));
+/// The floor act 2 opens on.
+const FLOOR2: i64 = 18;
+/// The floor act 3 opens on.
+const FLOOR3: i64 = 34;
 
 /// One finished run of the record: (character, ascension band, floors reached with the win bonus, relics held).
-pub type Run = (String, i64, i64, BTreeSet<String>);
+type Run = (String, i64, i64, BTreeSet<String>);
 
 thread_local! {
     /// every relic an Ancient offers that we rate (events::_ANCIENT)
-    pub static _known: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+    static _known: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
     /// (character, ascension band, floors reached with the win bonus, relics held)
-    pub static _runs: RefCell<Vec<Run>> = const { RefCell::new(Vec::new()) };
-    /// relic -> [runs that held it, floors beyond the usual in total]
-    pub static _table: RefCell<IndexMap<String, [f64; 2]>> = RefCell::new(IndexMap::new());
+    static _runs: RefCell<Vec<Run>> = const { RefCell::new(Vec::new()) };
+    /// relic -> \[runs that held it, floors beyond the usual in total\]
+    pub(crate) static _table: RefCell<IndexMap<String, [f64; 2]>> = RefCell::new(IndexMap::new());
 }
 
 /// The floor a run holding `held` took this Ancient's relic on.
@@ -67,12 +131,15 @@ pub fn picked_at(relic: &str, held: &BTreeSet<String>) -> i64 {
         return FLOOR2;
     }
     if DARV.contains(relic) {
-        return if held.iter().any(|r| ACT2.contains(r.as_str())) { FLOOR3 } else { FLOOR2 }; // (one Ancient opens each act: with another act 2 relic held, Darv was the third)
+        return if held.iter().any(|r| ACT2.contains(r.as_str())) { FLOOR3 } else { FLOOR2 };
+        // (one Ancient opens each act: with another act 2 relic held, Darv was the third)
     }
     1
 }
 
-pub fn _rebuild() {
+/// The table again from every run of the record: each relic's runs, and how far beyond the usual for their character, band
+/// and the floor it was taken on they got.
+fn _rebuild() {
     _runs.with_borrow(|runs| {
         let mut by_group: IndexMap<(&str, i64), Vec<i64>> = IndexMap::new();
         for (who, band, r#final, _held) in runs {
@@ -109,20 +176,20 @@ pub fn _rebuild() {
 }
 
 /// `int(x or 0)` as the original does it, with its ValueError and TypeError as an Err.
-fn _int(x: &Value) -> Result<i64, String> {
+fn _int(x: &Value) -> anyhow::Result<i64> {
     if !x.truthy() {
         return Ok(0);
     }
     match x {
         Value::Bool(b) => Ok(*b as i64),
         Value::Number(n) => Ok(n.as_i64().unwrap_or_else(|| n.as_f64().map(base::trunc).unwrap_or(0))),
-        Value::String(s) => s.trim().parse::<i64>().map_err(|_| format!("invalid literal for int() with base 10: {}", base::str_repr(s))),
-        other => Err(format!("int() argument must be a string, a bytes-like object or a real number, not {}", if other.is_array() { "'list'" } else { "'dict'" })),
+        Value::String(s) => s.trim().parse::<i64>().map_err(|_| anyhow!("invalid literal for int() with base 10: {}", base::str_repr(s))),
+        other => Err(anyhow!("int() argument must be a string, a bytes-like object or a real number, not {}", if other.is_array() { "'list'" } else { "'dict'" })),
     }
 }
 
 /// `note`, with what the original raises on a line it cannot read (a ValueError or TypeError) as an Err.
-pub fn try_note(run: &Value, rebuild: bool) -> Result<(), String> {
+fn try_note(run: &Value, rebuild: bool) -> anyhow::Result<()> {
     let (relics, floor) = (&run["relics"], &run["floor"]);
     if !crate::run::modes::standard(run) || !run["character"].truthy() || relics.is_null() || !(floor.is_int() || floor.is_boolean()) {
         return Ok(()); // (the first hundred runs were written down without their relics)
@@ -133,7 +200,18 @@ pub fn try_note(run: &Value, rebuild: bool) -> Result<(), String> {
         Value::Array(items) => items.iter().map(base::str_of).collect(),
         Value::String(s) => s.chars().map(|c| c.to_string()).collect(),
         Value::Object(m) => m.keys().cloned().collect(),
-        other => return Err(format!("'{}' object is not iterable", if other.is_boolean() { "bool" } else if other.is_int() { "int" } else { "float" })),
+        other => {
+            return Err(anyhow!(
+                "'{}' object is not iterable",
+                if other.is_boolean() {
+                    "bool"
+                } else if other.is_int() {
+                    "int"
+                } else {
+                    "float"
+                }
+            ))
+        }
     };
     let held: BTreeSet<String> = _known.with_borrow(|known| names.into_iter().filter(|r| known.contains(r) || ACT2.contains(r.as_str())).collect());
     let band = base::floordiv(_int(&run["ascension"])?, BAND);
@@ -144,10 +222,11 @@ pub fn try_note(run: &Value, rebuild: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// Add a finished run (a line of runs.jsonl) to the record. (`rebuild`: true in the original when left out.)
+/// Add a finished run (a line of runs.jsonl) to the record; one it cannot read is logged and left out (the original raised).
+/// (`rebuild`: true in the original when left out.)
 pub fn note(run: &Value, rebuild: bool) {
     if let Err(e) = try_note(run, rebuild) {
-        panic!("{e}");
+        crate::log_error!(LOG, "a run left out of the relics' record: {e}");
     }
 }
 
@@ -174,13 +253,7 @@ where
         let mut moved: Vec<(f64, String)> = keys.into_iter().map(|k| (shift(&k), k)).collect();
         base::sort_by_key_rev(&mut moved, |m| m.clone());
         let show = |rows: &[(f64, String)]| rows.iter().map(|(s, k)| format!("{} {:+.1}", k, s)).collect::<Vec<_>>().join(", ");
-        crate::log_info!(
-            LOG,
-            "Ancient relics by our own record ({} runs): up {}; down {}",
-            _runs.with_borrow(|r| r.len()),
-            show(&moved[..moved.len().min(5)]),
-            show(&moved[moved.len().saturating_sub(5)..])
-        );
+        crate::log_info!(LOG, "Ancient relics by our own record ({} runs): up {}; down {}", _runs.with_borrow(|r| r.len()), show(&moved[..moved.len().min(5)]), show(&moved[moved.len().saturating_sub(5)..]));
     }
 }
 

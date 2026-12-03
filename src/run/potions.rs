@@ -7,19 +7,21 @@ use indexmap::IndexMap;
 use regex::Regex;
 use serde_json::{json, Value};
 
+use crate::base::{self, JsonExt};
 use crate::cards::{parse, CardInfo};
 use crate::fight::battle::{end_of_turn_block, expected_loss, osty_hp, read_enemies};
 use crate::games;
 use crate::games::sts1::stance::read as read_stance;
 use crate::learn::knob;
 use crate::run::modes;
-use crate::base::{self, JsonExt};
 use crate::Action;
 
+/// The floors of Slay the Spire 2's act bosses.
 pub const BOSS_FLOORS: [i64; 3] = [17, 33, 48];
-pub const STS1_BOSS_FLOORS: [i64; 4] = [16, 33, 50, 54]; // the first game's acts are 17 floors each, the boss on the last; act 4: rest, shop, elite, the Heart
-
-pub const BLITZ_BOSS_FLOORS: [i64; 3] = [8, 16, 24]; // Blitz: three acts of eight floors, the elite three rooms before the boss
+/// The first game's: its acts are 17 floors each, the boss on the last; act 4: rest, shop, elite, the Heart.
+pub const STS1_BOSS_FLOORS: [i64; 4] = [16, 33, 50, 54];
+/// Blitz: three acts of eight floors, the elite three rooms before the boss.
+const BLITZ_BOSS_FLOORS: [i64; 3] = [8, 16, 24];
 
 /// The floors each act's boss is met on, in the game and mode being played.
 pub fn boss_floors(run: &Value) -> &'static [i64] {
@@ -33,26 +35,30 @@ pub fn boss_floors(run: &Value) -> &'static [i64] {
 }
 
 /// Floors before each act's boss from which a full belt is no longer a reason to drink (a slot emptied there seldom fills in time).
-pub const SAVE_FLOORS: [(i64, i64); 4] = [(1, 6), (2, 9), (3, 15), (4, 3)]; // (act 4: the Spire Shield and Spear's potions are kept for the Heart unless in danger)
-pub const SPARE_BEYOND: i64 = 3; // potions a boss fight is kept: more than that on the belt are drunk on the way
+/// (act 4: the Spire Shield and Spear's potions are kept for the Heart unless in danger)
+const SAVE_FLOORS: [(i64, i64); 4] = [(1, 6), (2, 9), (3, 15), (4, 3)];
+/// Potions a boss fight is kept: more than that on the belt are drunk on the way.
+const SPARE_BEYOND: i64 = 3;
 
-// (Dexterity for the whole fight, the Dexterity Potion's 2, is not one of these: it goes early, like Strength.)
-pub fn _DEFENSIVE_POTION() -> &'static Regex {
+/// A potion for the turn something big is coming (Dexterity for the whole fight, the Dexterity Potion's 2, is not one of
+/// these: it goes early, like Strength).
+fn _DEFENSIVE_POTION() -> &'static Regex {
     crate::re!(r"(?i)gain \d+ block|gain \d+ dexterity\. at the end of your turn|apply \d+ weak|enem(y|ies) loses? \d+ strength")
 }
 
 /// Strength for one turn (Flex Potion: "Gain 5 Strength. At the end of your turn, lose 5 Strength."): its own "lose 5 Strength" is no defence.
-pub fn _ONE_TURN_STRENGTH() -> &'static Regex {
+fn _ONE_TURN_STRENGTH() -> &'static Regex {
     crate::re!(r"(?i)gain \d+ strength\. at the end of your turn, lose")
 }
 
-pub fn _ENEMY_DEBUFF() -> &'static Regex {
+/// A potion that puts something on the enemy (which Artifact would swallow).
+fn _ENEMY_DEBUFF() -> &'static Regex {
     crate::re!(r"(?i)apply \d+ (weak|vulnerable|poison|doom)|enem(y|ies) loses? \d+ (strength|hp at the end)|enemy's attacks deal \d+% less")
 }
 
 /// What a potion is worth in the boss fight it is carried to, in damage or Block there (the least is drunk on the way; others priced from text).
 #[rustfmt::skip]
-pub static BOSS_WORTH: LazyLock<IndexMap<&'static str, i64>> = LazyLock::new(|| {
+static BOSS_WORTH: LazyLock<IndexMap<&'static str, i64>> = LazyLock::new(|| {
     IndexMap::from([
         ("fairy in a bottle", 60), ("mazaleth's gift", 50), ("strength potion", 45), ("focus potion", 40), ("fysh oil", 38), ("powdered demise", 36), ("potion of doom", 33), ("radiant tincture", 32), ("king's courage", 30), ("vulnerable potion", 30),
         ("dexterity potion", 30), ("orobic acid", 28), ("power potion", 26), ("heart of iron", 25), ("gigantification potion", 25), ("soldier's stew", 24), ("distilled chaos", 24), ("beetle juice", 24), ("liquid bronze", 22), ("blood potion", 20),
@@ -63,7 +69,8 @@ pub static BOSS_WORTH: LazyLock<IndexMap<&'static str, i64>> = LazyLock::new(|| 
     ])
 });
 
-pub fn _FILLS_BELT() -> &'static Regex {
+/// A potion that fills the empty slots of the belt (Entropic Brew).
+fn _FILLS_BELT() -> &'static Regex {
     crate::re!(r"(?i)fill all (?:your )?empty potion slots")
 }
 
@@ -114,7 +121,7 @@ pub fn escape(player: &Value) -> Option<Action> {
 
 /// A potion that does nothing, or next to nothing, drunk at this moment (most went on round 1 of a boss fight, whatever
 /// they said). `line` is what the planner means to play this turn (None: not known). (the original's default: losing 0.)
-pub fn _ill_timed(text: &str, player: &Value, line: Option<&[CardInfo]>, block: i64, incoming: i64, danger: bool, losing: i64) -> bool {
+fn _ill_timed(text: &str, player: &Value, line: Option<&[CardInfo]>, block: i64, incoming: i64, danger: bool, losing: i64) -> bool {
     let hand: Vec<CardInfo> = player["hand"].list().iter().map(parse).collect();
     let cards: &[CardInfo] = match line {
         None => &hand,
@@ -135,7 +142,8 @@ pub fn _ill_timed(text: &str, player: &Value, line: Option<&[CardInfo]>, block: 
         return cards.iter().filter(|c| c.r#type == "Attack" && c.damage != 0).map(|c| c.hits).sum::<i64>() < (if danger { 1 } else { 3 });
     }
     if crate::re!(r"(?i)gain \d+ dexterity\. at the end of your turn").is_match(text) {
-        return (cards.iter().filter(|c| c.block != 0).count() as i64) < (if danger { 1 } else { 2 }); // (Speed Potion: 5 more on each Block card played this turn)
+        return (cards.iter().filter(|c| c.block != 0).count() as i64) < (if danger { 1 } else { 2 });
+        // (Speed Potion: 5 more on each Block card played this turn)
     }
     let icons = crate::re!(r"energy_icon").find_iter(text).count() as i64;
     if icons != 0 && crate::re!(r"(?i)^(?:gain (?:\[\w*energy_icon\.png\])+\.?)$").is_match(text.trim()) {
@@ -222,12 +230,12 @@ pub fn potion_actions(state: &Value, planned_loss: Option<i64>, line: Option<&[C
     }
     let block = player["block"].int();
     // Aim at something that stays dead and matters: the leader that hits hardest.
-    let focus = base::max_by_key(enemies.iter(), |e| (e.worth(), e.incoming, e.hp)).unwrap().entity_id.clone();
+    let Some(focus) = base::max_by_key(enemies.iter(), |e| (e.worth(), e.incoming, e.hp)).map(|e| e.entity_id.clone()) else { return vec![] };
     let mut out: Vec<Action> = Vec::new();
     let slippery = enemies.iter().any(|e| e.slippery != 0 || e.hit_cap == 1); // (Intangible: the same, for a turn)
-    // What is thrown at the Test Subject's first form is gone when it revives, and at a sleeper only wakes it: those potions wait.
+                                                                              // What is thrown at the Test Subject's first form is gone when it revives, and at a sleeper only wakes it: those potions wait.
     let passing = enemies.iter().any(|e| (e.adapts && e.enrage != 0) || e.asleep >= 2);
-    let shielded = enemies.iter().find(|e| e.entity_id == focus).map(|e| e.artifact > 0).unwrap();
+    let shielded = enemies.iter().find(|e| e.entity_id == focus).is_some_and(|e| e.artifact > 0);
     let incoming: i64 = enemies.iter().map(|e| e.incoming + e.fuse).sum();
     for p in potions {
         if !usable(p) {
@@ -311,19 +319,14 @@ pub fn describe(state: &Value) -> String {
         }
     }
 
-    let hand = player["hand"]
-        .list()
-        .iter()
-        .map(|c| format!("{}:{}({}{}{})", shown(c, "index"), shown(c, "name"), shown(c, "cost"), if c.get("can_play").is_none_or(|x| x.truthy()) { "" } else { "!" }, read(c)))
-        .collect::<Vec<_>>()
-        .join(", ");
+    let hand = player["hand"].list().iter().map(|c| format!("{}:{}({}{}{})", shown(c, "index"), shown(c, "name"), shown(c, "cost"), if c.get("can_play").is_none_or(|x| x.truthy()) { "" } else { "!" }, read(c))).collect::<Vec<_>>().join(", ");
     let mine = powers_of(player);
     let mut extra = String::new();
     if !player["stars"].is_null() {
         extra += &format!(" stars {}", shown(player, "stars"));
     }
     if !player["orbs"].is_null() {
-        let orbs: String = player["orbs"].list().iter().map(|o| (if o["name"].truthy() { base::str_of(&o["name"]) } else { "?".to_string() }).chars().next().unwrap().to_string()).collect();
+        let orbs: String = player["orbs"].list().iter().filter_map(|o| (if o["name"].truthy() { base::str_of(&o["name"]) } else { "?".to_string() }).chars().next()).collect();
         extra += " orbs ";
         extra += if orbs.is_empty() { "-" } else { &orbs };
     }
@@ -333,18 +336,7 @@ pub fn describe(state: &Value) -> String {
     if !read_stance(&player["stance"]).is_empty() {
         extra += &format!(" stance {}", read_stance(&player["stance"])); // (the Watcher's: intents and card numbers already show it)
     }
-    format!(
-        "r{} hp {}/{} blk {} en {}{} [{}] | {} | hand {}",
-        shown(battle, "round"),
-        shown(player, "hp"),
-        shown(player, "max_hp"),
-        shown(player, "block"),
-        shown(player, "energy"),
-        extra,
-        mine,
-        foes.join(" ; "),
-        hand
-    )
+    format!("r{} hp {}/{} blk {} en {}{} [{}] | {} | hand {}", shown(battle, "round"), shown(player, "hp"), shown(player, "max_hp"), shown(player, "block"), shown(player, "energy"), extra, mine, foes.join(" ; "), hand)
 }
 
 #[cfg(test)]

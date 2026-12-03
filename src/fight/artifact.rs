@@ -2,32 +2,20 @@
 
 use serde_json::Value;
 
+use super::battle::by_fight;
+use crate::base::{self, JsonExt};
 use crate::cards::{parse, CardInfo};
 use crate::learn::knob;
-use crate::base::{self, JsonExt};
 
-pub const LATER: f64 = 0.7; // a debuff that lands later in the fight, against the same one landing now
-pub const FIGHT_ROUNDS: [(&str, i64); 2] = [("boss", 9), ("elite", 6)]; // how long such a fight usually runs (an ordinary one: 4)
-pub const HAND: f64 = 5.0; // cards seen in a turn
+/// what a debuff that lands later in the fight is worth, against the same one landing now
+pub const LATER: f64 = 0.7;
+/// cards seen in a turn
+const HAND: f64 = 5.0;
 
 /// (charges a card uses up on one enemy, what its debuffs are worth there once they land), in the planner's points.
 pub fn landed(c: &CardInfo, fight: &str) -> (i64, f64) {
-    let vuln = (match fight {
-        "boss" => 7.0,
-        "elite" => 5.0,
-        _ => 3.0,
-    }) * knob("debuff_worth");
-    let weak = (match fight {
-        "boss" => 5.0,
-        "elite" => 3.5,
-        _ => 2.0,
-    }) * knob("debuff_worth");
-    // a point of Poison over the turns it lasts
-    let venom = match fight {
-        "boss" => 3.0,
-        "elite" => 2.5,
-        _ => 2.0,
-    };
+    let (vuln, weak) = (by_fight(fight, [7.0, 5.0, 3.0]) * knob("debuff_worth"), by_fight(fight, [5.0, 3.5, 2.0]) * knob("debuff_worth"));
+    let venom = by_fight(fight, [3.0, 2.5, 2.0]); // a point of Poison over the turns it lasts
     let parts = [c.vulnerable.min(3) as f64 * vuln, c.weak.min(3) as f64 * weak, 0.8 * c.doom as f64, venom * c.poison as f64, 1.0 * c.enemy_strength_loss as f64];
     (parts.iter().filter(|p| **p > 0.0).count() as i64, base::fsum(parts))
 }
@@ -44,7 +32,7 @@ pub fn outlook(player: &Value, fight: &str, round_no: i64) -> (f64, f64) {
     if uses == 0 {
         return (0.0, 0.0);
     }
-    let rounds = FIGHT_ROUNDS.iter().find(|(kind, _)| *kind == fight).map(|(_, n)| *n).unwrap_or(4);
+    let rounds = by_fight(fight, [9, 6, 4]); // how long such a fight usually runs
     let turns = 1.max(rounds - round_no);
     let most = if piles.len() as f64 > HAND { piles.len() as f64 } else { HAND };
     (LATER * worth / uses as f64, (uses * turns) as f64 * HAND / most)

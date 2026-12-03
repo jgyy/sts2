@@ -5,30 +5,32 @@
 //! scripts audit/coverage [sts2|sts1] [cards|powers|relics|monsters|all] [N]   (N: the unhandled to list, by use)
 //! ```
 //!
-//! The game's own lists: ~/.local/state/sts2bot/loc/<game>/ (STS2's localization/eng from SlayTheSpire2.pck, extracted with
+//! The game's own lists: `~/.local/state/sts2bot/loc/<game>/` (STS2's localization/eng from SlayTheSpire2.pck, extracted with
 //! the game's pack file; the first game's from desktop-1.0.jar). How often each is met: fights.jsonl decks and relics, bot.log power lines.
 //!
 //! Where the Rust differs from the first version of this script: that one walked the bot's sources for their
 //! string constants (docstrings among them). This one reads the Rust sources of the checkout the binary was built from
-//! ([`literals`]): the string literals and the doc comments (the docstrings as ported), an item under `#[cfg(test)]` left out
+//! (`literals`): the string literals and the doc comments (the docstrings as ported), an item under `#[cfg(test)]` left out
 //! (the original's tests were other files), and in a rating table (`static _TIER ... IndexMap::from([("KEY", ..), ..])`) the key
 //! that opens each row, as the original left out the keys of the dict.
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
+use anyhow::{anyhow, Result};
 use indexmap::IndexMap;
 use serde_json::{json, Value};
 
-use crate::scripts::fightlog::{io_error, read_jsonl, read_text, state_home, upto, Counter};
-use crate::scripts::modelfight::{exit_code, out};
 use crate::base::{self, JsonExt};
 use crate::re;
+use crate::scripts::fightlog::{io_error, read_jsonl, read_text, state_home, upto, Counter};
+use crate::scripts::modelfight::{exit_code, out};
 
 /// Where a named id is behaviour (not a rating): the planner, deck and relic code, events, the first game's screens and stances.
-pub const BEHAVIOUR: [&str; 11] =
-    ["fight", "run/decks.rs", "run/strategy.rs", "run/potions.rs", "run/relicworth.rs", "run/events", "games/sts1/screens.rs", "games/sts1/stance.rs", "games/sts1/keys.rs", "cards.rs", "bot.rs"];
-pub const RATING_TABLES: [&str; 8] = ["_TIER", "_AFFLICTION", "_RARITY", "RATING", "FOOL_RATING", "_ANCIENT", "BOSS_WORTH", "_WORTH"];
+/// Each is a module of src/: its file (`run/decks.rs`) and every file under its directory (`run/decks/`), so that a module
+/// split into files of its own is read whole.
+const BEHAVIOUR: [&str; 11] = ["fight", "run/decks", "run/strategy", "run/potions", "run/relicworth", "run/events", "games/sts1/screens", "games/sts1/stance", "games/sts1/keys", "cards", "bot"];
+const RATING_TABLES: [&str; 8] = ["_TIER", "_AFFLICTION", "_RARITY", "RATING", "FOOL_RATING", "_ANCIENT", "BOSS_WORTH", "_WORTH"];
 
 fn partial(text: &str) -> bool {
     re!(r"(?i)\bwhenever\b|\bif\b|\bnext turn\b|\bfor each\b|\bthis turn\b|\bat the (?:start|end) of\b|\bretain\b|\bwhen\b|\bexhaust (?:all|your|\d)").is_match(text)
@@ -36,7 +38,7 @@ fn partial(text: &str) -> bool {
 
 /// The string constants of a Rust source: its string literals and doc comments, without the items under `#[cfg(test)]` and
 /// the keys of the rating tables.
-pub fn literals(source: &str) -> Vec<String> {
+fn literals(source: &str) -> Vec<String> {
     let c: Vec<char> = source.chars().collect();
     let at = |i: usize| c.get(i).copied().unwrap_or('\0');
     let mut found: Vec<String> = Vec::new();
@@ -222,8 +224,8 @@ pub fn literals(source: &str) -> Vec<String> {
 }
 
 /// The Rust files of the behaviour code, in order (a module's tests in files of their own left out, as `literals` leaves them).
-pub fn behaviour_files() -> Result<Vec<PathBuf>, String> {
-    fn rglob(dir: &Path, files: &mut Vec<PathBuf>) -> Result<(), String> {
+fn behaviour_files() -> Result<Vec<PathBuf>> {
+    fn rglob(dir: &Path, files: &mut Vec<PathBuf>) -> Result<()> {
         let shown = dir.to_string_lossy().into_owned();
         for entry in std::fs::read_dir(dir).map_err(|e| io_error(&e, &shown))? {
             let path = entry.map_err(|e| io_error(&e, &shown))?.path();
@@ -238,21 +240,23 @@ pub fn behaviour_files() -> Result<Vec<PathBuf>, String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = Vec::new();
     for p in BEHAVIOUR {
-        let path = root.join(p);
-        if path.is_dir() {
+        let (file, dir) = (root.join(format!("{p}.rs")), root.join(p));
+        // (a module that is neither: the file, which then cannot be read)
+        if file.is_file() || !dir.is_dir() {
+            files.push(file);
+        }
+        if dir.is_dir() {
             let mut found = Vec::new();
-            rglob(&path, &mut found)?;
+            rglob(&dir, &mut found)?;
             found.sort();
             files.extend(found);
-        } else {
-            files.push(path);
         }
     }
     Ok(files)
 }
 
 /// Upper-case string literals in the behaviour code, the keys of rating tables left out.
-pub fn named_ids() -> Result<HashSet<String>, String> {
+fn named_ids() -> Result<HashSet<String>> {
     let mut found: HashSet<String> = HashSet::new();
     for f in behaviour_files()? {
         let shown = f.to_string_lossy().into_owned();
@@ -270,13 +274,13 @@ fn state_file(parts: &str) -> String {
     state_home().join(parts).to_string_lossy().into_owned()
 }
 
-pub fn loc(game: &str, name: &str) -> Result<IndexMap<String, Value>, String> {
-    let value: Value = serde_json::from_str(&read_text(&state_file(&format!("loc/{game}/{name}.json")))?).map_err(|e| format!("json.decoder.JSONDecodeError: {e}"))?;
+fn loc(game: &str, name: &str) -> Result<IndexMap<String, Value>> {
+    let value: Value = serde_json::from_str(&read_text(&state_file(&format!("loc/{game}/{name}.json")))?).map_err(|e| anyhow!("json.decoder.JSONDecodeError: {e}"))?;
     Ok(value.as_object().map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default())
 }
 
 /// (decks that held each card, runs' fights that held each relic)
-pub fn deck_counts(game: &str) -> Result<(Counter, Counter), String> {
+fn deck_counts(game: &str) -> Result<(Counter, Counter)> {
     let path = state_file(if game == "sts2" { "fights.jsonl" } else { "sts1/fights.jsonl" });
     let (mut c, mut relics) = (Counter::default(), Counter::default());
     for f in read_jsonl(&path)? {
@@ -292,7 +296,7 @@ pub fn deck_counts(game: &str) -> Result<(Counter, Counter), String> {
     Ok((c, relics))
 }
 
-pub fn power_mentions(game: &str) -> Result<Counter, String> {
+fn power_mentions(game: &str) -> Result<Counter> {
     let log = read_text(&state_file(if game == "sts2" { "bot.log" } else { "sts1/bot.log" }))?;
     let mut c = Counter::default();
     for m in re!(r"\[([A-Z0-9_:,\-]+)\]").captures_iter(&log) {
@@ -304,7 +308,7 @@ pub fn power_mentions(game: &str) -> Result<Counter, String> {
 }
 
 /// A row of a report: (id, name, how it is handled, how often it is met, its text).
-pub type Row = (String, String, &'static str, i64, String);
+type Row = (String, String, &'static str, i64, String);
 
 fn text_of(v: Option<&Value>, default: &str) -> String {
     v.map_or_else(|| default.to_string(), base::str_of)
@@ -315,9 +319,9 @@ fn ids(data: &IndexMap<String, Value>, keep: impl Fn(&str) -> bool) -> BTreeSet<
     data.keys().filter(|k| keep(k)).map(|k| k.split('.').next().unwrap_or("").to_string()).collect()
 }
 
-pub fn sts2_cards(named: &HashSet<String>) -> Result<Vec<Row>, String> {
+fn sts2_cards(named: &HashSet<String>) -> Result<Vec<Row>> {
     let names = loc("sts2", "cards")?;
-    let wiki: Value = serde_json::from_str(&read_text(&state_file("wiki.json"))?).map_err(|e| format!("json.decoder.JSONDecodeError: {e}"))?;
+    let wiki: Value = serde_json::from_str(&read_text(&state_file("wiki.json"))?).map_err(|e| anyhow!("json.decoder.JSONDecodeError: {e}"))?;
     let wiki = &wiki["cards"];
     let (decks, _) = deck_counts("sts2")?;
     let mut rows = Vec::new();
@@ -352,7 +356,7 @@ pub fn sts2_cards(named: &HashSet<String>) -> Result<Vec<Row>, String> {
     Ok(rows)
 }
 
-pub fn sts1_cards(named: &HashSet<String>) -> Result<Vec<Row>, String> {
+fn sts1_cards(named: &HashSet<String>) -> Result<Vec<Row>> {
     use crate::games::sts1::text;
     let (decks, _) = deck_counts("sts1")?;
     let mut tables: IndexMap<&str, &str> = IndexMap::new();
@@ -388,7 +392,7 @@ fn words(v: &Value) -> String {
     upto(&v["DESCRIPTIONS"].list().iter().map(base::str_of).collect::<Vec<_>>().join(" "), 160).to_string()
 }
 
-pub fn powers(game: &str, named: &HashSet<String>) -> Result<Vec<Row>, String> {
+fn powers(game: &str, named: &HashSet<String>) -> Result<Vec<Row>> {
     let seen = power_mentions(game)?;
     let data = loc(game, "powers")?;
     let mut rows = Vec::new();
@@ -419,7 +423,7 @@ pub fn powers(game: &str, named: &HashSet<String>) -> Result<Vec<Row>, String> {
     Ok(rows)
 }
 
-pub fn relics(game: &str, named: &HashSet<String>) -> Result<Vec<Row>, String> {
+fn relics(game: &str, named: &HashSet<String>) -> Result<Vec<Row>> {
     use crate::run::{events::_ANCIENT, relicworth};
     let (_, held) = deck_counts(game)?;
     // (the original asked relicworth for a `_WORTH` it does not have: the Ancients' ratings and the deck-dependent ones are the rated)
@@ -459,7 +463,7 @@ pub fn relics(game: &str, named: &HashSet<String>) -> Result<Vec<Row>, String> {
     Ok(rows)
 }
 
-pub fn monsters(game: &str, named: &HashSet<String>) -> Result<Vec<Row>, String> {
+fn monsters(game: &str, named: &HashSet<String>) -> Result<Vec<Row>> {
     let mut rows = Vec::new();
     if game == "sts2" {
         let data = loc("sts2", "monsters")?;
@@ -483,7 +487,7 @@ pub fn monsters(game: &str, named: &HashSet<String>) -> Result<Vec<Row>, String>
     Ok(rows)
 }
 
-pub fn report(title: &str, rows: &[Row], n: usize, todo: &[&str]) {
+fn report(title: &str, rows: &[Row], n: usize, todo: &[&str]) {
     let mut c = Counter::default();
     for r in rows {
         c.add(r.2);
@@ -496,7 +500,7 @@ pub fn report(title: &str, rows: &[Row], n: usize, todo: &[&str]) {
     }
 }
 
-fn script(args: &[String]) -> Result<(), String> {
+fn script(args: &[String]) -> Result<()> {
     let game = args.first().map_or("sts2", String::as_str);
     let what = args.get(1).map_or("all", String::as_str);
     let n = match args.get(2) {
@@ -505,7 +509,7 @@ fn script(args: &[String]) -> Result<(), String> {
     };
     // (`rows[:n]` with a negative n leaves that many off the end: no audit asks for that)
     let n = n.max(0) as usize;
-    crate::games::select(game)?;
+    crate::games::select(game).map_err(anyhow::Error::msg)?;
     let named = named_ids()?;
     if matches!(what, "cards" | "all") {
         report(&format!("{game} cards"), &if game == "sts2" { sts2_cards(&named)? } else { sts1_cards(&named)? }, n, &["unread", "partial"]);
@@ -522,15 +526,16 @@ fn script(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub fn main(args: Vec<String>) -> i32 {
+/// `scripts audit/coverage ARGS...`: 0, or 1 with the error on stderr.
+pub(crate) fn main(args: Vec<String>) -> i32 {
     exit_code(script(&args))
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use crate::scripts::fightlog::tests::state;
     use crate::scripts::modelfight::golden;
-    use super::*;
 
     macro_rules! as_recorded {
         ($($test:ident: $file:literal, $args:expr;)*) => {$(
@@ -558,15 +563,15 @@ mod tests {
 //! A module that names WHOLE_MODULE.
 // a comment that names NOT_THIS
 /// Says "DOC_WORD" of it.
-pub static _TIER: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| IndexMap::from([("RATED_KEY", 1.0), ("OTHER_KEY", f("IN_A_ROW"))]));
-pub static WORTH: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| IndexMap::from([("WORTH_KEY", 1.0)]));
+static _TIER: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| IndexMap::from([("RATED_KEY", 1.0), ("OTHER_KEY", f("IN_A_ROW"))]));
+static WORTH: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| IndexMap::from([("WORTH_KEY", 1.0)]));
 fn f<'a>(x: &'a str) -> bool {
     let c = '"'; let d = '\''; let e = b'x';
     x == "PLAIN" || x == r"RAW_ONE" || x == r#"RAW "TWO""# || x == b"BYTES" /* "COMMENTED" */ || x == "two\nLINES and \"QUOTED\""
 }
 #[cfg(test)]
 pub(crate) mod testing {
-    pub fn g() -> &'static str { "TEST_ONLY" }
+    fn g() -> &'static str { "TEST_ONLY" }
 }
 #[cfg(test)]
 use x::{y, z};

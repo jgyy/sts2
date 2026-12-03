@@ -11,7 +11,8 @@ use indexmap::IndexMap;
 
 use crate::games;
 
-pub const _TABLES: [(&str, &str); 6] = [
+/// Per character: `Name win% pick%, ...`.
+const _TABLES: [(&str, &str); 6] = [
     (
         "IRONCLAD",
         r#"
@@ -90,21 +91,21 @@ Volley 46.0 1.8
     ),
 ];
 
-pub const SPREAD: f64 = 1.5; // rating points for one standard deviation of a character's cards
-pub const MIDDLE: f64 = 5.0; // the rating of a card average on both counts: commons then keep the level our own table gives them
+/// Rating points for one standard deviation of a character's cards.
+const SPREAD: f64 = 1.5;
+/// The rating of a card average on both counts: commons then keep the level our own table gives them.
+const MIDDLE: f64 = 5.0;
 
 /// A card's name as the game spells its id: TIMES_UP for "Time's Up".
-pub fn _key(name: &str) -> String {
+fn _key(name: &str) -> String {
     crate::re!(r"[^A-Z0-9]+").replace_all(&name.to_uppercase().replace('\'', ""), "_").trim_matches('_').to_string()
 }
 
-pub fn _ratings() -> IndexMap<String, f64> {
+/// Each card's rating from its character's table: its win and pick rates as standard scores, weighed 0.7 and 0.3, between 1.5 and 8.
+fn _ratings() -> IndexMap<String, f64> {
     let mut out: IndexMap<String, f64> = IndexMap::new();
     for (_who, table) in _TABLES.iter() {
-        let rows: Vec<(String, f64, f64)> = crate::re!(r"(?s)\s*(.+?) (\d+\.\d) (\d+\.\d)(?:,|\s*$)")
-            .captures_iter(table)
-            .map(|m| (m[1].trim().to_string(), m[2].parse().unwrap(), m[3].parse().unwrap()))
-            .collect();
+        let rows: Vec<(String, f64, f64)> = crate::re!(r"(?s)\s*(.+?) (\d+\.\d) (\d+\.\d)(?:,|\s*$)").captures_iter(table).filter_map(|m| Some((m[1].trim().to_string(), m[2].parse().ok()?, m[3].parse().ok()?))).collect();
         let col = |r: &(String, f64, f64), c: usize| if c == 1 { r.1 } else { r.2 };
         let mut zs: Vec<Vec<f64>> = Vec::new();
         for c in [1usize, 2] {
@@ -126,14 +127,12 @@ pub fn _ratings() -> IndexMap<String, f64> {
     out
 }
 
+/// Card key -> its rating from the crowd's numbers, every character's and the colorless cards.
 pub static RATING: LazyLock<IndexMap<String, f64>> = LazyLock::new(_ratings);
 
-// The Fool has no table on tierspire.com: one writer's tiers (gamerblurb.com), drawn in a little, for what cards.parse cannot read (Aim, Melodies).
-pub const _FOOL_TIERS: [(f64, &str); 4] = [
-    (
-        7.2,
-        r#"Wah Cho Ki, Motif, Song Path, Wrest, Cho Ready, Wah Cho, Quiver, Violent Chord, Mythic Form"#,
-    ),
+/// The Fool has no table on tierspire.com: one writer's tiers (gamerblurb.com), drawn in a little, for what cards.parse cannot read (Aim, Melodies).
+const _FOOL_TIERS: [(f64, &str); 4] = [
+    (7.2, r#"Wah Cho Ki, Motif, Song Path, Wrest, Cho Ready, Wah Cho, Quiver, Violent Chord, Mythic Form"#),
     (
         5.8,
         r#"Archery, Bow Smack, Cho Firm, Cho Ki, Coda, Explosive Arrows, Harmonic Shield, Hidden Roots, Ki Hop, Ki Rest, Ki Verse, Ki Whip, Lullaby, Melodic Shot, Rhythm Strike, Rummage, Serrated Arrows, Sky Shot, Vitriol, Wah Blast,
@@ -144,10 +143,7 @@ pub const _FOOL_TIERS: [(f64, &str); 4] = [
         r#"All Is Well, Anguish, Arrow Stab, Blossom Shot, Bounce, Brace, Cho Barbs, Cho Chorus, Cho Limbs, Deep Stretch, Dislike You, Ecstasy, Encore, Ennui, Growth, Heavy Shot, Hobbling Shot, Honing, Ki Chant, Nail, Nock,
         Punch of Joy, Rain Shot, Rapid Shot, Recall, Repeat Shot, Show Off, Steady Cadence, Uproot, Wah Touch, Whistling Arrows"#,
     ),
-    (
-        3.3,
-        r#"Blot out the Sky, Brighten Up, Epic Retrieval, Florescence, Jest, Locked In, Mourning Blow, Quick Shot, Quietus, Simpleton, Sorrowful Strike, Timber, Trick Shot, Tune"#,
-    ),
+    (3.3, r#"Blot out the Sky, Brighten Up, Epic Retrieval, Florescence, Jest, Locked In, Mourning Blow, Quick Shot, Quietus, Simpleton, Sorrowful Strike, Timber, Trick Shot, Tune"#),
 ];
 
 fn _fool_rating() -> IndexMap<String, f64> {
@@ -161,7 +157,7 @@ fn _fool_rating() -> IndexMap<String, f64> {
     out
 }
 
-/// The table itself; what is in force on this thread is [`fool_rating`] (a test may put another in its place: [`with_fool_rating`]).
+/// The table itself; what is in force on this thread is `fool_rating` (a test may put another in its place: [`with_fool_rating`]).
 pub static FOOL_RATING: LazyLock<IndexMap<String, f64>> = LazyLock::new(_fool_rating);
 
 thread_local! {
@@ -169,7 +165,7 @@ thread_local! {
 }
 
 /// FOOL_RATING as in force on this thread.
-pub fn fool_rating(key: &str) -> Option<f64> {
+fn fool_rating(key: &str) -> Option<f64> {
     FOOL_OVERRIDE.with(|o| match &*o.borrow() {
         Some(table) => table.get(key).copied(),
         None => FOOL_RATING.get(key).copied(),
@@ -205,8 +201,8 @@ pub fn rating(key: &str) -> Option<f64> {
     }
 }
 
-// Which cards win together: the site's groups of runs with alike final decks that won more than their character's runs (share won, cards).
-pub const _BUILDS: [(f64, &str); 21] = [
+/// Which cards win together: the site's groups of runs with alike final decks that won more than their character's runs (share won, cards).
+const _BUILDS: [(f64, &str); 21] = [
     (59.5, "Maul, Tear Asunder, Not Yet"),
     (56.8, "Feel No Pain, Dark Embrace, Stoke"),
     (47.4, "Mad Science, Juggernaut, Body Slam"),
@@ -230,12 +226,14 @@ pub const _BUILDS: [(f64, &str); 21] = [
     (51.1, "Maul, Ultimate Strike, Mad Science"),
 ];
 
-pub static BUILDS: LazyLock<Vec<(f64, HashSet<String>)>> = LazyLock::new(|| _BUILDS.iter().map(|(won, names)| (*won, names.split(", ").map(_key).collect())).collect());
-pub const PARTNER_MOST: f64 = 1.5;
+/// `_BUILDS` by card key.
+static BUILDS: LazyLock<Vec<(f64, HashSet<String>)>> = LazyLock::new(|| _BUILDS.iter().map(|(won, names)| (*won, names.split(", ").map(_key).collect())).collect());
+/// The most a card's partners can add to it.
+const PARTNER_MOST: f64 = 1.5;
 
 /// What a card is worth on top of its own rating for going with cards the deck already holds (Dark Embrace with Feel
 /// No Pain): from 0.3 for a group won 45% of the time to 1.5 at 63% and beyond.
-pub fn partner(key: &str, held: &HashSet<String>) -> f64 {
+pub(crate) fn partner(key: &str, held: &HashSet<String>) -> f64 {
     let mut best = 0.0;
     for (won, cards) in BUILDS.iter() {
         if cards.contains(key) && cards.iter().any(|c| c != key && held.contains(c)) {

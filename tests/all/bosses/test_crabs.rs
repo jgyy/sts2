@@ -3,9 +3,9 @@
 use serde_json::{json, Value};
 use sts2bot::fight::combat::{self, Plan};
 
-use crate::fake_game::{card, with};
 use crate::fight::{aimed, combat_state_kw, power};
-use crate::helpers::{enemy_kw, DEFEND, STRIKE};
+use crate::support::fake_game::{card, with};
+use crate::support::helpers::{enemy_kw, DEFEND, STRIKE};
 
 /// `crabs(crusher_hp, rocket_hp, crusher_hit=None, rocket_hit=None, facing="CRUSHER_0", hand=(), **kw)`: the keywords as a dict.
 fn crabs(crusher_hp: i64, rocket_hp: i64, crusher_hit: Option<i64>, rocket_hit: Option<i64>, facing: &str, hand: Vec<Value>, kw: Value) -> Value {
@@ -37,7 +37,8 @@ fn test_the_damage_stays_on_one_crab_and_the_last_card_turns_us() {
     assert_eq!(first.1["target"], "CRUSHER_0");
     assert_eq!(plan.line.as_ref().unwrap().len(), 3);
     assert_eq!(plan.lost, Some(33)); // (it ends the turn facing the Rocket)
-    assert_eq!(aimed(&crabs(48, 150, None, Some(49), "CRUSHER_0", vec![STRIKE(0)], json!({"energy": 1, "hp": 60, "max_hp": 84}))).as_deref(), Some("ROCKET_0")); // ... and the one card left turns us
+    assert_eq!(aimed(&crabs(48, 150, None, Some(49), "CRUSHER_0", vec![STRIKE(0)], json!({"energy": 1, "hp": 60, "max_hp": 84}))).as_deref(), Some("ROCKET_0"));
+    // ... and the one card left turns us
 }
 
 #[test]

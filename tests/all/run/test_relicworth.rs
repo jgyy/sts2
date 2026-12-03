@@ -87,7 +87,8 @@ fn test_what_pays_over_the_run_is_worth_less_late() {
 #[test]
 fn test_an_unknown_relic_is_an_ordinary_one() {
     assert_eq!(worth("SOMETHING_NEW"), 0.0);
-    assert_eq!(bought(&[relic(0, "SOMETHING_NEW", "Something New", 200)], 210), [0]); // (as before: 8.0 - price / 200)
+    assert_eq!(bought(&[relic(0, "SOMETHING_NEW", "Something New", 200)], 210), [0]);
+    // (as before: 8.0 - price / 200)
 }
 
 #[test]
@@ -239,7 +240,7 @@ fn test_sozu_over_runic_pyramid_on_three_energy_only() {
 fn test_an_energy_power_in_the_deck_counts_for_half() {
     set_up();
     let friendship = json!({"name": "Friendship", "type": "Power", "cost": "1", "description": "Lose 2 Strength. Gain [necrobinder_energy_icon.png] at the start of each turn."});
-    assert_eq!(relicworth::spare_energy(3, &[], &[friendship.clone()]), 0.5);
+    assert_eq!(relicworth::spare_energy(3, &[], std::slice::from_ref(&friendship)), 0.5);
     assert_eq!(relicworth::energy_lean("PAELS_BLOOD", Some(3), &[], &[friendship]), relicworth::TURN_LEAN["PAELS_BLOOD"].1);
 }
 

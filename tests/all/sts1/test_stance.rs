@@ -10,11 +10,11 @@ use sts2bot::games::sts1::stance;
 use sts2bot::run::strategy::{self, Memory};
 
 use super::helpers::sts1_case;
-use crate::fake_game::with;
+use crate::support::fake_game::with;
 
 /// id -> (type, cost, aimed)
-const CARDS: [(&str, (&str, i64, bool)); 6] = [("Eruption", ("ATTACK", 1, true)), ("Strike_P", ("ATTACK", 1, true)), ("Defend_P", ("SKILL", 1, false)), ("Vigilance", ("SKILL", 2, false)),
-                                               ("ClearTheMind", ("SKILL", 1, false)), ("Blasphemy", ("SKILL", 1, false))];
+const CARDS: [(&str, (&str, i64, bool)); 6] =
+    [("Eruption", ("ATTACK", 1, true)), ("Strike_P", ("ATTACK", 1, true)), ("Defend_P", ("SKILL", 1, false)), ("Vigilance", ("SKILL", 2, false)), ("ClearTheMind", ("SKILL", 1, false)), ("Blasphemy", ("SKILL", 1, false))];
 const NAMES: [(&str, &str); 3] = [("Strike_P", "Strike"), ("Defend_P", "Defend"), ("ClearTheMind", "Tranquility")];
 
 /// (the original's default: index None.)
@@ -178,5 +178,6 @@ fn test_mantra_that_reaches_ten_is_divinity_now() {
     assert_eq!(ctx.mantra0, 8);
     assert!(combat::simulate(&line, &foes, &ctx).unwrap().score > combat::WIN_BONUS.get()); // (Prostrate first: Divinity, then the kill)
     let last: Vec<_> = line[1..].iter().chain(&line[..1]).cloned().collect();
-    assert!(combat::simulate(&last, &foes, &ctx).unwrap().score < combat::WIN_BONUS.get()); // (Prostrate last: too late)
+    assert!(combat::simulate(&last, &foes, &ctx).unwrap().score < combat::WIN_BONUS.get());
+    // (Prostrate last: too late)
 }

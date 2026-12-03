@@ -12,7 +12,7 @@ const GOLDEN: &str = include_str!("../golden/trace.jsonl");
 fn compare(want: &Value) -> Option<String> {
     let (game, character, seed, asc) = (want["game"].s(), want["character"].s(), want["seed"].int(), want["ascension"].int());
     let who = format!("{game} {character} seed {seed} ascension {asc}");
-    let (digest, result) = trace_run(game, character, seed, asc, &IndexMap::new());
+    let (digest, result) = trace_run(game, character, seed, asc, &IndexMap::new()).unwrap();
     let golden: Vec<&str> = want["digest"].list().iter().map(|d| d.s()).collect();
     if golden.len() < 10 || digest.is_empty() {
         return Some(format!("{who}: {} decisions here, {} in the golden run", digest.len(), golden.len()));
@@ -73,7 +73,7 @@ fn more(golden: &str, every: usize) {
     let per = lines.len().div_ceil(threads);
     let one = |want: &Value| -> Option<String> {
         let knobs: IndexMap<String, f64> = want["knobs"].entries().map(|(k, v)| (k.clone(), v.float())).collect();
-        let (digest, mut result) = trace_run(want["game"].s(), want["character"].s(), want["seed"].int(), want["ascension"].int(), &knobs);
+        let (digest, mut result) = trace_run(want["game"].s(), want["character"].s(), want["seed"].int(), want["ascension"].int(), &knobs).unwrap();
         result.as_object_mut().unwrap().shift_remove("secs");
         let got = (digest.len() as i64, hash(&digest.join("|")), hash(&base::json_dumps(&result)));
         let wanted = (want["n"].int(), want["digest"].s().to_string(), want["result"].s().to_string());
@@ -134,7 +134,7 @@ fn rewrite_the_golden_runs() {
         let per = lines.len().div_ceil(threads);
         let one = |want: &Value| -> String {
             let knobs: IndexMap<String, f64> = want["knobs"].entries().map(|(k, v)| (k.clone(), v.float())).collect();
-            let (digest, mut result) = trace_run(want["game"].s(), want["character"].s(), want["seed"].int(), want["ascension"].int(), &knobs);
+            let (digest, mut result) = trace_run(want["game"].s(), want["character"].s(), want["seed"].int(), want["ascension"].int(), &knobs).unwrap();
             let mut line = want.clone();
             if hashed {
                 result.as_object_mut().unwrap().shift_remove("secs");

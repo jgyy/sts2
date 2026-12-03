@@ -3,10 +3,10 @@
 use std::rc::Rc;
 
 use serde_json::{json, Value};
+use sts2bot::base::{self, JsonExt};
 use sts2bot::games;
 use sts2bot::learn;
 use sts2bot::logging;
-use sts2bot::base::{self, JsonExt};
 use sts2bot::sim::cards::Card;
 use sts2bot::sim::content::{self, sts1, sts2, Content};
 use sts2bot::sim::engine::Fight;
@@ -44,7 +44,7 @@ fn snap(f: &mut Fight) -> Value {
 }
 
 fn jaw_worm_and_cultist(g: &Rc<Content>, character: &str, seed: i64) -> Fight {
-    let mut run = Run::new(g, character, seed, None, 0);
+    let mut run = Run::new(g, character, seed, None, 0).unwrap();
     let foes = vec![sts1::_new("JAW_WORM", 0, &mut run, "monster", None), sts1::_new("CULTIST", 1, &mut run, "monster", None)];
     Fight::new(run, foes, "monster")
 }
@@ -112,7 +112,7 @@ fn test_every_first_game_card_does_what_the_recorded_one_does() {
 fn test_a_fight_of_each_game_ends() {
     for (game, character, foes) in [("sts1", "WATCHER", ["CULTIST"]), ("sts2", "REGENT", ["NIBBIT"])] {
         let (_scene, g) = _content(game);
-        let mut run = Run::new(&g, character, 3, None, 0);
+        let mut run = Run::new(&g, character, 3, None, 0).unwrap();
         run.act_id = "OVERGROWTH".to_string();
         run.note_deck();
         let foes = foes.iter().enumerate().map(|(n, k)| if game == "sts2" { sts2::_new(k, n as i64, &mut run, 0, false, None) } else { sts1::_new(k, n as i64, &mut run, "monster", None) }).collect();
@@ -131,15 +131,16 @@ fn assert_almost_equal(a: f64, b: f64) {
 fn test_each_game_keeps_its_own_ascension_rules() {
     {
         let (_scene, g) = _content("sts2");
-        let run = Run::new(&g, "IRONCLAD", 1, None, 7);
+        let run = Run::new(&g, "IRONCLAD", 1, None, 7).unwrap();
         assert_eq!(run.hp, run.max_hp); // (a damaged start is the first game's A6)
         assert_eq!((g.boss_heal)(&run), 0.0); // (the next act's Ancient heals: act_start)
         let rare = |odds: &sts2bot::sim::content::Odds| odds["monster"].iter().find(|(r, _)| r == "Rare").unwrap().1;
         assert_almost_equal(rare(&sts2::SCARCE_ODDS()), rare(&sts2::CARD_ODDS()) / 2.0); // A7: half the rares ...
-        assert_almost_equal(base::fsum(sts2::SCARCE_ODDS()["elite"].iter().map(|(_r, p)| *p)), 1.0); // ... the rest commons
+        assert_almost_equal(base::fsum(sts2::SCARCE_ODDS()["elite"].iter().map(|(_r, p)| *p)), 1.0);
+        // ... the rest commons
     }
     let (_scene, sts1) = _content("sts1");
-    let run = Run::new(&sts1, "IRONCLAD", 1, None, 6);
+    let run = Run::new(&sts1, "IRONCLAD", 1, None, 6).unwrap();
     assert_eq!(run.hp, base::trunc(run.max_hp as f64 * 0.9));
     assert_eq!((sts1.boss_heal)(&run), 0.75);
 }
@@ -149,7 +150,7 @@ fn test_a_blitz_run_is_eight_fixed_floors_an_act() {
     let (_scene, g) = _content("sts2");
     let blitz = [("blitz".to_string(), 1.0)].into_iter().collect();
     for seed in 1..=8 {
-        let mut run = Run::new(&g, "REGENT", seed, Some(&blitz), 4);
+        let mut run = Run::new(&g, "REGENT", seed, Some(&blitz), 4).unwrap();
         assert_eq!((run.hp, run.potion_slots()), (60, 2)); // (A1: 80% of 75 HP; A2: two slots)
         let out = run.play();
         let fights: Vec<(i64, String)> = out["fights"].list().iter().map(|f| (f["floor"].int(), f["kind"].text())).collect();
@@ -208,7 +209,7 @@ fn test_the_card_table_can_learn_on_top_of_itself() {
 #[test]
 fn test_the_owl_magistrate_lands() {
     let (_scene, g) = _content("sts2");
-    let mut run = Run::new(&g, "IRONCLAD", 1, None, 0);
+    let mut run = Run::new(&g, "IRONCLAD", 1, None, 0).unwrap();
     run.act_id = "GLORY".to_string();
     run.note_deck();
     let owl = sts2::_new("OWL_MAGISTRATE", 0, &mut run, 1, false, None); // (the original passes "monster" for the slot: not the first)
@@ -230,7 +231,7 @@ fn test_the_owl_magistrate_lands() {
 #[test]
 fn test_a_new_axebot_starts_afresh() {
     let (_scene, g) = _content("sts2");
-    let mut run = Run::new(&g, "IRONCLAD", 1, None, 0);
+    let mut run = Run::new(&g, "IRONCLAD", 1, None, 0).unwrap();
     run.act_id = "GLORY".to_string();
     run.note_deck();
     let bot = sts2::_new("AXEBOT", 0, &mut run, 1, false, None);
@@ -250,7 +251,7 @@ fn test_a_new_axebot_starts_afresh() {
 fn test_grand_finale_waits_for_an_empty_draw_pile() {
     // (Until 2026-11-26 no "Can only be played if" held in Slay the Spire 2's model: 60 damage to ALL enemies whenever drawn.)
     let (_scene, g) = _content("sts2");
-    let mut run = Run::new(&g, "SILENT", 1, None, 0);
+    let mut run = Run::new(&g, "SILENT", 1, None, 0).unwrap();
     run.act_id = "OVERGROWTH".to_string();
     run.note_deck();
     let foe = sts2::_new("NIBBIT", 0, &mut run, 0, false, None);
@@ -270,7 +271,7 @@ fn test_what_a_card_text_says_beyond_the_parse_happens() {
     // cost no Focus; the first game's Reprogram gave its Strength and Dexterity twice.)
     fn played(game: &str, character: &str, key: &str, setup: impl Fn(&mut Fight)) -> Fight {
         let (_scene, g) = _content(game);
-        let mut run = Run::new(&g, character, 1, None, 0);
+        let mut run = Run::new(&g, character, 1, None, 0).unwrap();
         run.act_id = "OVERGROWTH".to_string();
         run.note_deck();
         let foe = if game == "sts2" { sts2::_new("NIBBIT", 0, &mut run, 0, false, None) } else { sts1::_new("JAW_WORM", 0, &mut run, "monster", None) };

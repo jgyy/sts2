@@ -1,12 +1,12 @@
 //! Tests of the turn planner and what it reads from cards and enemies; the builders below are shared with tests/all/bosses (a module of their own would be an eleventh file here).
 
 use serde_json::{json, Value};
+use sts2bot::base::JsonExt;
 use sts2bot::cards::{parse, CardInfo};
 use sts2bot::fight::combat::{self, Enemy, Outcome, Plan, SimulateArgs};
-use sts2bot::base::JsonExt;
 use sts2bot::Action;
 
-use crate::helpers;
+use crate::support::helpers;
 
 mod test_arrows;
 mod test_artifact;
@@ -123,9 +123,14 @@ pub fn aimed(state: &Value) -> Option<String> {
     combat::choose_card(state, None).expect("a card to play").1["target"].as_str().map(str::to_string)
 }
 
+/// What `play_turn` does after each card: (state, card, params) -> stop.
+pub type After<'a> = &'a mut dyn FnMut(&mut Value, &Value, &Value) -> bool;
+/// What chooses the cards in `play_turn` in place of combat.choose_card.
+pub type Choose<'a> = &'a dyn Fn(&Value) -> Option<Action>;
+
 /// Play the planner's cards as the game would, at most `limit`: each leaves the hand and costs its energy, block=true adds its "Gain N Block",
 /// after(card, params) does the rest (true: stop); returns the cards played. (the original's defaults: limit 3, block false, no after, combat.choose_card.)
-pub fn play_turn(state: &mut Value, limit: usize, block: bool, mut after: Option<&mut dyn FnMut(&mut Value, &Value, &Value) -> bool>, choose: Option<&dyn Fn(&Value) -> Option<Action>>) -> Vec<Value> {
+pub fn play_turn(state: &mut Value, limit: usize, block: bool, mut after: Option<After>, choose: Option<Choose>) -> Vec<Value> {
     let mut played = Vec::new();
     while played.len() < limit {
         let act = match choose {

@@ -38,8 +38,7 @@ fn test_an_unknown_room_in_act_2_costs_hp_on_paper() {
 
 fn state(quests: Value) -> Value {
     let node = |col: i64, row: i64, kind: &str, kids: &[(i64, i64)]| json!({"col": col, "row": row, "type": kind, "children": kids.iter().map(|(c, r)| json!([c, r])).collect::<Vec<_>>()});
-    let nodes = [node(0, 1, "Monster", &[(0, 2)]), node(1, 1, "Monster", &[(1, 2)]), node(0, 2, "Monster", &[(0, 3)]), node(1, 2, "Monster", &[(0, 3)]),
-                 node(0, 3, "Shop", &[(0, 4)]), node(0, 4, "Boss", &[])];
+    let nodes = [node(0, 1, "Monster", &[(0, 2)]), node(1, 1, "Monster", &[(1, 2)]), node(0, 2, "Monster", &[(0, 3)]), node(1, 2, "Monster", &[(0, 3)]), node(0, 3, "Shop", &[(0, 4)]), node(0, 4, "Boss", &[])];
     let opts = json!([{"index": 0, "col": 0, "row": 1, "type": "Monster"}, {"index": 1, "col": 1, "row": 1, "type": "Monster"}]);
     json!({"state_type": "map", "run": {"act": 2, "floor": 18}, "player": {"hp": 70, "max_hp": 80, "gold": 50},
            "map": {"nodes": nodes, "next_options": opts, "quests": quests}})
@@ -51,5 +50,6 @@ fn test_the_route_goes_through_the_spoils() {
     let mut first = |quests: Value| strategy::map_screen(&state(quests), &mut mem)[0].1["index"].as_i64().unwrap();
     assert_eq!(first(json!([{"kind": "spoils", "act": 2, "col": 1, "row": 2}])), 1);
     assert_eq!(first(json!([{"kind": "spoils", "act": 2, "col": 0, "row": 2}])), 0);
-    assert_eq!(first(json!([{"kind": "spoils", "act": 3, "col": 1, "row": 2}])), 0); // (another act's: nothing here; ties go first)
+    assert_eq!(first(json!([{"kind": "spoils", "act": 3, "col": 1, "row": 2}])), 0);
+    // (another act's: nothing here; ties go first)
 }

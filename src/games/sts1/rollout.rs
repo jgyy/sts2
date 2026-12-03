@@ -12,22 +12,22 @@ use crate::base::JsonExt;
 use crate::cards::key_of;
 use crate::sim::bench;
 
-pub const FIGHTS: i64 = 18; // seeds a deck (each arm fights the same ones; 40 cost 1-3 s a reward, 24 a quarter of the wall time at ~23 rollouts a run)
-pub const THREADS: usize = 12; // (the game keeps a core or two of its own; 6 until 2026-12-03, when card and shop screens were seen to wait)
-pub const WEIGHT: f64 = 12.0; // rating points for a whole point of the mean fight score (bench::score: a fight turned from a loss to a win is about 0.5)
+const FIGHTS: i64 = 18; // seeds a deck (each arm fights the same ones; 40 cost 1-3 s a reward, 24 a quarter of the wall time at ~23 rollouts a run)
+const THREADS: usize = 12; // (the game keeps a core or two of its own; 6 until 2026-12-03, when card and shop screens were seen to wait)
+const WEIGHT: f64 = 12.0; // rating points for a whole point of the mean fight score (bench::score: a fight turned from a loss to a win is about 0.5)
 
 thread_local! {
     static SHIFTS: RefCell<(String, HashMap<String, f64>)> = RefCell::new((String::new(), HashMap::new())); // (the screen, name -> shift)
 }
 
 /// The fights for a card reward screen (`g`: CommunicationMod's game state, `offered`: its cards), once per screen.
-pub fn prepare(g: &Value, offered: &[Value]) {
+pub(crate) fn prepare(g: &Value, offered: &[Value]) {
     let names: Vec<String> = offered.iter().map(|c| c["name"].text()).collect();
     judge(g, offered, format!("{}:{}:{}", g["seed"], g["floor"], names.join(",")));
 }
 
 /// The fights for a Merchant's shelf, once per visit (`prepare`'s).
-pub fn prepare_once(g: &Value, offered: &[Value]) {
+pub(crate) fn prepare_once(g: &Value, offered: &[Value]) {
     judge(g, offered, format!("{}:{}:shop", g["seed"], g["floor"]));
 }
 
@@ -87,12 +87,11 @@ fn fights(g: &Value, who: &str, names: &[String], bosses: &[(i64, String)]) -> (
     let shifts: HashMap<String, f64> = names.iter().enumerate().map(|(n, name)| (name.clone(), WEIGHT * (total(n + 1) - total(0)) / fought.max(1.0))).collect();
     let won = (0..bosses.len()).map(|b| scores[b * arms].iter().filter(|x| **x >= 1.0).count()).sum::<usize>() as f64 / fought.max(1.0);
     let shown: Vec<String> = names.iter().map(|n| format!("{n} {:+.1}", shifts[n])).collect();
-    crate::log_debug!(crate::logging::Logger::new("sts2bot.sts1"), "rollout vs {} ({} ms): deck wins {:.0}%; {}", bosses.iter().map(|b| b.1.as_str()).collect::<Vec<_>>().join("/"),
-                      started.elapsed().as_millis(), 100.0 * won, shown.join(", "));
+    crate::log_debug!(crate::logging::Logger::new("sts2bot.sts1"), "rollout vs {} ({} ms): deck wins {:.0}%; {}", bosses.iter().map(|b| b.1.as_str()).collect::<Vec<_>>().join("/"), started.elapsed().as_millis(), 100.0 * won, shown.join(", "));
     (shifts, won)
 }
 
 /// The card's rollout shift on the card reward screen last prepared (0 for any other card).
-pub fn shift(name: &str) -> f64 {
+pub(crate) fn shift(name: &str) -> f64 {
     SHIFTS.with(|s| s.borrow().1.get(name).copied().unwrap_or(0.0))
 }

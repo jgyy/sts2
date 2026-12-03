@@ -13,23 +13,24 @@
 //!
 //! 2026-11-28: 7 of the bot's 9 losses to it in the logs came after the kill, with 4 to 27 HP against a blast of 38 to 56.
 
+use anyhow::Result;
 use serde_json::{json, Value};
 
-use crate::scripts::modelfight::{attack, deal, exit_code, face, game_state, hand_cards, hit, knob_setting, mean, out, patched, piles, played, quiet, shuffled, status, table, through, trace_args, turn, under, Face, GameStateArgs, Datum};
 use crate::base::{self, trunc, Random};
-use crate::fight::eruption;
+use crate::fight::bosses::eruption;
+use crate::scripts::modelfight::{attack, deal, exit_code, face, game_state, hand_cards, hit, knob_setting, mean, out, patched, piles, played, quiet, shuffled, status, table, through, trace_args, turn, under, Datum, Face, GameStateArgs};
 
-pub const BOSS_HP: i64 = 250;
-pub const STEAM: i64 = 20;
-pub const OUT_OF_REACH: i64 = 999_999_999;
+const BOSS_HP: i64 = 250;
+const STEAM: i64 = 20;
+const OUT_OF_REACH: i64 = 999_999_999;
 
 /// (damage, Weak on us, healed, kind) for its k-th turn after Pressurize (k from 0); `guns`: Pressure Guns fired so far.
-pub fn intent(k: i64, guns: i64) -> (i64, i64, i64, &'static str) {
+fn intent(k: i64, guns: i64) -> (i64, i64, i64, &'static str) {
     [(16, 1, 0, "Attack+Debuff+Buff"), (11, 0, 0, "Attack+Buff"), (0, 0, 15, "Heal+Buff"), (23 + 5 * guns, 0, 0, "Attack+Buff"), (14, 0, 0, "Attack+Buff")][(k % 5) as usize]
 }
 
 /// kind: (id, name, type, cost, text, target); `d` after our Strength or Weak
-pub fn CARDS(c: char, d: i64) -> Face {
+fn CARDS(c: char, d: i64) -> Face {
     match c {
         'A' => face("STRIKE_R", "Strike", "Attack", 1, &format!("Deal {} damage.", d.max(0)), "AnyEnemy"),
         'H' => face("HEAVY", "Heavy Blow", "Attack", 2, &format!("Deal {} damage.", d.max(0)), "AnyEnemy"),
@@ -43,7 +44,7 @@ pub fn CARDS(c: char, d: i64) -> Face {
 }
 
 /// (the defaults: maxhp 77, no trace.) Returns (won, HP left: ours or its, rounds, the round it was beaten in or 0, lost to the blast).
-pub fn fight(spec: &[i64], rng: &mut Random, maxhp: i64, trace: bool) -> Datum {
+fn fight(spec: &[i64], rng: &mut Random, maxhp: i64, trace: bool) -> Datum {
     let (da, db, energy, size) = (spec[0], spec[1], spec[9], spec[10]);
     let (mut draw, mut disc, mut hp) = (shuffled(rng, "ABHTPFW", &spec[2..9]), Vec::new(), maxhp);
     let (mut boss_hp, mut steam, mut st, mut weak, mut boss_weak) = (BOSS_HP, 0, 0, 0, 0);
@@ -170,7 +171,7 @@ pub fn fight(spec: &[i64], rng: &mut Random, maxhp: i64, trace: bool) -> Datum {
 }
 
 /// NAME=VALUE: a constant of fight/eruption.rs, else as the other model fights take them.
-fn setting(name: &str, value: f64) -> Result<(), String> {
+fn setting(name: &str, value: f64) -> Result<()> {
     if eruption::set_tunable(name, value) {
         Ok(())
     } else {
@@ -178,7 +179,8 @@ fn setting(name: &str, value: f64) -> Result<(), String> {
     }
 }
 
-pub fn run(arm: &str, spec: &[i64], n: i64, seed: i64) -> Result<Datum, String> {
+/// `n` fights of the deck `spec` under the arm, from `seed`: a row of the table (its first two columns the arm and the deck).
+fn run(arm: &str, spec: &[i64], n: i64, seed: i64) -> Result<Datum> {
     let res = under(|| patched(arm, &setting), || played(|spec: &[i64], rng| fight(spec, rng, 77, false), spec, n, seed))?;
     let won: Vec<Datum> = res.iter().filter(|r| r.at(0).truthy()).cloned().collect();
     let share = |i: usize| res.iter().filter(|r| r.at(i).truthy()).count() as f64 / res.len().max(1) as f64;
@@ -186,18 +188,11 @@ pub fn run(arm: &str, spec: &[i64], n: i64, seed: i64) -> Result<Datum, String> 
 }
 
 /// damage, Block, Strikes, Defends, heavy, twin, Inflame, dead, Neutralize, energy, hand size (tuned until the planner wins 15-85%)
-pub fn DECKS() -> Vec<Vec<i64>> {
-    vec![
-        vec![12, 8, 5, 5, 2, 2, 0, 1, 0, 3, 5],
-        vec![12, 8, 5, 5, 2, 2, 0, 1, 1, 3, 5],
-        vec![10, 8, 5, 5, 1, 1, 2, 1, 1, 3, 5],
-        vec![13, 8, 4, 6, 3, 3, 1, 2, 0, 3, 5],
-        vec![11, 8, 5, 4, 3, 3, 1, 0, 2, 3, 5],
-        vec![13, 9, 6, 7, 2, 2, 1, 3, 1, 3, 5],
-    ]
+fn DECKS() -> Vec<Vec<i64>> {
+    vec![vec![12, 8, 5, 5, 2, 2, 0, 1, 0, 3, 5], vec![12, 8, 5, 5, 2, 2, 0, 1, 1, 3, 5], vec![10, 8, 5, 5, 1, 1, 2, 1, 1, 3, 5], vec![13, 8, 4, 6, 3, 3, 1, 2, 0, 3, 5], vec![11, 8, 5, 4, 3, 3, 1, 0, 2, 3, 5], vec![13, 9, 6, 7, 2, 2, 1, 3, 1, 3, 5]]
 }
 
-fn script(args: &[String]) -> Result<(), String> {
+fn script(args: &[String]) -> Result<()> {
     quiet();
     let decks = DECKS();
     if args.first().map(String::as_str) == Some("trace") {
@@ -217,6 +212,7 @@ fn script(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub fn main(args: Vec<String>) -> i32 {
+/// `scripts bosses/giantfight ARGS...`: 0, or 1 with the error on stderr.
+pub(crate) fn main(args: Vec<String>) -> i32 {
     exit_code(script(&args))
 }

@@ -14,9 +14,10 @@ use crate::sim::effects::Powers;
 use crate::sim::engine::Fight;
 use crate::sim::run::{Potion, Run};
 
+/// An act's map: rows of rooms below the boss, columns, and the paths that climb it.
 pub const ROWS: i64 = 15;
-pub const COLS: i64 = 7;
-pub const PATHS: i64 = 6;
+const COLS: i64 = 7;
+const PATHS: i64 = 6;
 
 /// An act's map as the bot reads it: (col, row) -> {col, row, type, children}, rows 1..rows, the boss above them
 /// (`make_map(rng, weights, *, elite_from=5, treasure_row=8, rows=ROWS)`).
@@ -84,16 +85,14 @@ pub fn make_map(rng: &mut Random, weights: &IndexMap<String, f64>, elite_from: i
             types.insert(k, t);
         }
     }
-    let mut nodes: Nodes = edges
-        .iter()
-        .map(|(k, kids)| (*k, json!({"col": k.0, "row": k.1, "type": types[k], "children": kids.iter().map(|c| json!([c.0, c.1])).collect::<Vec<_>>()})))
-        .collect();
+    let mut nodes: Nodes = edges.iter().map(|(k, kids)| (*k, json!({"col": k.0, "row": k.1, "type": types[k], "children": kids.iter().map(|c| json!([c.0, c.1])).collect::<Vec<_>>()}))).collect();
     nodes.insert(boss, json!({"col": boss.0, "row": boss.1, "type": "Boss", "children": []}));
     nodes
 }
 
 /// A key of `weights` drawn by weight.
-pub fn _draw<K: Clone>(rng: &mut Random, weights: &[(K, f64)]) -> K {
+#[allow(clippy::expect_used, reason = "every table drawn from is the source's own and never empty: the room weights always keep Monster and Unknown, and the events")]
+fn _draw<K: Clone>(rng: &mut Random, weights: &[(K, f64)]) -> K {
     let mut r = rng.random() * base::fsum(weights.iter().map(|(_, w)| *w));
     for (k, w) in weights {
         r -= w;
@@ -104,28 +103,31 @@ pub fn _draw<K: Clone>(rng: &mut Random, weights: &[(K, f64)]) -> K {
     weights.first().expect("something to draw from").0.clone()
 }
 
-pub fn rarity(rng: &mut Random, kind: &str, odds: &Odds) -> String {
+/// A card reward's rarity drawn by the odds of its fight kind (None: the odds have no row for the kind).
+fn rarity(rng: &mut Random, kind: &str, odds: &Odds) -> Option<String> {
     let mut r = rng.random();
-    for (name, p) in &odds[kind] {
+    let rows = odds.get(kind)?;
+    for (name, p) in rows {
         if r < *p {
-            return name.clone();
+            return Some(name.clone());
         }
         r -= p;
     }
-    odds[kind].last().expect("odds").0.clone()
+    rows.last().map(|(name, _)| name.clone())
 }
 
-/// n different cards of a character's pool for a card reward (`offer(run, pool, n, rare_odds, kind, upgrade_chance=0.0)`).
+/// n different cards of a character's pool for a card reward (`offer(run, pool, n, rare_odds, kind, upgrade_chance=0.0)`):
+/// each of the rarity drawn, or of any when the pool has none left of it (or the odds no row for the kind).
 pub fn offer(run: &mut Run, pool: &[Rc<CardDef>], n: i64, rare_odds: &Odds, kind: &str, upgrade_chance: f64) -> Vec<Card> {
     let mut out: Vec<Card> = Vec::new();
     for _ in 0..n {
-        let want = if kind == "boss" { "Rare".to_string() } else { rarity(&mut run.rng, kind, rare_odds) };
-        let mut choices: Vec<&Rc<CardDef>> = pool.iter().filter(|d| d.rarity == want && !out.iter().any(|c| c.key() == d.key)).collect();
+        let want = if kind == "boss" { Some("Rare".to_string()) } else { rarity(&mut run.rng, kind, rare_odds) };
+        let mut choices: Vec<&Rc<CardDef>> = pool.iter().filter(|d| want.as_ref() == Some(&d.rarity) && !out.iter().any(|c| c.key() == d.key)).collect();
         if choices.is_empty() {
             choices = pool.iter().filter(|d| !out.iter().any(|c| c.key() == d.key)).collect();
         }
         let d = *run.rng.choice(&choices);
-        let up = want != "Rare" && run.rng.random() < upgrade_chance;
+        let up = want.as_deref() != Some("Rare") && run.rng.random() < upgrade_chance;
         out.push(Card::new(d, up));
     }
     out
@@ -167,7 +169,8 @@ pub fn upgrade_random(run: &mut Run, test: impl Fn(&Card) -> bool, n: usize) {
 // An event here is a set of options written the way the games word them, so that the bot's event handler
 // (crate::run::events) can price them, each with what it does. Gold, HP and the odds scale a little by act.
 
-pub fn _transform(run: &mut Run) {
+/// Transform: a card of the bot's choice out of the deck, a random one of the pool in.
+fn _transform(run: &mut Run) {
     if let Some(c) = run.choose_from_deck("transform", "Choose a card to Transform.", None) {
         run.remove_card(&c);
         run.log_add("removals", -1);
@@ -178,7 +181,7 @@ pub fn _transform(run: &mut Run) {
 }
 
 /// What an option of an event does to (run, act).
-pub type Effect = fn(&mut Run, i64);
+type Effect = fn(&mut Run, i64);
 
 fn _relic(r: &mut Run) {
     let rid = (r.game.random_relic)(r, false);
@@ -192,48 +195,69 @@ fn _reward(r: &mut Run, kind: &str) {
 
 /// (weight, [(title, description, effect(run, act))...]): a "Leave" option is always added
 #[allow(non_snake_case)]
-pub fn EVENTS() -> Vec<(i64, Vec<(&'static str, &'static str, Effect)>)> {
+fn EVENTS() -> Vec<(i64, Vec<(&'static str, &'static str, Effect)>)> {
     vec![
-        (3, vec![("Take", "Lose {hp} HP. Obtain a random Relic.", |r, a| {
-            r.lose_hp(r.max_hp / 8 + 2 * a);
-            _relic(r);
-        })]),
+        (
+            3,
+            vec![("Take", "Lose {hp} HP. Obtain a random Relic.", |r, a| {
+                r.lose_hp(r.max_hp / 8 + 2 * a);
+                _relic(r);
+            })],
+        ),
         (3, vec![("Gold", "Gain {gold} Gold.", |r, a| r.gold = r.gold + 50 + 25 * a)]),
-        (3, vec![
-            ("Purify", "Remove a card from your Deck.", |r, _a| {
-                r.remove_one();
-            }),
-            ("Upgrade", "Upgrade a card.", |r, _a| {
-                r.upgrade_one();
-            }),
-        ]),
-        (2, vec![("Trade", "Lose {hp} HP. Gain {gold2} Gold.", |r, a| {
-            r.lose_hp(r.max_hp / 10 + a);
-            r.gold = r.gold + 75 + 25 * a;
-        })]),
-        (2, vec![("Pray", "Become Cursed - Regret. Obtain a random Relic.", |r, _a| {
-            let curse = (r.game.random_curse)(r);
-            r.deck.push(curse);
-            _relic(r);
-        })]),
-        (2, vec![
-            ("Rest", "Heal {heal} HP.", |r, _a| r.hp = r.max_hp.min(r.hp + r.max_hp / 3)),
-            ("Grow", "Gain 5 Max HP.", |r, _a| {
-                r.max_hp += 5;
-                r.hp += 5;
-            }),
-        ]),
+        (
+            3,
+            vec![
+                ("Purify", "Remove a card from your Deck.", |r, _a| {
+                    r.remove_one();
+                }),
+                ("Upgrade", "Upgrade a card.", |r, _a| {
+                    r.upgrade_one();
+                }),
+            ],
+        ),
+        (
+            2,
+            vec![("Trade", "Lose {hp} HP. Gain {gold2} Gold.", |r, a| {
+                r.lose_hp(r.max_hp / 10 + a);
+                r.gold = r.gold + 75 + 25 * a;
+            })],
+        ),
+        (
+            2,
+            vec![("Pray", "Become Cursed - Regret. Obtain a random Relic.", |r, _a| {
+                let curse = (r.game.random_curse)(r);
+                r.deck.push(curse);
+                _relic(r);
+            })],
+        ),
+        (
+            2,
+            vec![
+                ("Rest", "Heal {heal} HP.", |r, _a| r.hp = r.max_hp.min(r.hp + r.max_hp / 3)),
+                ("Grow", "Gain 5 Max HP.", |r, _a| {
+                    r.max_hp += 5;
+                    r.hp += 5;
+                }),
+            ],
+        ),
         (3, vec![("Learn", "Choose a card to add to your Deck.", |r, _a| _reward(r, "monster"))]),
-        (1, vec![("Study", "Lose {mhp} Max HP. Choose a Rare card to add to your Deck.", |r, _a| {
-            r.max_hp -= 5;
-            r.hp = r.hp.min(r.max_hp);
-            _reward(r, "boss");
-        })]),
+        (
+            1,
+            vec![("Study", "Lose {mhp} Max HP. Choose a Rare card to add to your Deck.", |r, _a| {
+                r.max_hp -= 5;
+                r.hp = r.hp.min(r.max_hp);
+                _reward(r, "boss");
+            })],
+        ),
         (2, vec![("Change", "Transform a card.", |r, _a| _transform(r))]),
-        (1, vec![("Buy", "Pay {cost} Gold. Obtain a random Relic.", |r, a| {
-            r.gold = r.gold - 100 - 25 * a;
-            _relic(r);
-        })]),
+        (
+            1,
+            vec![("Buy", "Pay {cost} Gold. Obtain a random Relic.", |r, a| {
+                r.gold = r.gold - 100 - 25 * a;
+                _relic(r);
+            })],
+        ),
         (2, vec![("Smith", "Upgrade 2 random cards.", |r, _a| upgrade_random(r, |c| !matches!(c.r#type(), "Status" | "Curse"), 2))]),
         (2, vec![]), // nothing worth having (the event is passed by)
     ]
@@ -241,14 +265,11 @@ pub fn EVENTS() -> Vec<(i64, Vec<(&'static str, &'static str, Effect)>)> {
 
 /// The bot's choice among the options of an event the model made up (the index of the option).
 pub fn event_state(run: &Run, event_id: &str, event_name: &str, options: &[Choice], lone_is_proceed: bool) -> Value {
-    let shown: Vec<Value> = options
-        .iter()
-        .enumerate()
-        .map(|(i, (t, d, _f))| json!({"index": i, "title": t, "description": d, "is_locked": false, "is_proceed": lone_is_proceed && options.len() == 1}))
-        .collect();
+    let shown: Vec<Value> = options.iter().enumerate().map(|(i, (t, d, _f))| json!({"index": i, "title": t, "description": d, "is_locked": false, "is_proceed": lone_is_proceed && options.len() == 1})).collect();
     run.screen("event", ("event", json!({"event_id": event_id, "event_name": event_name, "in_dialogue": false, "options": shown})))
 }
 
+/// An event the model makes up, drawn by weight; the bot picks an option and it is done.
 pub fn event(run: &mut Run) {
     let act = run.act;
     let events = EVENTS();
@@ -275,8 +296,8 @@ pub fn event(run: &mut Run) {
     let state = event_state(run, "SIM_EVENT", "Event", &options, true);
     let mut choice = options.len() - 1;
     for (action, params) in strategy::event(&state, &mut run.mem) {
-        if action == "choose_event_option" {
-            choice = params["index"].as_i64().expect("an index") as usize;
+        if let ("choose_event_option", Some(at)) = (action.as_str(), params["index"].as_i64()) {
+            choice = at as usize;
             break;
         }
     }
@@ -321,16 +342,16 @@ pub fn shop_stock(run: &mut Run, prices: &[(&str, i64)], colorless_mult: f64) ->
     let own = (g.pool)(&run.character);
     let sale = run.rng.randrange1(5);
     for (n, kind) in ["Attack", "Attack", "Skill", "Skill", "Power"].into_iter().enumerate() {
-        let choices: Vec<&Rc<CardDef>> = own.iter().filter(|d| d.r#type == kind && !items.iter().any(|i| i.v.get("card_id").is_some_and(|id| id.s() == d.key))).collect();
-        let c = Card::new(*run.rng.choice(&choices), false);
+        let choices: Vec<Rc<CardDef>> = own.iter().filter(|d| d.r#type == kind && !items.iter().any(|i| i.v.get("card_id").is_some_and(|id| id.s() == d.key))).cloned().collect();
+        let c = Card::new(run.rng.choice(&choices), false);
         let price = price_of(&c.d.rarity) * run.rng.uniform(0.9, 1.1) * if n as i64 == sale { 0.5 } else { 1.0 };
         let at = add(&mut items, "card", price, card_fields(&c));
         items[at].card = Some(c);
     }
     let colorless = (g.colorless)();
     for rarity in ["Uncommon", "Rare"] {
-        let choices: Vec<&Rc<CardDef>> = colorless.iter().filter(|d| d.rarity == rarity).collect();
-        let c = Card::new(*run.rng.choice(&choices), false);
+        let choices: Vec<Rc<CardDef>> = colorless.iter().filter(|d| d.rarity == rarity).cloned().collect();
+        let c = Card::new(run.rng.choice(&choices), false);
         let price = price_of(rarity) * colorless_mult * run.rng.uniform(0.9, 1.1);
         let at = add(&mut items, "card", price, card_fields(&c));
         items[at].card = Some(c);

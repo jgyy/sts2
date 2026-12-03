@@ -9,16 +9,17 @@ use serde_json::{json, Value};
 use super::combat;
 use crate::base::{self, JsonExt};
 
+/// The state types of a fight.
 pub const FIGHTS: [&str; 3] = ["monster", "elite", "boss"];
 /// a plan this much worse has lost a kill or our life, not a few points of damage
 pub const RUINOUS: f64 = 500.0;
 /// the cost given a card that was not planned for: after the one found that costs nothing
 pub const UNPLANNED: f64 = 1e6;
 /// selections whose costs are remembered (the same one is asked again after each click)
-pub const ANSWERS_KEPT: usize = 4;
+const ANSWERS_KEPT: usize = 4;
 
 thread_local! {
-    pub static _answers: RefCell<IndexMap<String, IndexMap<i64, f64>>> = RefCell::new(IndexMap::new());
+    static _answers: RefCell<IndexMap<String, IndexMap<i64, f64>>> = RefCell::new(IndexMap::new());
 }
 
 /// `handpick._answers.clear()`.
@@ -76,11 +77,7 @@ pub fn turn_costs(state: &Value, cards: &[Value], tolerance: f64) -> Option<Inde
         return Some(known);
     }
     // Toasty Mittens ("Exhaust 1 card from your Hand and gain 1 Strength") gives after it asks: the texts on show lack it.
-    let gift: i64 = player["relics"]
-        .list()
-        .iter()
-        .filter_map(|r| crate::re!(r"(?i)exhaust 1 card from your hand and gain (\d+) strength").captures(&r["description"].text()).map(|m| m[1].parse::<i64>().unwrap_or(0)))
-        .sum();
+    let gift: i64 = player["relics"].list().iter().filter_map(|r| crate::re!(r"(?i)exhaust 1 card from your hand and gain (\d+) strength").captures(&r["description"].text()).map(|m| m[1].parse::<i64>().unwrap_or(0))).sum();
 
     let plan_without = |skip: Option<usize>| -> Option<f64> {
         let rest: Vec<Value> = pool
@@ -126,14 +123,17 @@ pub fn turn_costs(state: &Value, cards: &[Value], tolerance: f64) -> Option<Inde
             break;
         }
     }
-    let best = base::max_of(scores.values().copied()).expect("a card was planned for");
+    let best = base::max_of(scores.values().copied())?; // (one card at least was planned for)
     let mut costs: IndexMap<i64, f64> = IndexMap::new();
     for (i, c) in cards.iter().enumerate() {
         let index = if c.has("index") { c["index"].int() } else { i as i64 };
-        costs.insert(index, match scores.get(&i) {
-            Some(score) => best - score,
-            None => UNPLANNED,
-        });
+        costs.insert(
+            index,
+            match scores.get(&i) {
+                Some(score) => best - score,
+                None => UNPLANNED,
+            },
+        );
     }
     _answers.with(|a| {
         let mut a = a.borrow_mut();
@@ -145,11 +145,13 @@ pub fn turn_costs(state: &Value, cards: &[Value], tolerance: f64) -> Option<Inde
     Some(costs)
 }
 
-pub fn _HAND_BOUND() -> &'static regex::Regex {
+/// Words that tie a card to the rest of the hand, or make it do something while held.
+fn _HAND_BOUND() -> &'static regex::Regex {
     crate::re!(r"(?i)ethereal|hexed|retain|unplayable|innate|\bhands?\b|\beach\b|\bevery\b|\bburn|lose \d+ hp|\bcurse|\bstatus|\bdeck\b|\bpile")
 }
 
-pub fn _INERT() -> &'static regex::Regex {
+/// What a Curse or Status that only sits there says (with the punctuation, it is all its text).
+fn _INERT() -> &'static regex::Regex {
     crate::re!(r"(?i)unplayable|ethereal|eternal|innate|exhaust|[\W_]+")
 }
 
@@ -188,11 +190,7 @@ mod tests {
         let texts = [include_str!("../../tests/golden/fight2/costs0.json"), include_str!("../../tests/golden/fight2/costs1.json")];
         let (mut total, mut bad, mut none, mut cut) = (0, Vec::new(), 0, 0);
         for text in texts {
-            let g = Golden {
-                atoms: rows(&[text], "atoms"),
-                cards: Vec::new(),
-                knobs: rows(&[text], "knobs").iter().map(|k| k.entries().map(|(name, x)| (name.clone(), x.float())).collect()).collect(),
-            };
+            let g = Golden { atoms: rows(&[text], "atoms"), cards: Vec::new(), knobs: rows(&[text], "knobs").iter().map(|k| k.entries().map(|(name, x)| (name.clone(), x.float())).collect()).collect() };
             for (n, rec) in rows(&[text], "costs").iter().enumerate() {
                 total += 1;
                 let _env = g.env(&rec["env"]);
@@ -237,10 +235,7 @@ mod tests {
     fn answers_are_kept_four_deep() {
         _answers_clear();
         let foe = json!({"entity_id": "A", "hp": 30, "max_hp": 30, "block": 0, "status": [], "intents": [{"type": "Attack", "label": "5"}]});
-        let cards = [
-            json!({"index": 0, "name": "Strike", "type": "Attack", "cost": "1", "description": "Deal 6 damage."}),
-            json!({"index": 1, "name": "Defend", "type": "Skill", "cost": "1", "description": "Gain 5 Block."}),
-        ];
+        let cards = [json!({"index": 0, "name": "Strike", "type": "Attack", "cost": "1", "description": "Deal 6 damage."}), json!({"index": 1, "name": "Defend", "type": "Skill", "cost": "1", "description": "Gain 5 Block."})];
         for hp in 40..46 {
             let state = json!({"state_type": "hand_select", "battle": {"round": 1, "enemies": [foe]}, "player": {"hp": hp, "max_hp": 80, "energy": 1, "hand": cards}, "hand_select": {"cards": cards, "n": hp}});
             assert!(turn_costs(&state, &cards, 1e-9).is_some());

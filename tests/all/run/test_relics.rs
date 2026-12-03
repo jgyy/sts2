@@ -6,11 +6,11 @@ use std::path::Path;
 use serde_json::{json, Value};
 use sts2bot::base;
 use sts2bot::run::events::{self, EventOptionValueArgs};
-use sts2bot::run::strategy::{self, Memory};
 use sts2bot::run::relics;
+use sts2bot::run::strategy::{self, Memory};
 use sts2bot::Action;
 
-use crate::helpers::approx;
+use crate::support::helpers::approx;
 
 /// (the original's defaults: result "loss", who "The Regent", ascension 7.)
 fn run_(floor: i64, held: &[&str], result: &str, who: &str, ascension: i64) -> Value {

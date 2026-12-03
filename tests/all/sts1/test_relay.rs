@@ -8,14 +8,14 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use serde_json::json;
+use sts2bot::base::{self, JsonExt};
 use sts2bot::bot::BotArgs;
 use sts2bot::games::sts1::client::Sts1Client;
-use sts2bot::games::sts1::relay::{self as relay_mod, Relay};
-use sts2bot::base::{self, JsonExt};
+use sts2bot::games::sts1::launch::relay::{self as relay_mod, Relay};
 
 use super::fake_comm::FakeComm;
 use super::helpers::sts1_case;
-use crate::helpers::make_bot_kw;
+use crate::support::helpers::make_bot_kw;
 
 /// The relay's stdout, read by a fake game that answers on the relay's stdin a moment later.
 #[derive(Clone)]

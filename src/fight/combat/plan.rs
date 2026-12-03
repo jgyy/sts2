@@ -63,12 +63,16 @@ pub fn expected_end_loss(state: &Value) -> Option<i64> {
     if enemies.is_empty() {
         return None;
     }
-    Some(simulate::<CardInfo, _>(&[], &enemies, _context(state)).unwrap().lost) // (an empty line can always be afforded)
+    simulate::<CardInfo, _>(&[], &enemies, _context(state)).map(|out| out.lost) // (an empty line can always be afforded)
 }
 
 /// `int(x or default)`.
 fn _int_or(x: &Value, default: i64) -> i64 {
-    if x.truthy() { x.int() } else { default }
+    if x.truthy() {
+        x.int()
+    } else {
+        default
+    }
 }
 
 /// The keywords of `simulate` for the turn this state shows.
@@ -170,8 +174,11 @@ pub fn _wrath_outlook(state: &Value) -> Option<Wrath> {
 /// (the original's `plan` dict: a field is None while the key is not there.)
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Plan {
+    /// HP the best line still loses
     pub lost: Option<i64>,
+    /// the best line's score
     pub score: Option<f64>,
+    /// the best line, first card first
     pub line: Option<Vec<CardInfo>>,
 }
 
@@ -295,11 +302,14 @@ pub fn _choose_card(state: &Value, plan: Option<&mut Plan>) -> Option<Action> {
         return None;
     }
     if ctx.card_limit.is_some_and(|limit| limit <= 3) {
-        base::sort_by_key(&mut playable, |c| (-(c.total_damage() + c.block), c.index)); // few plays allowed: spend them on what does the most now
+        base::sort_by_key(&mut playable, |c| (-(c.total_damage() + c.block), c.index));
+    // few plays allowed: spend them on what does the most now
     } else if enemies.iter().any(|e| e.slow >= 0) {
-        base::sort_by_key(&mut playable, |c| (if c.damage != 0 { 1 } else { 0 }, c.total_damage(), c.index)); // Slow: every card played makes later attacks hit harder
+        base::sort_by_key(&mut playable, |c| (if c.damage != 0 { 1 } else { 0 }, c.total_damage(), c.index));
+    // Slow: every card played makes later attacks hit harder
     } else if enemies.iter().any(|e| e.slippery != 0) {
-        base::sort_by_key(&mut playable, |c| (if c.damage == 0 { order_key(c).0 } else { 3 }, c.damage, c.index)); // Slippery: burn it off with the weakest hits
+        base::sort_by_key(&mut playable, |c| (if c.damage == 0 { order_key(c).0 } else { 3 }, c.damage, c.index));
+    // Slippery: burn it off with the weakest hits
     } else {
         // (Flatten and Rattle after Osty's other attacks: one is free then, the other hits again. No Escape after the other Doom.)
         let after = |c: &CardInfo| -> (i64, f64, i64) {
@@ -325,14 +335,15 @@ pub fn _choose_card(state: &Value, plan: Option<&mut Plan>) -> Option<Action> {
     let mut dear: Vec<&CardInfo> = playable.iter().copied().filter(|c| c.cost > 0).collect();
     base::sort_by_key(&mut dear, |c| -c.cost);
     dear.truncate(free.max(0) as usize);
-    if ctx.doubled && !playable.is_empty() && !playable.iter().any(|c| c.r#type == "Power") {
-        dear.push(base::max_by_key(playable.iter().copied(), |c| c.total_damage() + c.block + 3 * c.draw).unwrap()); // the card worth playing twice leads
+    if ctx.doubled && !playable.iter().any(|c| c.r#type == "Power") {
+        // the card worth playing twice leads
+        dear.extend(base::max_by_key(playable.iter().copied(), |c| c.total_damage() + c.block + 3 * c.draw));
     }
     base::sort_by_key(&mut playable, |c| (c.ends_turn, !dear.contains(c))); // (stable: the rest keep their order)
-    // Bound cards: one per turn (once one is played the game marks the rest unplayable, so any still playable means it is unused).
+                                                                            // Bound cards: one per turn (once one is played the game marks the rest unplayable, so any still playable means it is unused).
     let bound_left: Option<i64> = if playable.iter().any(|c| c.bound) { Some(1) } else { None };
     let skill_left: Option<i64> = if _has_power(&state["player"], "SMOGGY") { Some(1) } else { None }; // Smoggy ("You can only play 1 Skill per turn") the same way
-    // Copies of a card that differ only in their place in the hand, and a line with nothing aimed at every aim, play out alike: simulated once.
+                                                                                                       // Copies of a card that differ only in their place in the hand, and a line with nothing aimed at every aim, play out alike: simulated once.
     let mut sorts: Vec<CardInfo> = Vec::new();
     let sort_of: Vec<(usize, bool)> = playable
         .iter()
@@ -439,7 +450,7 @@ pub fn _choose_card(state: &Value, plan: Option<&mut Plan>) -> Option<Action> {
     if card.needs_target {
         params["target"] = match best_target.filter(|id| !id.is_empty()) {
             Some(id) => json!(&*id),
-            None => json!(&*base::min_by_key(enemies.iter(), |e| e.hp + e.block).unwrap().entity_id),
+            None => json!(&*base::min_by_key(enemies.iter(), |e| e.hp + e.block)?.entity_id), // (nobody to aim at: the turn ends)
         };
     }
     Some(("play_card".to_string(), params))

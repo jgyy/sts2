@@ -11,40 +11,43 @@ use serde_json::{json, Map, Value};
 
 use super::screens::{Screens, CHARACTERS};
 use super::text;
+use crate::base::{self, JsonExt};
 use crate::client::{Client, Game, GameUnavailable};
 use crate::logging::Logger;
-use crate::base::{self, JsonExt};
 
 static LOG: Logger = Logger::new("sts2bot.sts1");
 
-pub const DEFAULT_PORT: u16 = 15527;
-// how often, and for how many frames each time, to wait for a fight's intents
-pub const INTENT_WAITS: i64 = 5;
-pub const INTENT_WAIT_FRAMES: i64 = 10;
-pub const ESCAPE_WAITS: i64 = 20; // waits of 60 frames for a Smoke Bomb's escape (2.5 s of game time) to end the fight
-// what Scry discards; clicks before giving the screen back to the bot
-pub const SCRY_AWAY: [&str; 2] = ["STATUS", "CURSE"];
-pub const SCRY_STEPS: i64 = 12;
+/// The relay's port, unless told otherwise.
+const DEFAULT_PORT: u16 = 15527;
+/// How often, and for how many frames each time, to wait for a fight's intents.
+const INTENT_WAITS: i64 = 5;
+const INTENT_WAIT_FRAMES: i64 = 10;
+/// Waits of 60 frames for a Smoke Bomb's escape (2.5 s of game time) to end the fight.
+const ESCAPE_WAITS: i64 = 20;
+/// What Scry discards, and the clicks before the screen goes back to the bot.
+const SCRY_AWAY: [&str; 2] = ["STATUS", "CURSE"];
+const SCRY_STEPS: i64 = 12;
 
 /// `answer.get("status") == "ok" and isinstance(answer.get("message"), dict)`.
 fn answered(answer: &Value) -> bool {
     answer["status"].as_str() == Some("ok") && answer["message"].is_object()
 }
 
-/// `int(x)` of an argument of an action (None is the original's TypeError: the bot never sends one).
-fn int(v: &Value) -> i64 {
+/// `int(x)` of an argument of an action or a number in the game's prefs; None for what is not a number (where the original
+/// raised: an action that cannot be sent, a prefs entry that is skipped).
+fn int(v: &Value) -> Option<i64> {
     match v {
-        Value::Bool(b) => *b as i64,
-        Value::Number(n) => n.as_i64().unwrap_or_else(|| n.as_f64().map(base::trunc).unwrap_or(0)),
-        Value::String(s) => s.trim().parse().unwrap_or_else(|_| panic!("invalid literal for int() with base 10: {}", base::str_repr(s))),
-        other => panic!("int() argument must be a string, a bytes-like object or a real number, not {}", base::repr_of(other)),
+        Value::Bool(b) => Some(*b as i64),
+        Value::Number(n) => Some(n.as_i64().unwrap_or_else(|| n.as_f64().map(base::trunc).unwrap_or(0))),
+        Value::String(s) => s.trim().parse().ok(),
+        _ => None,
     }
 }
 
 /// A fight's message whose monsters have no intent yet (CommunicationMod says "DEBUG" until the game sets them). Not while a
 /// screen is up over the fight (2026-12-02: Nilry's Codex's choice at the end of a turn, the Champ between intents: the
 /// game never answered the "wait" and the bot hung). (`msg`: null for the original's None.)
-pub fn _intents_pending(msg: &Value) -> bool {
+fn _intents_pending(msg: &Value) -> bool {
     if !msg.is_object() || !msg["available_commands"].list().iter().any(|c| c.as_str() == Some("wait")) {
         return false;
     }
@@ -70,34 +73,33 @@ pub trait Wire {
 /// The constructor's `prefs`: host.read_prefs's dict, or a function each profile() calls again (to see a new ascension or character).
 #[derive(Default)]
 pub enum Prefs {
+    /// No save files read: every character on Ascension 0, none locked.
     #[default]
     None,
+    /// What the save files said once.
     Dict(Value),
+    /// Reads the save files again.
     Read(Box<dyn FnMut() -> Value>),
 }
 
+/// The bot's [`Game`] for the first Slay the Spire.
 pub struct Sts1Client {
     /// (The base class in the original: the address and `_request`.)
-    pub client: Client,
+    client: Client,
     /// Answers in the relay's place when set (tests).
-    pub wire: Option<Box<dyn Wire>>,
-    pub screens: Screens,
+    wire: Option<Box<dyn Wire>>,
+    /// The game's last message, translated, and what the way back needs.
+    screens: Screens,
     /// (seed, floor) of the merchants whose shelf was opened
-    pub _shops_opened: Vec<(Value, Value)>,
-    pub _read_prefs: Option<Box<dyn FnMut() -> Value>>,
+    _shops_opened: Vec<(Value, Value)>,
+    _read_prefs: Option<Box<dyn FnMut() -> Value>>,
     /// characters the game would not start
-    pub _refused: BTreeSet<String>,
-}
-
-impl Default for Sts1Client {
-    fn default() -> Self {
-        Sts1Client::new("127.0.0.1", DEFAULT_PORT, 30.0, Prefs::None)
-    }
+    _refused: BTreeSet<String>,
 }
 
 impl Sts1Client {
-    /// `prefs`: host.read_prefs's dict, or a function each profile() calls again (to see a new ascension or character).
-    /// (the original's defaults: "127.0.0.1", DEFAULT_PORT, 30.0, None.)
+    /// The client of the relay at `host`:`port` (`timeout`: seconds a request may take). `prefs`: host.read_prefs's dict, or
+    /// a function each profile() calls again (to see a new ascension or character).
     pub fn new(host: &str, port: u16, timeout: f64, prefs: Prefs) -> Self {
         let mut this = Sts1Client { client: Client::new(host, port, timeout), wire: None, screens: Screens::new(), _shops_opened: Vec::new(), _read_prefs: None, _refused: BTreeSet::new() };
         let first = match prefs {
@@ -125,12 +127,14 @@ impl Sts1Client {
         this
     }
 
-    pub fn _take_prefs(&mut self, prefs: &Value) {
-        self.screens.max_ascension = prefs["max_ascension"].entries().map(|(k, v)| (k.clone(), int(v))).collect();
+    /// Takes what the save files say: each character's highest ascension, the wins, who is locked.
+    fn _take_prefs(&mut self, prefs: &Value) {
+        self.screens.max_ascension = prefs["max_ascension"].entries().filter_map(|(k, v)| Some((k.clone(), int(v)?))).collect();
         self.screens.wins = self.screens.wins.max(prefs["wins"].int());
         self.screens.locked = prefs["locked"].list().iter().map(base::str_of).chain(self._refused.iter().cloned()).collect();
     }
 
+    /// The relay is up and the game has said something to it.
     pub fn ping(&mut self) -> bool {
         if let Some(wire) = self.wire.as_mut() {
             return wire.ping();
@@ -141,8 +145,8 @@ impl Sts1Client {
         }
     }
 
-    /// (Null for the original's None.)
-    pub fn _message(&mut self) -> Result<Value, GameUnavailable> {
+    /// The game's last message, as the relay holds it (null: none yet).
+    fn _message(&mut self) -> Result<Value, GameUnavailable> {
         if let Some(wire) = self.wire.as_mut() {
             return wire._message();
         }
@@ -152,13 +156,15 @@ impl Sts1Client {
     }
 
     /// One CommunicationMod command, answered with the game's next state (or its error).
-    pub fn send(&mut self, command: &str) -> Result<Value, GameUnavailable> {
+    fn send(&mut self, command: &str) -> Result<Value, GameUnavailable> {
         if let Some(wire) = self.wire.as_mut() {
             return wire.send(command);
         }
         self.client._request(&format!("{}/command", self.client.base), Some(&json!({"command": command})))
     }
 
+    /// The game's state in the bot's words (screens.rs), once the fight's intents are set, a Scry is done and a merchant's
+    /// shelf is open.
     pub fn state(&mut self) -> Result<Value, GameUnavailable> {
         let mut msg = self._message()?;
         for _ in 0..INTENT_WAITS {
@@ -191,7 +197,7 @@ impl Sts1Client {
 
     /// The Watcher's Scry grid, done here: Status and Curse cards go, the rest stay, then confirm.
     /// (`msg`: null for the original's None.)
-    pub fn _scry(&mut self, mut msg: Value) -> Result<Value, GameUnavailable> {
+    fn _scry(&mut self, mut msg: Value) -> Result<Value, GameUnavailable> {
         for _ in 0..SCRY_STEPS {
             let g = &msg["game_state"];
             if base::str_of(&g["screen_type"]) != "GRID" || base::str_of(&g["current_action"]) != "ScryAction" {
@@ -221,14 +227,11 @@ impl Sts1Client {
                 self._take_prefs(&prefs);
             }
         }
-        let characters: Vec<Value> = CHARACTERS
-            .iter()
-            .filter(|c| !self.screens.locked.contains(**c))
-            .map(|c| json!({"id": c, "max_ascension": self.screens.max_ascension.get(*c).copied().unwrap_or(0)}))
-            .collect();
+        let characters: Vec<Value> = CHARACTERS.iter().filter(|c| !self.screens.locked.contains(**c)).map(|c| json!({"id": c, "max_ascension": self.screens.max_ascension.get(*c).copied().unwrap_or(0)})).collect();
         Ok(json!({"total_wins": self.screens.wins, "characters": characters}))
     }
 
+    /// A card's text and cost, plain and upgraded, from the text tables (None: a card they do not have).
     pub fn card(&mut self, card_id: &str) -> Result<Option<Value>, GameUnavailable> {
         let Some(key) = text::card_key(card_id, "") else { return Ok(None) };
         let cost = text::UPGRADE_COST().get(key.as_str());
@@ -244,7 +247,9 @@ impl Sts1Client {
         Ok(Some(json!({"id": key, "base": side(false), "upgraded": side(true)})))
     }
 
-    /// `params`: the action's named arguments as a JSON object (`{}` or null for none).
+    /// Does one of the bot's actions: answered `{"status": "ok", "message": command}`, or `{"status": "error", "error": ...}`
+    /// when it has no command here or the game refused it. (`params`: the action's named arguments as a JSON object, `{}`
+    /// or null for none.)
     pub fn act(&mut self, action: &str, params: &Value) -> Result<Value, GameUnavailable> {
         if let Some(local) = self._local(action, params) {
             return Ok(local);
@@ -291,7 +296,7 @@ impl Sts1Client {
     }
 
     /// Menu clicks: the menu before a run is the bot's own (screens::Screens::menu).
-    pub fn _local(&mut self, action: &str, params: &Value) -> Option<Value> {
+    fn _local(&mut self, action: &str, params: &Value) -> Option<Value> {
         if self.screens.raw["in_game"].truthy() || !matches!(action, "menu_select" | "set_ascension") {
             return None;
         }
@@ -299,7 +304,7 @@ impl Sts1Client {
         let sc = &mut self.screens;
         let ok = |what: &str| Some(json!({"status": "ok", "message": what}));
         if action == "set_ascension" {
-            let level = params["level"].int().min(20).max(0);
+            let level = params["level"].int().clamp(0, 20);
             sc.ascension = Some(level);
             return ok(&format!("ascension {level}"));
         }
@@ -331,7 +336,7 @@ impl Sts1Client {
         let sc = &self.screens;
         let cmds: BTreeSet<String> = sc.commands().into_iter().collect();
         let screen = sc.game()["screen_type"].text();
-        let choose = |i: &Value| if cmds.contains("choose") { Some(format!("choose {}", int(i))) } else { None };
+        let choose = |i: &Value| if cmds.contains("choose") { int(i).map(|n| format!("choose {n}")) } else { None };
         let first = |names: &[&str]| names.iter().find(|n| cmds.contains(**n)).map(|n| n.to_string());
         // `p.get(key, default)`: the default only when the key is missing
         let get = |key: &str, default: Value| if p.has(key) { p[key].clone() } else { default };
@@ -355,14 +360,14 @@ impl Sts1Client {
             }
             let target = &p["target"];
             if !p.has("card_index") {
-                panic!("KeyError: 'card_index'");
+                return None; // (the original's KeyError: an action without its card cannot be sent)
             }
             if !target.is_null() {
                 if let Some(index) = sc.targets.get(&base::str_of(target)) {
-                    return Some(format!("play {} {}", int(&p["card_index"]) + 1, index));
+                    return Some(format!("play {} {}", int(&p["card_index"])? + 1, index));
                 }
             }
-            return Some(format!("play {}", int(&p["card_index"]) + 1));
+            return Some(format!("play {}", int(&p["card_index"])? + 1));
         }
         if action == "end_turn" {
             return if cmds.contains("end") { Some("end".to_string()) } else { None };
@@ -377,7 +382,7 @@ impl Sts1Client {
                 Some(index) if verb == "use" && !target.is_null() => format!(" {index}"),
                 _ => String::new(),
             };
-            return Some(format!("potion {verb} {}{tail}", int(&get("slot", json!(0)))));
+            return Some(format!("potion {verb} {}{tail}", int(&get("slot", json!(0)))?));
         }
         if matches!(action, "choose_map_node" | "claim_reward" | "select_card_reward" | "choose_rest_option" | "choose_event_option" | "select_card" | "combat_select_card" | "select_relic") {
             return choose(&get("index", get("card_index", json!(0))));
@@ -386,7 +391,7 @@ impl Sts1Client {
             return choose(&json!(0));
         }
         if action == "shop_purchase" {
-            let name = sc.shop_names.get(&int(&get("index", json!(-1))));
+            let name = sc.shop_names.get(&int(&get("index", json!(-1)))?);
             return match name {
                 Some(name) if !name.is_empty() && cmds.contains("choose") => Some(format!("choose {name}")),
                 _ => None,
@@ -555,11 +560,14 @@ mod tests {
                     // every action with a handful of arguments, on the screen the call left
                     let target = client.screens.targets.keys().next().cloned().unwrap_or_else(|| "JAW_WORM_0".to_string());
                     for (case, want) in grid.iter().zip(g["command_lists"][list as usize].list()) {
-                        if want["raises"].truthy() {
-                            continue;
-                        }
                         let p: Map<String, Value> = case[1].entries().map(|(k, v)| (k.clone(), if v == "$T" { json!(target) } else { v.clone() })).collect();
-                        assert_eq!(&json!(client.command(case[0].s(), &Value::Object(p))), want, "{why}, then command {case}");
+                        let got = client.command(case[0].s(), &Value::Object(p));
+                        if want["raises"].truthy() {
+                            // (where the original raised, no command is sent)
+                            assert_eq!(got, None, "{why}, then command {case}: raised {}", want["raises"]);
+                        } else {
+                            assert_eq!(&json!(got), want, "{why}, then command {case}");
+                        }
                         commands += 1;
                     }
                 }
@@ -617,7 +625,7 @@ mod tests {
             seen
         });
         let mut client = Sts1Client::on_port(port);
-        assert_eq!((client.client.base.as_str(), client.client.timeout), (format!("http://127.0.0.1:{port}").as_str(), 30.0));
+        assert_eq!(client.client.base, format!("http://127.0.0.1:{port}"));
         assert!(!client.ping()); // up, but the game has not said anything yet
         assert!(Game::ping(&mut client));
         assert_eq!(client._message(), Ok(json!({"in_game": false})));

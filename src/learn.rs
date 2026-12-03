@@ -7,29 +7,34 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
 use indexmap::IndexMap;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::base::{self, fmax, fmin, JsonExt, Random};
 pub use crate::cards::key_of as card_key;
 use crate::games;
 use crate::logging::Logger;
-use crate::base::{self, fmax, fmin, JsonExt, Random};
 
 static LOG: Logger = Logger::new("sts2bot.learn");
-pub const WIN_BONUS: i64 = 15; // a win counts as this many floors beyond the last one
-pub const HISTORY: i64 = 300; // runs per character the "usual" result is taken from
-pub const PRIOR_PICKS: f64 = 400.0; // picks before a card's own record counts for half (a run is a noisy measurement)
-pub const FLOORS_PER_POINT: f64 = 1.0; // floors gained per pick, beyond the character's average pick, worth one point of rating
-pub const MAX_SHIFT: f64 = 2.5; // a rating never moves further than this
-pub const CURIOSITY: f64 = 0.4; // head start for a card never tried, so that it gets tried (shrinks with picks)
-pub const KIND_PRIOR: f64 = 300.0; // picks of a kind (cards.kind) before the kind's record counts for half of where its cards start
-pub const MAX_KIND: f64 = 1.5; // ... and a kind never moves its cards further than this
+/// A win counts as this many floors beyond the last one.
+pub const WIN_BONUS: i64 = 15;
+/// Runs per character the "usual" result is taken from.
+pub const HISTORY: i64 = 300;
+const PRIOR_PICKS: f64 = 400.0; // picks before a card's own record counts for half (a run is a noisy measurement)
+const FLOORS_PER_POINT: f64 = 1.0; // floors gained per pick, beyond the character's average pick, worth one point of rating
+const MAX_SHIFT: f64 = 2.5; // a rating never moves further than this
+const CURIOSITY: f64 = 0.4; // head start for a card never tried, so that it gets tried (shrinks with picks)
+const KIND_PRIOR: f64 = 300.0; // picks of a kind (cards.kind) before the kind's record counts for half of where its cards start
+/// ... and a kind never moves its cards further than this many rating points.
+pub const MAX_KIND: f64 = 1.5;
 
 fn shown(path: &Path) -> String {
     path.display().to_string()
 }
 
 /// The JSON object kept in `path` ({} when there is none yet, or it cannot be read).
-pub fn _load(path: Option<&Path>, what: &str) -> Map<String, Value> {
+fn _load(path: Option<&Path>, what: &str) -> Map<String, Value> {
     let Some(path) = path else { return Map::new() };
     let text = match std::fs::read(path) {
         Ok(bytes) => match String::from_utf8(bytes) {
@@ -62,52 +67,57 @@ fn _loads(text: &str, path: &str, what: &str) -> Map<String, Value> {
     }
 }
 
-pub fn _save(path: Option<&Path>, data: &Value, what: &str) {
+/// Write `data` to `path` as indented JSON with sorted keys, by way of a temporary file (a failure is only logged).
+fn _save(path: Option<&Path>, data: &impl Serialize, what: &str) {
     let Some(path) = path else { return };
-    let write = || -> std::io::Result<()> {
+    let write = || -> anyhow::Result<()> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
         let tmp = path.with_extension("tmp");
-        std::fs::write(&tmp, base::json_dumps_pretty(data, 1, true))?;
-        std::fs::rename(&tmp, path)
+        std::fs::write(&tmp, base::json_dumps_pretty(&serde_json::to_value(data)?, 1, true))?;
+        Ok(std::fs::rename(&tmp, path)?)
     };
     if let Err(e) = write() {
         crate::log_warning!(LOG, "could not save the {}: {}", what, e);
     }
 }
 
-fn number(x: f64) -> Value {
-    serde_json::Number::from_f64(x).map(Value::Number).unwrap_or(Value::Null)
-}
-
-fn row_value(row: &[f64; 2]) -> Value {
-    Value::Array(vec![number(row[0]), number(row[1])])
-}
-
-/// `list(x)` of a [runs or picks, floors] row: two numbers, or what is wrong with it.
-fn row_of(x: &Value) -> Result<[f64; 2], String> {
-    match x.as_array() {
-        Some(a) if a.len() == 2 && a.iter().all(|n| n.is_number()) => Ok([a[0].float(), a[1].float()]),
-        _ => Err(format!("not a pair of numbers: {}", base::json_dumps(x))),
+/// `data[key]` read as a `T`: an empty one when it is missing or falsy (the original's `data.get(key) or {}`).
+fn table<T: DeserializeOwned + Default>(data: &Map<String, Value>, key: &str) -> anyhow::Result<T> {
+    match data.get(key) {
+        Some(v @ Value::Object(_)) => Ok(T::deserialize(v)?),
+        Some(v) if v.truthy() => anyhow::bail!("{} is not a JSON object", base::str_repr(key)),
+        _ => Ok(T::default()),
     }
 }
 
-/// `(data.get(key) or {}).items()`.
-fn items<'a>(data: &'a Map<String, Value>, key: &str) -> Result<Vec<(&'a String, &'a Value)>, String> {
-    match data.get(key) {
-        Some(Value::Object(m)) => Ok(m.iter().collect()),
-        Some(v) if v.truthy() => Err(format!("{} is not a JSON object", base::str_repr(key))),
-        _ => Ok(Vec::new()),
+/// A run's last floor as the record keeps it: an int (a bool read as one, as the original did).
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Floor {
+    Int(i64),
+    Bool(bool),
+}
+
+impl Floor {
+    fn get(self) -> i64 {
+        match self {
+            Floor::Int(n) => n,
+            Floor::Bool(b) => b as i64,
+        }
     }
 }
 
 /// character or knob -> card or setting -> [picks or runs, floors gained in total]
 pub type Rows = IndexMap<String, IndexMap<String, [f64; 2]>>;
 
-#[derive(Clone, Debug, PartialEq, Default)]
+/// The card record (card_stats.json): what each character's runs end on, and what each card taken gained.
+#[derive(Clone, Debug, PartialEq, Default, Serialize)]
 pub struct CardStats {
-    pub path: Option<PathBuf>,
+    /// Where it is kept (None: nowhere, it lives and dies with the program).
+    #[serde(skip)]
+    pub(crate) path: Option<PathBuf>,
     /// character -> results of its latest runs
     pub finals: IndexMap<String, Vec<i64>>,
     /// character -> card -> [picks, floors gained in total]
@@ -115,10 +125,12 @@ pub struct CardStats {
     /// card -> its kind (cards.kind), as the card last looked when offered
     pub kinds: IndexMap<String, String>,
     /// kind -> card -> [picks, floors gained beyond its character's par]
-    pub _pool: Option<Rows>,
+    #[serde(skip)]
+    pub(crate) _pool: Option<Rows>,
 }
 
 impl CardStats {
+    /// The record kept in `path` (an empty one when there is none, or it cannot be used: a warning says why).
     pub fn new(path: Option<PathBuf>) -> Self {
         let mut stats = CardStats { path, ..Default::default() };
         let data = _load(stats.path.as_deref(), "card statistics");
@@ -130,31 +142,12 @@ impl CardStats {
     }
 
     /// What the file holds, table by table (the tables before one that cannot be used are kept, as each was read in turn).
-    fn fill(&mut self, data: &Map<String, Value>) -> Result<(), String> {
-        let mut finals = IndexMap::new();
-        for (k, v) in items(data, "finals")? {
-            let list = v.as_array().ok_or_else(|| format!("not a list: {}", base::json_dumps(v)))?;
-            let mut out = Vec::with_capacity(list.len());
-            for f in list {
-                if !(f.is_int() || f.is_boolean()) {
-                    return Err(format!("not a floor: {}", base::json_dumps(f)));
-                }
-                out.push(f.int());
-            }
-            finals.insert(k.clone(), out);
-        }
-        self.finals = finals;
-        let mut cards = Rows::new();
-        for (k, v) in items(data, "cards")? {
-            let table = v.as_object().ok_or_else(|| format!("not a JSON object: {}", base::json_dumps(v)))?;
-            let mut out = IndexMap::new();
-            for (c, x) in table {
-                out.insert(c.clone(), row_of(x)?);
-            }
-            cards.insert(k.clone(), out);
-        }
-        self.cards = cards;
-        self.kinds = items(data, "kinds")?.into_iter().map(|(k, v)| (k.clone(), base::str_of(v))).collect();
+    fn fill(&mut self, data: &Map<String, Value>) -> anyhow::Result<()> {
+        let finals: IndexMap<String, Vec<Floor>> = table(data, "finals")?;
+        self.finals = finals.into_iter().map(|(k, v)| (k, v.into_iter().map(Floor::get).collect())).collect();
+        self.cards = table(data, "cards")?;
+        let kinds: IndexMap<String, Value> = table(data, "kinds")?;
+        self.kinds = kinds.iter().map(|(k, v)| (k.clone(), base::str_of(v))).collect();
         Ok(())
     }
 
@@ -169,7 +162,7 @@ impl CardStats {
     }
 
     /// Floors a pick of this character gains on average: what a card's record is measured against.
-    pub fn _par(&self, character: &str) -> f64 {
+    pub(crate) fn _par(&self, character: &str) -> f64 {
         let Some(table) = self.cards.get(character) else { return 0.0 };
         let picks = base::fsum(table.values().map(|x| x[0]));
         if picks >= 50.0 {
@@ -255,17 +248,10 @@ impl CardStats {
         self.save();
     }
 
-    pub fn save(&self) {
-        let mut data = Map::new();
-        data.insert("finals".into(), Value::Object(self.finals.iter().map(|(k, v)| (k.clone(), Value::from(v.clone()))).collect()));
-        data.insert("cards".into(), rows_value(&self.cards));
-        data.insert("kinds".into(), Value::Object(self.kinds.iter().map(|(k, v)| (k.clone(), Value::String(v.clone()))).collect()));
-        _save(self.path.as_deref(), &Value::Object(data), "card statistics");
+    /// Write the record to its file (if it has one).
+    pub(crate) fn save(&self) {
+        _save(self.path.as_deref(), self, "card statistics");
     }
-}
-
-fn rows_value(rows: &Rows) -> Value {
-    Value::Object(rows.iter().map(|(k, v)| (k.clone(), Value::Object(v.iter().map(|(c, x)| (c.clone(), row_value(x))).collect()))).collect())
 }
 
 // What the model runs (sim/, `sim prior`) say of each card for each character: floors a pick gained over the runs that
@@ -279,11 +265,11 @@ fn rows_value(rows: &Rows) -> Value {
 pub const MODEL_CARDS: &str = include_str!("run/model_cards.json");
 
 /// Where the table is kept: next to the source, as at build time (the tools that rewrite it write here).
-pub fn model_cards_path() -> PathBuf {
+fn model_cards_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("run").join("model_cards.json")
 }
 
-/// The model card table: the file at [`model_cards_path`] if it is there, else the copy built in.
+/// The model card table: the file at `model_cards_path()` if it is there, else the copy built in.
 pub fn load_model_cards() -> Map<String, Value> {
     let path = model_cards_path();
     if path.exists() {
@@ -298,16 +284,16 @@ thread_local! {
 }
 
 /// The model card table in force on this thread (None: not read yet; `model_shift` reads it when first asked).
-pub fn model() -> Option<Arc<Value>> {
+fn model() -> Option<Arc<Value>> {
     _model.with(|m| m.borrow().clone())
 }
 
 /// Put another model card table in force on this thread (None: the shipped one, read again when next needed).
-pub fn set_model(table: Option<Value>) {
+fn set_model(table: Option<Value>) {
     set_model_shared(table.map(Arc::new));
 }
 
-/// [`set_model`] with a table that several threads share (the model runs set one per run).
+/// `set_model` with a table that several threads share (the model runs set one per run).
 pub fn set_model_shared(table: Option<Arc<Value>>) {
     _model.with(|m| *m.borrow_mut() = table);
 }
@@ -408,6 +394,7 @@ pub fn seed_from_history(stats: &mut CardStats, runs_file: Option<&Path>) {
 
 // ----------------------------------------------------------------- knobs
 // Judgement calls that are plain numbers: each run plays one setting of each, drawn by Thompson sampling from those whose runs went furthest.
+/// Each setting's value when nothing else is in force.
 pub static DEFAULTS: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| {
     IndexMap::from([
         ("caution", 1.0),
@@ -429,19 +416,19 @@ pub static DEFAULTS: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| {
 /// The table itself; what is in force on this thread is [`choices`] (a test may change it: [`with_choices`]).
 pub static CHOICES: LazyLock<IndexMap<&'static str, Vec<f64>>> = LazyLock::new(|| {
     IndexMap::from([
-        ("caution", vec![0.75, 1.0, 1.35]), // weight of HP lost in the combat planner (model runs: 1.35 best in Slay the Spire 2 at A5, no better at A7)
-        ("elite_worth", vec![2.5, 6.0]), // what an elite's rewards count for when planning a route
-        ("upgrade_worth", vec![2.5, 4.0]), // what an upgrade counts for against resting in acts 2 and 3 (act 1: strategy.UPGRADE_EARLY)
-        ("pickiness", vec![-1.0, 0.0]), // added to the rating a card reward needs to be taken
-        ("crowd", vec![0.0, 0.3, 0.6]), // share of a card's rating from other players' runs (crowd.rs) over our table (cards._TIER); model runs: 0.6 best in StS1, worst in StS2
-        ("punch", vec![0.9, 2.7]), // how hard a deck short of damage leans to attacks: points per damage an energy under decks.PUNCH_FLOOR (model runs at A7: 0.9 a floor ahead)
-        ("weak_want", vec![0.0, 1.0]), // rating points for a card that applies Weak while the deck holds fewer than two (decks.deck_fit)
-        ("free_lean", vec![0.0, 1.0]), // how much of its kind's start a free attack gets (learn.CardStats.shift)
-        ("attack_room", vec![3.0]), // damage cards a deck holds before that lean lets go (gone three later; 99: never): attack-heavy decks lost the act 2 boss
-        ("block_want", vec![0.0, 1.5]), // rating points for a card with 5 Block or more while the deck holds few beyond its Defends (decks.deck_fit; model runs: 1.5 ahead in both games)
-        ("cards_first", vec![0.0, 1.0]), // 1.0: an early card removal has to beat the cards on a Merchant's shelf (strategy.shop)
+        ("caution", vec![0.75, 1.0, 1.35]),    // weight of HP lost in the combat planner (model runs: 1.35 best in Slay the Spire 2 at A5, no better at A7)
+        ("elite_worth", vec![2.5, 6.0]),       // what an elite's rewards count for when planning a route
+        ("upgrade_worth", vec![2.5, 4.0]),     // what an upgrade counts for against resting in acts 2 and 3 (act 1: strategy.UPGRADE_EARLY)
+        ("pickiness", vec![-1.0, 0.0]),        // added to the rating a card reward needs to be taken
+        ("crowd", vec![0.0, 0.3, 0.6]),        // share of a card's rating from other players' runs (crowd.rs) over our table (cards._TIER); model runs: 0.6 best in StS1, worst in StS2
+        ("punch", vec![0.9, 2.7]),             // how hard a deck short of damage leans to attacks: points per damage an energy under decks.PUNCH_FLOOR (model runs at A7: 0.9 a floor ahead)
+        ("weak_want", vec![0.0, 1.0]),         // rating points for a card that applies Weak while the deck holds fewer than two (decks.deck_fit)
+        ("free_lean", vec![0.0, 1.0]),         // how much of its kind's start a free attack gets (learn.CardStats.shift)
+        ("attack_room", vec![3.0]),            // damage cards a deck holds before that lean lets go (gone three later; 99: never): attack-heavy decks lost the act 2 boss
+        ("block_want", vec![0.0, 1.5]),        // rating points for a card with 5 Block or more while the deck holds few beyond its Defends (decks.deck_fit; model runs: 1.5 ahead in both games)
+        ("cards_first", vec![0.0, 1.0]),       // 1.0: an early card removal has to beat the cards on a Merchant's shelf (strategy.shop)
         ("debuff_worth", vec![1.0, 2.0, 3.0]), // a lasting turn of Vulnerable or Weak in the combat planner, as a multiple of its old worth (model runs: 1.0 best in the first game)
-        ("model_lean", vec![0.0, 1.0, 2.0]), // how much of what the model runs say of each card goes into its rating (model_shift; in the model 1.0 went 3-4 floors further, 2.0 a floor more in StS2)
+        ("model_lean", vec![0.0, 1.0, 2.0]),   // how much of what the model runs say of each card goes into its rating (model_shift; in the model 1.0 went 3-4 floors further, 2.0 a floor more in StS2)
     ])
 });
 // What the model runs found best in each game (docs/strategy/simulation.md), over DEFAULTS: played with --no-tuning and by the
@@ -452,15 +439,11 @@ pub static CHOICES: LazyLock<IndexMap<&'static str, Vec<f64>>> = LazyLock::new(|
 // Round 5 (StS2 at A8): belt_spare 0, no potion for a hallway fight just because the belt is full, 1.2 +- 0.6 floors further in StS2
 // and 1.5 +- 0.65 short in StS1, so StS2's alone (not in CHOICES: the two games want opposite values).
 /// The table itself; what is in force on this thread is [`game_defaults`] (a test may change it: [`with_game_defaults`]).
-pub static GAME_DEFAULTS: LazyLock<IndexMap<&'static str, IndexMap<&'static str, f64>>> = LazyLock::new(|| {
-    IndexMap::from([
-        ("sts2", IndexMap::from([("crowd", 0.3), ("attack_room", 3.0), ("model_lean", 2.0), ("belt_spare", 0.0)])),
-        ("sts1", IndexMap::from([("elite_worth", 6.0), ("cards_first", 1.0), ("model_lean", 1.0)])),
-    ])
-});
+pub static GAME_DEFAULTS: LazyLock<IndexMap<&'static str, IndexMap<&'static str, f64>>> =
+    LazyLock::new(|| IndexMap::from([("sts2", IndexMap::from([("crowd", 0.3), ("attack_room", 3.0), ("model_lean", 2.0), ("belt_spare", 0.0)])), ("sts1", IndexMap::from([("elite_worth", 6.0), ("cards_first", 1.0), ("model_lean", 1.0)]))]));
 
-pub const MIN_RUNS: i64 = 20; // runs a setting gets before the record alone decides how often it is drawn
-pub const SPREAD: f64 = 12.0; // how far apart two runs of the same character usually end, in floors
+const MIN_RUNS: i64 = 20; // runs a setting gets before the record alone decides how often it is drawn
+const SPREAD: f64 = 12.0; // how far apart two runs of the same character usually end, in floors
 
 thread_local! {
     // the settings in force right now
@@ -476,9 +459,7 @@ pub fn choices() -> IndexMap<String, Vec<f64>> {
 
 /// GAME_DEFAULTS as in force on this thread (a copy).
 pub fn game_defaults() -> IndexMap<String, IndexMap<String, f64>> {
-    GAME_DEFAULTS_NOW
-        .with(|c| c.borrow().clone())
-        .unwrap_or_else(|| GAME_DEFAULTS.iter().map(|(k, v)| (k.to_string(), v.iter().map(|(n, x)| (n.to_string(), *x)).collect())).collect())
+    GAME_DEFAULTS_NOW.with(|c| c.borrow().clone()).unwrap_or_else(|| GAME_DEFAULTS.iter().map(|(k, v)| (k.to_string(), v.iter().map(|(n, x)| (n.to_string(), *x)).collect())).collect())
 }
 
 /// Puts the earlier CHOICES back when dropped.
@@ -543,10 +524,11 @@ pub fn defaults(game: Option<&str>) -> IndexMap<String, f64> {
 }
 
 /// The setting called `name` as in force on this thread (KNOB, else DEFAULTS; a name that is in neither is a mistake in the code).
+#[allow(clippy::expect_used, reason = "settings are asked for by names written in the code, each of them in DEFAULTS")]
 pub fn knob(name: &str) -> f64 {
     match KNOB.with(|k| k.borrow().get(name).copied()) {
         Some(value) => value,
-        None => *DEFAULTS.get(name).unwrap_or_else(|| panic!("KeyError: {}", base::str_repr(name))),
+        None => *DEFAULTS.get(name).expect("a setting in DEFAULTS"),
     }
 }
 
@@ -596,21 +578,26 @@ pub fn with_knobs(values: &[(&str, f64)]) -> KnobGuard {
     KnobGuard(before)
 }
 
+/// The tuning record (tuning.json) and the draws of each run's settings from it.
 #[derive(Clone, Debug)]
 pub struct Knobs {
-    pub path: Option<PathBuf>,
-    pub rng: Random,
+    path: Option<PathBuf>,
+    /// The draws (seeded by tests and the replays).
+    pub(crate) rng: Random,
     /// knob -> setting -> [runs, floors gained in total]
     pub table: Rows,
 }
 
 impl Knobs {
+    /// The record kept in `path` (an empty one when there is none, or it cannot be used: a warning says why); `rng` None: unseeded.
     pub fn new(path: Option<PathBuf>, rng: Option<Random>) -> Self {
-        let mut table = Rows::new();
-        for (k, v) in _load(path.as_deref(), "tuning") {
-            let rows = v.as_object().unwrap_or_else(|| panic!("the tuning record's {} is not a JSON object", base::str_repr(&k)));
-            table.insert(k, rows.iter().map(|(c, x)| (c.clone(), row_of(x).unwrap_or_else(|e| panic!("the tuning record: {e}")))).collect());
-        }
+        let table = match Rows::deserialize(&Value::Object(_load(path.as_deref(), "tuning"))) {
+            Ok(table) => table,
+            Err(e) => {
+                crate::log_warning!(LOG, "could not use {} ({}); starting the tuning afresh", path.as_deref().map(shown).unwrap_or_default(), e);
+                Rows::new()
+            }
+        };
         Knobs { path, rng: rng.unwrap_or_default(), table }
     }
 
@@ -648,14 +635,13 @@ impl Knobs {
     /// A run with the current settings ended `gained` floors beyond what is usual for its character.
     pub fn record(&mut self, gained: Option<f64>) {
         let Some(gained) = gained else { return };
-        let now = knobs();
         for name in choices().keys() {
-            let setting = base::float_repr(*now.get(name).unwrap_or_else(|| panic!("KeyError: {}", base::str_repr(name))));
+            let setting = base::float_repr(knob(name));
             let entry = self.table.entry(name.clone()).or_default().entry(setting).or_insert([0.0, 0.0]);
             entry[0] += 1.0;
             entry[1] += gained;
         }
-        _save(self.path.as_deref(), &rows_value(&self.table), "tuning");
+        _save(self.path.as_deref(), &self.table, "tuning");
     }
 }
 
@@ -676,8 +662,7 @@ mod tests {
     fn same_stats(stats: &CardStats, want: &Value, why: &str) {
         let finals: Vec<(&str, Vec<i64>)> = want["finals"].entries().map(|(k, v)| (k.as_str(), v.list().iter().map(|x| x.as_i64().unwrap()).collect())).collect();
         assert_eq!(stats.finals.iter().map(|(k, v)| (k.as_str(), v.clone())).collect::<Vec<_>>(), finals, "{why}");
-        let cards: Vec<(&str, Vec<(&str, [f64; 2])>)> =
-            want["cards"].entries().map(|(k, v)| (k.as_str(), v.entries().map(|(c, x)| (c.as_str(), [x[0].as_f64().unwrap(), x[1].as_f64().unwrap()])).collect())).collect();
+        let cards: Vec<(&str, Vec<(&str, [f64; 2])>)> = want["cards"].entries().map(|(k, v)| (k.as_str(), v.entries().map(|(c, x)| (c.as_str(), [x[0].as_f64().unwrap(), x[1].as_f64().unwrap()])).collect())).collect();
         assert_eq!(stats.cards.iter().map(|(k, v)| (k.as_str(), v.iter().map(|(c, x)| (c.as_str(), *x)).collect::<Vec<_>>())).collect::<Vec<_>>(), cards, "{why}");
         let kinds: Vec<(&str, &str)> = want["kinds"].entries().map(|(k, v)| (k.as_str(), v.as_str().unwrap())).collect();
         assert_eq!(stats.kinds.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect::<Vec<_>>(), kinds, "{why}");
@@ -797,7 +782,7 @@ mod tests {
                 k.record(op[1].as_f64());
                 checked += 1;
             }
-            assert_eq!(rows_value(&k.table), run["table"], "{why}");
+            assert_eq!(serde_json::to_value(&k.table).unwrap(), run["table"], "{why}");
             assert_eq!(std::fs::read_to_string(&path).ok().as_deref(), run["file"].as_str(), "{why}: the file");
             assert_eq!(k.rng.random(), run["after"].as_f64().unwrap(), "{why}: as many draws");
         }

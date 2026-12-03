@@ -11,24 +11,25 @@
 //! The rules are the logs' (C_CYCLE, R_CYCLE): a crab hits half again from behind us, we face the one we hit last, and a
 //! crab whose ally dies gains 6 Strength and 99 Block. Trace a fight and read it before believing a table.
 
+use anyhow::{anyhow, Context, Result};
 use serde_json::{json, Value};
 
 use super::modelfight::{
-    aimed_text, attack, counter, deal, exit_code, face, float, game_state, hand_cards, hit, in_battle, in_combat, int, mean, name_value, no_setup, on_all_cores, out, quiet, set_battle, set_combat,
-    shuffled, status, target, turn, under, Face, GameStateArgs, Datum,
+    aimed_text, attack, counter, deal, exit_code, face, float, game_state, hand_cards, hit, in_battle, in_combat, int, mean, name_value, no_setup, on_all_cores, out, quiet, set_battle, set_combat, shuffled, status, target, turn, under, Datum, Face,
+    GameStateArgs,
 };
+use crate::base::{self, floordiv, trunc, Random};
 use crate::fight::battle;
 use crate::learn;
-use crate::base::{self, floordiv, trunc, Random};
 
 /// hit, hits, 15 Block, Weak+Frail
-pub const C_CYCLE: [(i64, i64, bool, bool); 5] = [(12, 1, false, false), (4, 1, false, false), (6, 2, false, true), (0, 0, false, false), (12, 1, true, false)];
-pub const R_CYCLE: [(i64, i64); 5] = [(3, 1), (18, 1), (0, 0), (31, 1), (0, 0)];
-pub const KIND_C: [&str; 5] = ["Attack", "Attack", "Attack", "Buff", "Attack"];
-pub const KIND_R: [&str; 5] = ["Attack", "Attack", "Buff", "Attack", "Sleep"];
+const C_CYCLE: [(i64, i64, bool, bool); 5] = [(12, 1, false, false), (4, 1, false, false), (6, 2, false, true), (0, 0, false, false), (12, 1, true, false)];
+const R_CYCLE: [(i64, i64); 5] = [(3, 1), (18, 1), (0, 0), (31, 1), (0, 0)];
+const KIND_C: [&str; 5] = ["Attack", "Attack", "Attack", "Buff", "Attack"];
+const KIND_R: [&str; 5] = ["Attack", "Attack", "Buff", "Attack", "Sleep"];
 
 /// kind: (id, name, type, cost, text, target) from the number on the card
-pub fn FACES(c: char, n: i64) -> Face {
+fn FACES(c: char, n: i64) -> Face {
     match c {
         'A' => face("STRIKE_R", "Strike", "Attack", 1, &format!("Deal {n} damage."), "AnyEnemy"),
         'H' => face("HEAVY", "Heavy Blow", "Attack", 2, &format!("Deal {n} damage."), "AnyEnemy"),
@@ -41,7 +42,7 @@ pub fn FACES(c: char, n: i64) -> Face {
 }
 
 /// The damage (or Block) a card does, `w` and `fw` what Weak and Frail leave of it. (the original's defaults: 1 and 1.)
-pub fn number(c: char, da: i64, db: i64, w: f64, fw: f64) -> i64 {
+fn number(c: char, da: i64, db: i64, w: f64, fw: f64) -> i64 {
     match c {
         'A' => trunc(da as f64 * w),
         'H' => trunc(2.2 * da as f64 * w),
@@ -52,17 +53,17 @@ pub fn number(c: char, da: i64, db: i64, w: f64, fw: f64) -> i64 {
 }
 
 #[derive(Clone, Debug)]
-pub struct Crab {
-    pub hp: i64,
-    pub mx: i64,
-    pub block: i64,
-    pub st: i64,
-    pub vul: i64,
-    pub wk: i64,
+struct Crab {
+    hp: i64,
+    mx: i64,
+    block: i64,
+    st: i64,
+    vul: i64,
+    wk: i64,
 }
 
 /// The crabs, in the order the game lists them (the fight's `E`).
-pub const IDS: [&str; 2] = ["CRUSHER_0", "ROCKET_0"];
+const IDS: [&str; 2] = ["CRUSHER_0", "ROCKET_0"];
 
 /// What Weak (or Frail) leaves of a number while it is on.
 fn left(on: i64) -> f64 {
@@ -74,7 +75,7 @@ fn left(on: i64) -> f64 {
 }
 
 /// (the original's defaults: chp 206, rhp 196, no trace.)
-pub fn fight(deck_spec: &[i64], energy: i64, maxhp: i64, rng: &mut Random, chp: i64, rhp: i64, trace: bool) -> Datum {
+fn fight(deck_spec: &[i64], energy: i64, maxhp: i64, rng: &mut Random, chp: i64, rhp: i64, trace: bool) -> Datum {
     let (da, db) = (deck_spec[0], deck_spec[1]);
     let (mut draw, mut disc, mut hp) = (shuffled(rng, "ABFHVW", &deck_spec[2..]), Vec::new(), maxhp);
     let mut E = [Crab { hp: chp, mx: chp, block: 0, st: 0, vul: 0, wk: 0 }, Crab { hp: rhp, mx: rhp, block: 0, st: 0, vul: 0, wk: 0 }];
@@ -109,13 +110,7 @@ pub fn fight(deck_spec: &[i64], energy: i64, maxhp: i64, rng: &mut Random, chp: 
             for (eid, kinds, side) in [(0, &KIND_C, "LEFT"), (1, &KIND_R, "RIGHT")] {
                 let e = &E[eid];
                 if e.hp > 0 {
-                    let st = status(&[
-                        (&format!("BACK_ATTACK_{side}_POWER"), 1),
-                        ("CRAB_RAGE_POWER", !raged[eid] as i64),
-                        ("STRENGTH_POWER", e.st),
-                        ("VULNERABLE_POWER", e.vul),
-                        ("WEAK_POWER", e.wk),
-                    ]);
+                    let st = status(&[(&format!("BACK_ATTACK_{side}_POWER"), 1), ("CRAB_RAGE_POWER", !raged[eid] as i64), ("STRENGTH_POWER", e.st), ("VULNERABLE_POWER", e.vul), ("WEAK_POWER", e.wk)]);
                     let intents = vec![match lab[eid] {
                         Some((x, hits)) => attack(x, hits),
                         None => json!({"type": kinds[k], "label": ""}),
@@ -124,9 +119,7 @@ pub fn fight(deck_spec: &[i64], energy: i64, maxhp: i64, rng: &mut Random, chp: 
                 }
             }
             let cards = hand_cards(hand, &|c| FACES(c, number(c, da, db, left(weak), left(frail))), "F", &[]);
-            let pile = |cs: &[char]| -> Vec<Value> {
-                cs.iter().map(|&c| json!({"name": FACES(c, 0).1, "cost": if c == 'H' { "2" } else { "1" }, "description": FACES(c, number(c, da, db, 1.0, 1.0)).4})).collect()
-            };
+            let pile = |cs: &[char]| -> Vec<Value> { cs.iter().map(|&c| json!({"name": FACES(c, 0).1, "cost": if c == 'H' { "2" } else { "1" }, "description": FACES(c, number(c, da, db, 1.0, 1.0)).4})).collect() };
             game_state(
                 "boss",
                 json!({"act": 2, "floor": 33, "ascension": 7}),
@@ -136,14 +129,7 @@ pub fn fight(deck_spec: &[i64], energy: i64, maxhp: i64, rng: &mut Random, chp: 
                 &pile,
                 draw,
                 disc,
-                GameStateArgs {
-                    hp,
-                    maxhp,
-                    block,
-                    energy: en,
-                    status: status(&[("SURROUNDED_POWER", 1), ("WEAK_POWER", weak), ("FRAIL_POWER", frail)]),
-                    extra: vec![("_facing", facing.map(|f| json!(IDS[f])).unwrap_or(Value::Null))],
-                },
+                GameStateArgs { hp, maxhp, block, energy: en, status: status(&[("SURROUNDED_POWER", 1), ("WEAK_POWER", weak), ("FRAIL_POWER", frail)]), extra: vec![("_facing", facing.map(|f| json!(IDS[f])).unwrap_or(Value::Null))] },
             )
         };
 
@@ -153,8 +139,7 @@ pub fn fight(deck_spec: &[i64], energy: i64, maxhp: i64, rng: &mut Random, chp: 
             }
             let Some((i, c, act)) = turn(&state(&E, &raged, facing, &hand, &draw, &disc, hp, block, en, weak, frail), &hand) else { break };
             if "AHVW".contains(c) {
-                let t = target(&act, &[(IDS[0], E[0].hp), (IDS[1], E[1].hp)]);
-                let t = IDS.iter().position(|id| *id == t).unwrap();
+                let Some(t) = target(&act, &[(IDS[0], E[0].hp), (IDS[1], E[1].hp)]) else { break };
                 let d = number(c, da, db, left(weak), 1.0);
                 let e = &mut E[t];
                 hit(&mut e.hp, &mut e.block, if e.vul != 0 { trunc(d as f64 * 1.5) } else { d });
@@ -216,7 +201,7 @@ pub fn fight(deck_spec: &[i64], energy: i64, maxhp: i64, rng: &mut Random, chp: 
 
 /// A number (combat's RAGE_COST), threat=ROCKET/20/CRUSHER/12 (battle::KNOWN_THREAT), NAME=VALUE (a constant of battle.rs
 /// or combat.rs, else a knob of learn.rs), or several joined by '+': set on this thread from now on (see `modelfight::under`).
-pub fn arm_patch(arm: &str) -> Result<(), String> {
+fn arm_patch(arm: &str) -> Result<()> {
     if arm.contains('+') {
         for part in arm.split('+') {
             arm_patch(part)?;
@@ -227,7 +212,7 @@ pub fn arm_patch(arm: &str) -> Result<(), String> {
         let parts: Vec<&str> = rest.split('/').collect();
         let mut table = battle::known_threat();
         for i in (0..parts.len()).step_by(2) {
-            table.insert(parts[i].to_string(), float(parts.get(i + 1).ok_or("IndexError: list index out of range")?)?);
+            table.insert(parts[i].to_string(), float(parts.get(i + 1).context("IndexError: list index out of range")?)?);
         }
         battle::set_known_threat(Some(table));
         return Ok(());
@@ -243,14 +228,14 @@ pub fn arm_patch(arm: &str) -> Result<(), String> {
             learn::set_knob(name, value);
             Ok(())
         } else {
-            Err(format!("{name} is not a constant of battle.rs or combat.rs that can be set by name"))
+            Err(anyhow!("{name} is not a constant of battle.rs or combat.rs that can be set by name"))
         };
     }
     set_combat("RAGE_COST", float(arm)?)
 }
 
 /// (arm, deck, energy, fights, seed) -> a row of the table.
-pub fn run(args: &(String, Vec<i64>, i64, i64, i64)) -> Result<Datum, String> {
+fn run(args: &(String, Vec<i64>, i64, i64, i64)) -> Result<Datum> {
     let (arm, dk, energy, n, seed) = args;
     let res: Vec<Datum> = under(
         || arm_patch(arm),
@@ -261,16 +246,16 @@ pub fn run(args: &(String, Vec<i64>, i64, i64, i64)) -> Result<Datum, String> {
 }
 
 /// damage, Block, Strikes, Defends, dead, heavy
-pub fn DECKS() -> Vec<Vec<i64>> {
+fn DECKS() -> Vec<Vec<i64>> {
     vec![vec![13, 9, 8, 7, 2, 2], vec![16, 9, 8, 7, 2, 2], vec![13, 12, 8, 7, 2, 2], vec![16, 12, 7, 8, 2, 2], vec![19, 9, 8, 7, 2, 2], vec![22, 12, 8, 7, 2, 2]]
 }
 
 /// two Strikes made a Bash (half a Strike, 2 Vulnerable) and a Clothesline (2 Weak)
-pub fn DEBUFF_DECKS() -> Vec<Vec<i64>> {
+fn DEBUFF_DECKS() -> Vec<Vec<i64>> {
     DECKS().into_iter().map(|d| vec![d[0], d[1], d[2] - 2, d[3], d[4], d[5], 1, 1]).collect()
 }
 
-fn script(args: &[String]) -> Result<(), String> {
+fn script(args: &[String]) -> Result<()> {
     quiet();
     if args.first().map(String::as_str) == Some("trace") {
         let seed = if args.len() > 1 { int(&args[1])? } else { 1 };
@@ -280,19 +265,11 @@ fn script(args: &[String]) -> Result<(), String> {
         let arms: Vec<String> = if args.len() > 1 { args[1].split(',').map(str::to_string).collect() } else { vec![base::float_repr(battle::RAGE_COST.get())] };
         let decks = if args.get(2).map(String::as_str) == Some("debuff") { DEBUFF_DECKS() } else { DECKS() };
         let jobs: Vec<(String, Vec<i64>, i64, i64, i64)> = arms.iter().flat_map(|a| decks.iter().enumerate().map(move |(i, dk)| (a.clone(), dk.clone(), 4, n, 500 + i as i64))).collect();
-        let out: Vec<Datum> = on_all_cores(&no_setup, &run, &jobs, 8).into_iter().collect::<Result<_, _>>()?;
+        let out: Vec<Datum> = on_all_cores(&no_setup, &run, &jobs, 8)?.into_iter().collect::<Result<_, _>>()?;
         for a in &arms {
             let rows: Vec<Datum> = out.iter().filter(|o| o.at(0).as_str() == a).cloned().collect();
             let f = |k: Datum| -> i64 { rows.iter().map(|o| o.at(6).get(&k).map(Datum::int).unwrap_or(0)).sum() };
-            out!(
-                "{a}: won {:.3}  hp left {:5.1}  rounds {:4.1}  first to die: Crusher {}, Rocket {}, neither {}",
-                mean(&rows, 3),
-                mean(&rows, 4),
-                mean(&rows, 5),
-                f(Datum::str("CRUSHER_0")),
-                f(Datum::str("ROCKET_0")),
-                f(Datum::None)
-            );
+            out!("{a}: won {:.3}  hp left {:5.1}  rounds {:4.1}  first to die: Crusher {}, Rocket {}, neither {}", mean(&rows, 3), mean(&rows, 4), mean(&rows, 5), f(Datum::str("CRUSHER_0")), f(Datum::str("ROCKET_0")), f(Datum::None));
         }
         for dk in &decks {
             let dk = Datum::ints(dk);
@@ -302,7 +279,8 @@ fn script(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub fn main(args: Vec<String>) -> i32 {
+/// `scripts crabfight ARGS...`: 0, or 1 with the error on stderr.
+pub(crate) fn main(args: Vec<String>) -> i32 {
     exit_code(script(&args))
 }
 

@@ -3,8 +3,8 @@
 use serde_json::Value;
 
 use super::{combat_state, outcome, pick, power, worth};
-use crate::fake_game::{card, with};
-use crate::helpers::{enemy, DEFEND, STRIKE};
+use crate::support::fake_game::{card, with};
+use crate::support::helpers::{enemy, DEFEND, STRIKE};
 
 fn FIRE(i: i64) -> Value {
     card(i, "FIEND_FIRE", "Fiend Fire", "Attack", 2, "Exhaust your Hand. Deal 7 damage for each card Exhausted. Exhaust.", "AnyEnemy")
@@ -57,5 +57,6 @@ fn test_one_skill_a_turn_is_planned_as_one() {
 fn test_a_hit_for_each_skill_in_the_hand() {
     let darts = card(0, "FLECHETTES", "Flechettes", "Attack", 1, "Deal 5 damage for each Skill in your Hand.", "AnyEnemy");
     assert_eq!(pick(&combat_state!([darts.clone(), DEFEND(1), DEFEND(2), STRIKE(3)], [enemy!("SLUG_0", 200)], energy = 1)), 0); // 10 damage, where a Strike is 6
-    assert_eq!(pick(&combat_state!([darts, STRIKE(1), STRIKE(2)], [enemy!("SLUG_0", 200)], energy = 1)), 1); // no Skill beside it: nothing
+    assert_eq!(pick(&combat_state!([darts, STRIKE(1), STRIKE(2)], [enemy!("SLUG_0", 200)], energy = 1)), 1);
+    // no Skill beside it: nothing
 }

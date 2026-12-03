@@ -9,8 +9,8 @@ use std::sync::LazyLock;
 use indexmap::IndexMap;
 use serde_json::Value;
 
-use crate::cards::parse as _parse;
 use crate::base::{self, JsonExt};
+use crate::cards::parse as _parse;
 
 /// relic id -> worth next to an ordinary shop relic (0). Anything not listed is taken as ordinary.
 pub static WORTH: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| {
@@ -50,14 +50,40 @@ pub static WORTH: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| {
 /// Worth that comes over the rest of the run outside fights, or by changing rewards still to come: less of it is left in a later act.
 pub static LONG_RUN: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     HashSet::from([
-        "MEMBERSHIP_CARD", "THE_COURIER", "AMETHYST_AUBERGINE", "BOWLER_HAT", "LUCKY_FYSH", "DRAGON_FRUIT", "OLD_COIN", "JUZU_BRACELET", "MEAL_TICKET", "REGAL_PILLOW", "ETERNAL_FEATHER", "TINY_MAILBOX", "PLANISPHERE", "BOOK_OF_FIVE_RINGS",
-        "FROZEN_EGG", "MOLTEN_EGG", "TOXIC_EGG", "DINGY_RUG", "LASTING_CANDY", "WING_CHARM", "PRAYER_WHEEL", "WHITE_STAR", "VENERABLE_TEA_SET", "LAVA_LAMP", "WHITE_BEAST_STATUE", "PUMPKIN_CANDLE",
+        "MEMBERSHIP_CARD",
+        "THE_COURIER",
+        "AMETHYST_AUBERGINE",
+        "BOWLER_HAT",
+        "LUCKY_FYSH",
+        "DRAGON_FRUIT",
+        "OLD_COIN",
+        "JUZU_BRACELET",
+        "MEAL_TICKET",
+        "REGAL_PILLOW",
+        "ETERNAL_FEATHER",
+        "TINY_MAILBOX",
+        "PLANISPHERE",
+        "BOOK_OF_FIVE_RINGS",
+        "FROZEN_EGG",
+        "MOLTEN_EGG",
+        "TOXIC_EGG",
+        "DINGY_RUG",
+        "LASTING_CANDY",
+        "WING_CHARM",
+        "PRAYER_WHEEL",
+        "WHITE_STAR",
+        "VENERABLE_TEA_SET",
+        "LAVA_LAMP",
+        "WHITE_BEAST_STATUE",
+        "PUMPKIN_CANDLE",
     ])
 });
-pub const LATER: [(i64, f64); 3] = [(1, 0.0), (2, 0.3), (3, 0.8)]; // act -> taken off those
+/// Act -> the share of a LONG_RUN relic's worth taken off it there.
+const LATER: [(i64, f64); 3] = [(1, 0.0), (2, 0.3), (3, 0.8)];
 
-/// (the original skips a card its test cannot read, one that is no dict: such a card passes no test here either.)
-pub fn _count(deck: &[Value], test: fn(&Value) -> bool) -> i64 {
+/// Cards of the deck that pass `test` (the original skips a card its test cannot read, one that is no dict: such a card
+/// passes no test here either).
+fn _count(deck: &[Value], test: fn(&Value) -> bool) -> i64 {
     let mut n = 0;
     for c in deck {
         n += test(c) as i64;
@@ -83,7 +109,7 @@ pub static _DECK: LazyLock<IndexMap<&'static str, (f64, f64, f64, fn(&Value) -> 
 });
 
 /// A relic's id from its name as the game prints it ("Lee's Waffle" -> LEES_WAFFLE; true of all but The Chosen Cheese).
-pub fn id_of(name: &str) -> String {
+pub(crate) fn id_of(name: &str) -> String {
     let bare = crate::re!(r"['’]").replace_all(name, "").to_uppercase();
     crate::re!(r"[^A-Z0-9]+").replace_all(&bare, "_").trim_matches('_').to_string()
 }
@@ -99,7 +125,7 @@ pub static TURN_LEAN: LazyLock<IndexMap<&'static str, (f64, f64)>> = LazyLock::n
     rows.iter().copied().collect()
 });
 /// The share of an energy a turn each gives once held (Pael's Flesh from the third turn, Seal of Gold while the gold lasts).
-pub static TURN_ENERGY: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| {
+static TURN_ENERGY: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| {
     let mut out: IndexMap<&'static str, f64> = TURN_LEAN.iter().filter(|(_, (on3, _on4))| *on3 > 0.0).map(|(rid, _)| (*rid, 1.0)).collect();
     for (rid, share) in [("PAELS_FLESH", 0.85), ("SEAL_OF_GOLD", 0.8), ("PUMPKIN_CANDLE", 0.5)] {
         out.insert(rid, share);
@@ -163,8 +189,8 @@ mod tests {
     //! Replays tests/golden/relicworth.json: calls recorded from the original tests and model runs, every relic of the tables
     //! in each act, and the tables themselves (recorded from relicworth.rs).
     use super::*;
-    use crate::run::decks::tests::{resolve, same};
     use crate::games;
+    use crate::run::decks::tests::{resolve, same};
     use serde_json::json;
 
     #[test]

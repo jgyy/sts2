@@ -14,16 +14,17 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use anyhow::{anyhow, Context, Result};
 use indexmap::IndexMap;
 use serde_json::{json, Value};
 
 use super::fightlog::{log_path, read_jsonl, read_text};
 use super::modelfight::{exit_code, out};
-use crate::cards;
 use crate::base::{self, JsonExt};
+use crate::cards;
 use crate::run::decks;
 
-pub const DOC: &str = "What the decks that fought cheaply held: fights.jsonl (each fight's deck, relics and HP in and out) against wiki.json
+const DOC: &str = "What the decks that fought cheaply held: fights.jsonl (each fight's deck, relics and HP in and out) against wiki.json
 (what each card is; `scripts fightlog wiki` writes it, and a card it lacks counts in the deck's size only).
 
     scripts decklog [ACT] ['YYYY-MM-DD HH:MM']          ordinary fights: what one costs (a share of Max HP) against how
@@ -36,13 +37,13 @@ out. t is the slope over its standard error (with twenty sorts of card on the ta
 ";
 
 /// Card name (as a deck lists it, upgraded or not) -> the card as the planner reads one.
-pub fn _wiki() -> Result<IndexMap<String, Value>, String> {
-    let wiki: Value = serde_json::from_str(&read_text(&log_path("wiki.json"))?).map_err(|e| format!("json.decoder.JSONDecodeError: {e}"))?;
+fn _wiki() -> Result<IndexMap<String, Value>> {
+    let wiki: Value = serde_json::from_str(&read_text(&log_path("wiki.json"))?).map_err(|e| anyhow!("json.decoder.JSONDecodeError: {e}"))?;
     let mut out = IndexMap::new();
-    for (cid, entry) in wiki["cards"].as_object().ok_or("KeyError: 'cards'")? {
+    for (cid, entry) in wiki["cards"].as_object().context("KeyError: 'cards'")? {
         for v in [&entry["base"], &entry["upgraded"]] {
             if v.truthy() {
-                let name = v["name"].as_str().ok_or("KeyError: 'name'")?;
+                let name = v["name"].as_str().context("KeyError: 'name'")?;
                 out.insert(name.to_string(), json!({"id": cid, "name": name, "type": v["type"], "cost": v["cost"], "description": v["description"], "rarity": v["rarity"]}));
             }
         }
@@ -50,12 +51,12 @@ pub fn _wiki() -> Result<IndexMap<String, Value>, String> {
     Ok(out)
 }
 
-pub fn load(since: &str) -> Result<Vec<Value>, String> {
+fn load(since: &str) -> Result<Vec<Value>> {
     let mut fights = Vec::new();
     for path in [log_path("fights.jsonl.1"), log_path("fights.jsonl")] {
         if Path::new(&path).exists() {
             for r in read_jsonl(&path)? {
-                if r["whole"].truthy() && r["time"].as_str().ok_or("KeyError: 'time'")?.replace('T', " ").as_str() >= since {
+                if r["whole"].truthy() && r["time"].as_str().context("KeyError: 'time'")?.replace('T', " ").as_str() >= since {
                     fights.push(r);
                 }
             }
@@ -64,7 +65,7 @@ pub fn load(since: &str) -> Result<Vec<Value>, String> {
     Ok(fights)
 }
 
-pub fn features(fight: &Value, wiki: &IndexMap<String, Value>) -> IndexMap<&'static str, i64> {
+fn features(fight: &Value, wiki: &IndexMap<String, Value>) -> IndexMap<&'static str, i64> {
     let names: Vec<&str> = fight["deck"].list().iter().map(|n| n.s()).collect();
     let known: Vec<&Value> = names.iter().filter_map(|n| wiki.get(*n)).collect();
     let infos: Vec<cards::CardInfo> = known
@@ -100,7 +101,7 @@ pub fn features(fight: &Value, wiki: &IndexMap<String, Value>) -> IndexMap<&'sta
 }
 
 /// (slope, its standard error) of y on x with a constant for every group: rows are (group, x, y).
-pub fn _slope(rows: &[(String, i64, f64)]) -> (f64, f64) {
+fn _slope(rows: &[(String, i64, f64)]) -> (f64, f64) {
     let mut by: IndexMap<&str, Vec<(i64, f64)>> = IndexMap::new();
     for (g, x, y) in rows {
         by.entry(g.as_str()).or_default().push((*x, *y));
@@ -121,7 +122,7 @@ pub fn _slope(rows: &[(String, i64, f64)]) -> (f64, f64) {
     (b, (base::fsum(centred.iter().map(|(x, y)| (y - b * x).powf(2.0))) / free as f64 / sxx).powf(0.5))
 }
 
-pub fn report(fights: &[Value], bosses: bool) -> Result<(), String> {
+fn report(fights: &[Value], bosses: bool) -> Result<()> {
     let wiki = _wiki()?;
     let acts: BTreeSet<i64> = fights.iter().map(|f| f["act"].int()).collect();
     for act in acts {
@@ -160,15 +161,7 @@ pub fn report(fights: &[Value], bosses: bool) -> Result<(), String> {
                 }
             }
             let table = dose.iter().map(|(k, v)| format!("{}{}: {:4.1} ({})", k, if *k == 3 { "+" } else { "" }, base::fsum(v.iter().copied()) / v.len() as f64, v.len())).collect::<Vec<_>>().join("  ");
-            out!(
-                "  {:17} held {:4.1}   one more: {:+5.2} {} (t {:+.1})   {}",
-                name,
-                xs.iter().sum::<i64>() as f64 / xs.len() as f64,
-                b,
-                unit,
-                if se != 0.0 { b / se } else { 0.0 },
-                table
-            );
+            out!("  {:17} held {:4.1}   one more: {:+5.2} {} (t {:+.1})   {}", name, xs.iter().sum::<i64>() as f64 / xs.len() as f64, b, unit, if se != 0.0 { b / se } else { 0.0 }, table);
         }
         let mut lists: IndexMap<String, Vec<f64>> = IndexMap::new();
         for (f, y) in sub.iter().zip(&ys) {
@@ -186,18 +179,13 @@ pub fn report(fights: &[Value], bosses: bool) -> Result<(), String> {
             let mut ranked: Vec<(f64, usize, &String)> = seen.iter().filter(|(_, v)| v.len() >= 25).map(|(k, v)| (base::fsum(v.iter().copied()) / v.len() as f64, v.len(), k)).collect();
             base::sort_by_key(&mut ranked, |r| (r.0, r.1, r.2.clone()));
             let ends: Vec<&(f64, usize, &String)> = if ranked.len() > 20 { ranked[..10].iter().chain(&ranked[ranked.len() - 10..]).collect() } else { ranked.iter().collect() };
-            out!(
-                "  {} against the character's usual ({}; 25+ fights; the ten at each end): {}",
-                label,
-                unit,
-                ends.iter().map(|(m, n, k)| format!("{} {:+.1} ({})", k, m, n)).collect::<Vec<_>>().join(", ")
-            );
+            out!("  {} against the character's usual ({}; 25+ fights; the ten at each end): {}", label, unit, ends.iter().map(|(m, n, k)| format!("{} {:+.1} ({})", k, m, n)).collect::<Vec<_>>().join(", "));
         }
     }
     Ok(())
 }
 
-fn script(args: &[String]) -> Result<(), String> {
+fn script(args: &[String]) -> Result<()> {
     let bosses = args.first().map(String::as_str) == Some("bosses");
     let mut args: &[String] = if bosses { &args[1..] } else { args };
     let mut act: Option<i64> = None;
@@ -214,7 +202,8 @@ fn script(args: &[String]) -> Result<(), String> {
     }
 }
 
-pub fn main(args: Vec<String>) -> i32 {
+/// `scripts decklog ARGS...`: 0, or 1 with the error on stderr.
+pub(crate) fn main(args: Vec<String>) -> i32 {
     exit_code(script(&args))
 }
 

@@ -6,25 +6,26 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use serde_json::{json, Value};
+use sts2bot::base::JsonExt;
 use sts2bot::bot::{Bot, BotArgs};
 use sts2bot::cards;
 use sts2bot::client::{Game, GameUnavailable};
+use sts2bot::fight::bosses::closing;
 use sts2bot::fight::bossfight::BossWatch;
 use sts2bot::fight::combat::Plan;
-use sts2bot::fight::{battle, closing, combat};
+use sts2bot::fight::{battle, combat};
 use sts2bot::fightrecord::FightWatch;
 use sts2bot::games::sts1::client::{Prefs, Sts1Client, Wire};
 use sts2bot::games::sts1::screens::Screens;
 use sts2bot::games::sts1::{keys, text, tiers};
 use sts2bot::logging::{self, Level};
-use sts2bot::base::JsonExt;
 use sts2bot::run::events::{self, EventOptionValueArgs};
 use sts2bot::run::strategy::{self, Memory};
 use sts2bot::run::{crowd, decks};
 
 use super::helpers::sts1_case;
-use crate::fake_game::with;
-use crate::helpers::{combat_state, enemy, DEFEND, STRIKE};
+use crate::support::fake_game::with;
+use crate::support::helpers::{combat_state, enemy, DEFEND, STRIKE};
 
 /// (the act's burning elite, on its last row: act 4 still possible)
 fn AHEAD() -> Value {
@@ -33,8 +34,11 @@ fn AHEAD() -> Value {
 
 /// `_game(**kw)`: the keywords as a dict.
 fn _game(kw: Value) -> Value {
-    with(json!({"act": 3, "floor": 40, "current_hp": 70, "max_hp": 80, "final_act_available": true, "keys": {"ruby": false, "emerald": false, "sapphire": false},
-                "map": AHEAD()}), kw)
+    with(
+        json!({"act": 3, "floor": 40, "current_hp": 70, "max_hp": 80, "final_act_available": true, "keys": {"ruby": false, "emerald": false, "sapphire": false},
+                "map": AHEAD()}),
+        kw,
+    )
 }
 
 /// Screens reading a message of the act 3 game above, with these fields changed.
@@ -72,9 +76,13 @@ fn test_a_hand_card_reads_the_numbers_the_game_worked_out() {
     // Weak and 5 Strength: the printed 6 is not what the Strike deals; Frail and Dexterity move a Defend's Block. Without the
     // mod's numbers the printed text stands, and a Skill's own numbers are not the card's damage (Flame Barrier's 4 back).
     let barrier = json!({"block": 15, "base_block": 12, "damage": -1, "base_damage": -1});
-    for (cid, ctype, numbers, says) in [("Strike_R", "ATTACK", json!({"damage": 4, "base_damage": 6}), "Deal 4 damage"), ("Defend_R", "SKILL", json!({"block": 3, "base_block": 5}), "Gain 3 Block"),
-                                        ("Strike_R", "ATTACK", json!({}), "Deal 6 damage"), ("Flame Barrier", "SKILL", barrier.clone(), "Gain 15 Block"),
-                                        ("Flame Barrier", "SKILL", barrier.clone(), "deal 4 damage back")] {
+    for (cid, ctype, numbers, says) in [
+        ("Strike_R", "ATTACK", json!({"damage": 4, "base_damage": 6}), "Deal 4 damage"),
+        ("Defend_R", "SKILL", json!({"block": 3, "base_block": 5}), "Gain 3 Block"),
+        ("Strike_R", "ATTACK", json!({}), "Deal 6 damage"),
+        ("Flame Barrier", "SKILL", barrier.clone(), "Gain 15 Block"),
+        ("Flame Barrier", "SKILL", barrier.clone(), "deal 4 damage back"),
+    ] {
         let card = live(0, cid, ctype, 1, 0, numbers);
         assert!(card["description"].s().contains(says), "{cid} says={says}: {}", card["description"]);
     }
@@ -140,8 +148,16 @@ fn test_recall_in_act_3_with_hp_to_spare_and_no_key_while_act_4_is_shut() {
     // Not before the heal (40 HP), but on the last rest site (floor 49) there is no other chance (once the Emerald is held: nothing
     // but the boss is left on the map after it).
     let emerald = json!({"ruby": false, "emerald": true, "sapphire": false});
-    for (game, wanted) in [(json!({"final_act_available": false}), false), (json!({}), true), (json!({"current_hp": 40}), false), (json!({"current_hp": 37, "floor": 49, "keys": emerald}), true),
-                           (json!({"current_hp": 35, "floor": 49, "keys": emerald}), false), (json!({"current_hp": 37, "floor": 49}), false), (json!({"act": 2}), false), (json!({"keys": {"ruby": true}}), false)] {
+    for (game, wanted) in [
+        (json!({"final_act_available": false}), false),
+        (json!({}), true),
+        (json!({"current_hp": 40}), false),
+        (json!({"current_hp": 37, "floor": 49, "keys": emerald}), true),
+        (json!({"current_hp": 35, "floor": 49, "keys": emerald}), false),
+        (json!({"current_hp": 37, "floor": 49}), false),
+        (json!({"act": 2}), false),
+        (json!({"keys": {"ruby": true}}), false),
+    ] {
         assert_eq!(keys::wants_ruby(&_game(game.clone())), wanted, "{game}");
     }
 }
@@ -353,11 +369,8 @@ fn test_curses_that_hurt_at_the_end_of_the_turn_are_seen() {
     let _case = sts1_case();
     // In the first game's words ("At the end of your turn, lose HP equal to ...") Regret cost 3-5 HP a turn the plans
     // counted as nothing; Decay and Burn too.
-    let hand: Vec<Value> = [("Regret", "CURSE"), ("Decay", "CURSE"), ("Burn", "STATUS"), ("Strike_R", "ATTACK")]
-        .iter()
-        .enumerate()
-        .map(|(n, (cid, t))| Screens::new().card(&json!({"id": cid, "name": cid, "type": t, "cost": -2}), Some(n as i64), false))
-        .collect();
+    let hand: Vec<Value> =
+        [("Regret", "CURSE"), ("Decay", "CURSE"), ("Burn", "STATUS"), ("Strike_R", "ATTACK")].iter().enumerate().map(|(n, (cid, t))| Screens::new().card(&json!({"id": cid, "name": cid, "type": t, "cost": -2}), Some(n as i64), false)).collect();
     assert_eq!(battle::hand_burns(&json!({"hand": hand})), [(0, -1, false), (1, 2, true), (2, 2, true)]);
 }
 
@@ -367,8 +380,7 @@ fn test_curses_that_hurt_at_the_end_of_the_turn_are_seen() {
 fn test_the_twelfth_card_ends_the_turn() {
     let _case = sts1_case();
     // 11 cards played, 30 HP, a 31 hit coming, 4 energy: Cold Snap was the 12th card and the last.
-    let s = combat_state!([STRIKE(0), DEFEND(1), STRIKE(2)], [enemy!("TIMEEATER_0", 183, attack = 31, status = json!([{"id": "TIME_WARP_POWER", "amount": 11}]))],
-                          energy = 4, hp = 30, block = 4, kind = "boss");
+    let s = combat_state!([STRIKE(0), DEFEND(1), STRIKE(2)], [enemy!("TIMEEATER_0", 183, attack = 31, status = json!([{"id": "TIME_WARP_POWER", "amount": 11}]))], energy = 4, hp = 30, block = 4, kind = "boss");
     assert_eq!(battle::cards_left_this_turn(&s), Some(1));
     assert_eq!(card_index(&combat::choose_card(&s, None)), 1);
 }
@@ -379,8 +391,13 @@ fn test_the_twelfth_card_ends_the_turn() {
 fn test_no_card_that_costs_the_last_hp_even_with_regen_to_come() {
     let _case = sts1_case();
     // On 5 HP with Regen 3 the planner read Offering+'s 6 as 3 and played it into a stunned boss: dead.
-    let hand = [live(0, "Spot Weakness", "SKILL", 1, 1, json!({})), live(1, "Wound", "STATUS", -2, 0, json!({})), live(2, "Defend_R", "SKILL", 1, 1, json!({"block": 10, "base_block": 8})),
-                live(3, "Bash", "ATTACK", 2, 1, json!({"damage": 21, "base_damage": 10})), live(4, "Offering", "SKILL", 0, 1, json!({}))];
+    let hand = [
+        live(0, "Spot Weakness", "SKILL", 1, 1, json!({})),
+        live(1, "Wound", "STATUS", -2, 0, json!({})),
+        live(2, "Defend_R", "SKILL", 1, 1, json!({"block": 10, "base_block": 8})),
+        live(3, "Bash", "ATTACK", 2, 1, json!({"damage": 21, "base_damage": 10})),
+        live(4, "Offering", "SKILL", 0, 1, json!({})),
+    ];
     let mut boss = enemy!("BRONZEAUTOMATON_1", 75, status = json!([{"id": "ARTIFACT_POWER", "amount": 1}, {"id": "STRENGTH_POWER", "amount": 6}]));
     boss["intents"] = json!([{"type": "Stun", "label": ""}]);
     let mut s = combat_state!(hand, [boss], energy = 2, hp = 5, kind = "boss");
@@ -402,9 +419,13 @@ fn test_an_event_curse_in_the_first_game_s_words_costs_something() {
 // class WrithingMass
 
 fn mass_state(hp: i64) -> Value {
-    let hand = [live(0, "Defend_P", "SKILL", 1, 1, json!({"block": 8, "base_block": 8})), live(1, "CrushJoints", "ATTACK", 0, 1, json!({"damage": 10, "base_damage": 10})),
-                live(2, "Consecrate", "ATTACK", 0, 1, json!({"damage": 8, "base_damage": 8})), live(3, "Eruption", "ATTACK", 2, 0, json!({"damage": 9, "base_damage": 9})),
-                live(4, "ThirdEye", "SKILL", 1, 0, json!({"block": 7, "base_block": 7}))];
+    let hand = [
+        live(0, "Defend_P", "SKILL", 1, 1, json!({"block": 8, "base_block": 8})),
+        live(1, "CrushJoints", "ATTACK", 0, 1, json!({"damage": 10, "base_damage": 10})),
+        live(2, "Consecrate", "ATTACK", 0, 1, json!({"damage": 8, "base_damage": 8})),
+        live(3, "Eruption", "ATTACK", 2, 0, json!({"damage": 9, "base_damage": 9})),
+        live(4, "ThirdEye", "SKILL", 1, 0, json!({"block": 7, "base_block": 7})),
+    ];
     let mut mass = enemy!("WRITHINGMASS_0", 81, status = Screens::powers(&json!({"powers": [{"id": "Malleable", "amount": 3}, {"id": "Compulsive", "amount": -1}]})));
     mass["intents"] = json!([{"type": "Debuff", "label": ""}]);
     let mut s = combat_state!(hand, [mass], energy = 4, hp = hp, max_hp = 89);

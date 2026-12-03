@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
-use sts2bot::games::sts1::host;
 use sts2bot::games;
+use sts2bot::games::sts1::launch::host;
 use sts2bot::logging::{self, Level};
 use sts2bot::{cli, supervisor};
 

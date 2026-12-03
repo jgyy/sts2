@@ -7,8 +7,8 @@ use sts2bot::learn;
 use sts2bot::run::decks;
 use sts2bot::run::strategy::{self, Memory};
 
-use crate::fake_game::with;
-use crate::helpers::approx;
+use crate::support::fake_game::with;
+use crate::support::helpers::approx;
 
 /// (the original's default: rarity "Common".)
 fn c(cid: &str, name: &str, ctype: &str, cost: i64, text: &str, rarity: &str) -> Value {
@@ -196,7 +196,8 @@ fn test_friendship_costs_more_where_every_hit_takes_strength() {
         let _hitters = decks::with_hitters_hook(|_| 99); // (the lean to attacks is not what is tested)
         assert!(decks::deck_fit(&FRIENDSHIP(), &osty, Some(2), 3) > decks::deck_fit(&FRIENDSHIP(), &hitters, Some(2), 3) + 1.0);
     }
-    assert!(decks::deck_fit(&FRIENDSHIP(), &[hitters, vec![FRIENDSHIP()]].concat(), Some(2), 3) < 0.0); // a second one: less Strength still
+    assert!(decks::deck_fit(&FRIENDSHIP(), &[hitters, vec![FRIENDSHIP()]].concat(), Some(2), 3) < 0.0);
+    // a second one: less Strength still
 }
 
 // TurnDamage

@@ -9,23 +9,25 @@ use indexmap::IndexMap;
 use serde_json::{json, Map, Value};
 
 use super::{achieve, keys, text};
-use crate::cards::key_of;
 use crate::base::{self, JsonExt};
+use crate::cards::key_of;
 
 crate::tunables! {
-    pub SHORT_OF_ENERGY: bool = true; // a hand card the game refuses for want of energy alone is said so (false: the recordings, older than it)
+    /// A hand card the game refuses for want of energy alone is said so (false: the recordings, older than it).
+    pub(crate) SHORT_OF_ENERGY: bool = true;
 }
 
-pub const CHARACTERS: [&str; 4] = ["IRONCLAD", "THE_SILENT", "DEFECT", "WATCHER"];
-pub const CHARACTER_NAMES: &[(&str, &str)] = &[("IRONCLAD", "The Ironclad"), ("THE_SILENT", "The Silent"), ("DEFECT", "The Defect"), ("WATCHER", "The Watcher")];
+/// The four characters, as the game names them, in its order.
+pub(crate) const CHARACTERS: [&str; 4] = ["IRONCLAD", "THE_SILENT", "DEFECT", "WATCHER"];
+const CHARACTER_NAMES: &[(&str, &str)] = &[("IRONCLAD", "The Ironclad"), ("THE_SILENT", "The Silent"), ("DEFECT", "The Defect"), ("WATCHER", "The Watcher")];
 
-pub const ROOM_KIND: &[(&str, &str)] = &[("MonsterRoom", "monster"), ("MonsterRoomElite", "elite"), ("MonsterRoomBoss", "boss")];
-pub const MAP_SYMBOL: &[(&str, &str)] = &[("M", "Monster"), ("E", "Elite"), ("R", "RestSite"), ("$", "Shop"), ("?", "Unknown"), ("T", "Treasure"), ("B", "Boss")];
-pub const CARD_TYPE: &[(&str, &str)] = &[("ATTACK", "Attack"), ("SKILL", "Skill"), ("POWER", "Power"), ("STATUS", "Status"), ("CURSE", "Curse")];
-pub const RARITY: &[(&str, &str)] = &[("BASIC", "Basic"), ("COMMON", "Common"), ("UNCOMMON", "Uncommon"), ("RARE", "Rare"), ("SPECIAL", "Event"), ("CURSE", "Curse")];
+const ROOM_KIND: &[(&str, &str)] = &[("MonsterRoom", "monster"), ("MonsterRoomElite", "elite"), ("MonsterRoomBoss", "boss")];
+const MAP_SYMBOL: &[(&str, &str)] = &[("M", "Monster"), ("E", "Elite"), ("R", "RestSite"), ("$", "Shop"), ("?", "Unknown"), ("T", "Treasure"), ("B", "Boss")];
+const CARD_TYPE: &[(&str, &str)] = &[("ATTACK", "Attack"), ("SKILL", "Skill"), ("POWER", "Power"), ("STATUS", "Status"), ("CURSE", "Curse")];
+const RARITY: &[(&str, &str)] = &[("BASIC", "Basic"), ("COMMON", "Common"), ("UNCOMMON", "Uncommon"), ("RARE", "Rare"), ("SPECIAL", "Event"), ("CURSE", "Curse")];
 /// The first game's power ids where the planner knows the same thing by another name.
 #[rustfmt::skip]
-pub const POWER_ID: &[(&str, &str)] = &[
+pub(crate) const POWER_ID: &[(&str, &str)] = &[
     ("WEAKENED", "WEAK"), ("PLATED_ARMOR", "PLATING"), ("INTANGIBLEPLAYER", "INTANGIBLE"), ("REGENERATION", "REGEN"), ("REGENERATE", "REGEN"), ("CONSTRICTED", "CONSTRICT"),
     ("DRAW_CARD", "DRAW_CARDS_NEXT_TURN"), ("ENERGIZED", "ENERGY_NEXT_TURN"), ("ENERGIZEDBLUE", "ENERGY_NEXT_TURN"), ("LOCKON", "LOCK_ON"), ("SURROUNDED", "SURROUNDED"), ("MINION", "MINION"),
     ("ANGER", "ENRAGE"),  // the Gremlin Nob's Enrage: Strength for each Skill played
@@ -43,16 +45,16 @@ pub const POWER_ID: &[(&str, &str)] = &[
     ("BEATOFDEATH", "BEAT_OF_DEATH"),  // the Heart's: every card we play deals us 1 damage once it has resolved (Block takes it)
     ("BACKATTACK", "BACK_ATTACK"),  // the Spire Shield's and Spear's mark, never taken off when we turn: who is behind comes from the mod (combat)
 ];
-pub const STANCE_CHOICE: &[(&str, &str)] = &[("WRATH", "Enter Wrath."), ("CALM", "Enter Calm.")]; // the Stance Potion's choice cards (ChooseWrath, ChooseCalm), by name
-pub const AMOUNT: &[(&str, i64)] = &[("UNAWAKENED", 1)]; // powers that show no number where the planner needs one
+const STANCE_CHOICE: &[(&str, &str)] = &[("WRATH", "Enter Wrath."), ("CALM", "Enter Calm.")]; // the Stance Potion's choice cards (ChooseWrath, ChooseCalm), by name
+const AMOUNT: &[(&str, i64)] = &[("UNAWAKENED", 1)]; // powers that show no number where the planner needs one
 #[rustfmt::skip]
-pub const INTENT_TYPE: &[(&str, &str)] = &[("BUFF", "Buff"), ("DEBUFF", "Debuff"), ("STRONG_DEBUFF", "Debuff"), ("DEFEND", "Defend"), ("ESCAPE", "Escape"),
+const INTENT_TYPE: &[(&str, &str)] = &[("BUFF", "Buff"), ("DEBUFF", "Debuff"), ("STRONG_DEBUFF", "Debuff"), ("DEFEND", "Defend"), ("ESCAPE", "Escape"),
                ("SLEEP", "Sleep"), ("STUN", "Stun"), ("MAGIC", "Buff"), ("UNKNOWN", "Unknown"), ("NONE", "Unknown"), ("DEBUG", "Unknown")];
 /// Runic Dome hides every intent, so each enemy is taken to hit for what its turns have averaged in our logs, by key.
 /// (2026-11-28: the 9 runs that got it, all from Neow's swap, ended on floor 12 on average against 33: no attack in
 /// sight, the planner never blocked.)
 #[rustfmt::skip]
-pub const USUAL_BLOW: &[(&str, i64)] = &[
+const USUAL_BLOW: &[(&str, i64)] = &[
     ("ACIDSLIME_L", 10), ("ACIDSLIME_M", 6), ("ACIDSLIME_S", 2), ("AWAKENEDONE", 26), ("BANDITBEAR", 10), ("BANDITCHILD", 11), ("BANDITLEADER", 13), ("BOOKOFSTABBING", 23),
     ("BRONZEAUTOMATON", 17), ("BRONZEORB", 4), ("BYRD", 7), ("CENTURION", 10), ("CHAMP", 17), ("CHOSEN", 9), ("CORRUPTHEART", 34), ("CULTIST", 6), ("DAGGER", 14), ("DARKLING", 8),
     ("DECA", 15), ("DONU", 16), ("EXPLODER", 10), ("FUNGIBEAST", 6), ("FUZZYLOUSEDEFENSIVE", 5), ("FUZZYLOUSENORMAL", 5), ("GIANTHEAD", 22), ("GREMLINFAT", 5),
@@ -63,10 +65,10 @@ pub const USUAL_BLOW: &[(&str, i64)] = &[
     ("THEGUARDIAN", 12), ("TIMEEATER", 23), ("TORCHHEAD", 9), ("TRANSIENT", 52), ("WRITHINGMASS", 22),
 ];
 /// ... and one the table lacks, by the room
-pub const USUAL_BLOW_ROOM: &[(&str, i64)] = &[("monster", 9), ("elite", 14), ("boss", 18)];
+const USUAL_BLOW_ROOM: &[(&str, i64)] = &[("monster", 9), ("elite", 14), ("boss", 18)];
 /// What a hand selection is for, by the action that asked for it (CommunicationMod does not send the game's prompt).
 #[rustfmt::skip]
-pub const HAND_PROMPT: &[(&str, &str)] = &[
+const HAND_PROMPT: &[(&str, &str)] = &[
     ("ExhaustAction", "Choose {n} card(s) to Exhaust."), ("PurityAction", "Choose up to {n} card(s) to Exhaust."), ("RecycleAction", "Choose a card to Exhaust."),
     ("DiscardAction", "Choose {n} card(s) to Discard."), ("GamblingChipAction", "Choose any number of cards to Discard."), ("PutOnDeckAction", "Put a card on top of your draw pile."),
     ("WarcryAction", "Put a card on top of your draw pile."), ("SetupAction", "Put a card on top of your draw pile."), ("ThinkingAheadAction", "Put a card on top of your draw pile."),
@@ -74,17 +76,17 @@ pub const HAND_PROMPT: &[(&str, &str)] = &[
     ("RetainCardsAction", "Choose up to {n} card(s) to Retain."), ("NightmareAction", "Choose a card to copy."),
 ];
 
-pub fn _COLOR() -> &'static regex::Regex {
+fn _COLOR() -> &'static regex::Regex {
     crate::re!(r"#[rgbyp]|~|@|\bNL\b")
 }
 
 /// `TABLE.get(key)` of one of the tables above.
-pub fn lookup<T: Copy>(table: &[(&str, T)], key: &str) -> Option<T> {
+fn lookup<T: Copy>(table: &[(&str, T)], key: &str) -> Option<T> {
     table.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
 }
 
 /// Game text without its colour codes and line-break markers. (`s`: `str(s or "")` of it is read.)
-pub fn clean(s: &Value) -> String {
+fn clean(s: &Value) -> String {
     _COLOR().replace_all(&s.text(), "").split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -141,22 +143,26 @@ pub struct Screens {
     /// the last message from the game
     pub raw: Rc<Value>,
     /// the bot's own menu, between runs
-    pub menu_screen: String,
-    pub character: Option<String>,
-    pub ascension: Option<i64>,
+    pub(crate) menu_screen: String,
+    /// the character picked there, and the ascension picked for it
+    pub(crate) character: Option<String>,
+    pub(crate) ascension: Option<i64>,
     /// character -> highest ascension unlocked (from the save files)
-    pub max_ascension: IndexMap<String, i64>,
+    pub(crate) max_ascension: IndexMap<String, i64>,
     /// characters the game would not start
-    pub locked: BTreeSet<String>,
+    pub(crate) locked: BTreeSet<String>,
     /// runs won as seen by this session (plus what the save files said at the start)
-    pub wins: i64,
-    pub _won_seen: Option<(Value, Value)>,
+    pub(crate) wins: i64,
+    /// (seed, floor) of the last victory counted
+    _won_seen: Option<(Value, Value)>,
     /// enemy id -> monster index in the game's list
-    pub targets: IndexMap<String, i64>,
+    pub(crate) targets: IndexMap<String, i64>,
     /// shop item index -> choice name
-    pub shop_names: IndexMap<i64, String>,
-    pub max_energy: i64,
-    pub _turn_seen: Option<(Value, Value)>,
+    pub(crate) shop_names: IndexMap<i64, String>,
+    /// the energy this fight's turns start with (what the first turn had)
+    pub(crate) max_energy: i64,
+    /// (floor, turn) of the last fight turn seen
+    _turn_seen: Option<(Value, Value)>,
 }
 
 impl Default for Screens {
@@ -166,6 +172,7 @@ impl Default for Screens {
 }
 
 impl Screens {
+    /// Before any message: the main menu, nothing kept.
     pub fn new() -> Self {
         Screens {
             raw: Rc::new(json!({})),
@@ -183,8 +190,8 @@ impl Screens {
         }
     }
 
-    /// (A property in the original.)
-    pub fn commands(&self) -> Vec<String> {
+    /// The commands CommunicationMod takes now. (A property in the original.)
+    pub(crate) fn commands(&self) -> Vec<String> {
         self.raw["available_commands"].list().iter().map(base::str_of).collect()
     }
 
@@ -194,7 +201,7 @@ impl Screens {
     }
 
     /// (A property in the original: `raw.get("game_state") or {}`, null here when there is none.)
-    pub fn game(&self) -> &Value {
+    pub(crate) fn game(&self) -> &Value {
         &self.raw["game_state"]
     }
 
@@ -203,6 +210,7 @@ impl Screens {
         self.raw.clone()
     }
 
+    /// The state's run block: act, floor, ascension, and once act 4 is open the keys held.
     pub fn _run(&self) -> Value {
         let g = self.game();
         let mut out = json!({"act": g["act"], "floor": g["floor"], "ascension": g["ascension_level"]});
@@ -258,20 +266,18 @@ impl Screens {
         out
     }
 
+    /// A creature's powers, by the planner's names for them, with the numbers it needs and their text cleaned.
     pub fn powers(creature: &Value) -> Vec<Value> {
         let mut out = vec![];
         for p in creature["powers"].list() {
             let pid = crate::re!(r"_POWER$").replace(&key_of(&p["id"].or(&p["name"]).text()), "").to_string(); // ("Generic Strength Up Power")
-            let amount = if pid == "LIFE_LINK" {
-                json!(base::floordiv(creature["max_hp"].int(), 2))
-            } else {
-                lookup(AMOUNT, &pid).map(|n| json!(n)).unwrap_or_else(|| p["amount"].clone())
-            };
+            let amount = if pid == "LIFE_LINK" { json!(base::floordiv(creature["max_hp"].int(), 2)) } else { lookup(AMOUNT, &pid).map(|n| json!(n)).unwrap_or_else(|| p["amount"].clone()) };
             out.push(json!({"id": lookup(POWER_ID, &pid).unwrap_or(&pid).to_string() + "_POWER", "name": p["name"], "amount": amount, "description": clean(&p["description"])}));
         }
         out
     }
 
+    /// The potions on the belt (empty slots left out), each with its slot.
     pub fn potions(&self) -> Vec<Value> {
         let mut out = vec![];
         for (slot, p) in self.game()["potions"].list().iter().enumerate() {
@@ -289,7 +295,8 @@ impl Screens {
         out
     }
 
-    pub fn player(&mut self, combat: bool) -> Value {
+    /// The player's block: HP, gold, relics and potions, and in a fight (`combat`) the piles, energy, powers, orbs and stance.
+    fn player(&mut self, combat: bool) -> Value {
         let raw = self.held();
         let g = &raw["game_state"];
         let cls = g["class"].text();
@@ -354,7 +361,7 @@ impl Screens {
     }
 
     /// (`body`: the keyword arguments of the original's `_wrap`, in their order.)
-    pub fn _wrap(&mut self, kind: &str, body: Vec<(&str, Value)>) -> Value {
+    fn _wrap(&mut self, kind: &str, body: Vec<(&str, Value)>) -> Value {
         let mut out = Map::new();
         out.insert("state_type".to_string(), json!(kind));
         out.insert("run".to_string(), self._run());
@@ -365,7 +372,7 @@ impl Screens {
         Value::Object(out)
     }
 
-    /// (`msg`: null for the original's None.)
+    /// The bot's state for a message from the game, kept for the way back. (`msg`: null for the original's None.)
     pub fn translate(&mut self, msg: &Value) -> Value {
         self.raw = Rc::new(if msg.truthy() { msg.clone() } else { json!({}) });
         if !msg.truthy() {
@@ -398,7 +405,8 @@ impl Screens {
         }
     }
 
-    pub fn menu(&self) -> Value {
+    /// The bot's own menu between runs: the main menu, or the character select with the ascension picked.
+    fn menu(&self) -> Value {
         if self.menu_screen == "character_select" {
             let chosen = self.character.as_deref().filter(|c| !c.is_empty());
             let chars: Vec<Value> = CHARACTERS.iter().map(|c| json!({"id": c, "name": lookup(CHARACTER_NAMES, c), "locked": self.locked.contains(*c)})).collect();
@@ -413,6 +421,8 @@ impl Screens {
         json!({"state_type": "menu", "menu_screen": "main", "options": if self.can("start") { vec!["singleplayer"] } else { vec![] }})
     }
 
+    /// A fight's state, the enemies as the planner reads them (Runic Dome's hidden intents by their usual blows), and which
+    /// monster of the game's list each enemy id is.
     pub fn combat(&mut self) -> Value {
         let raw = self.held();
         let g = &raw["game_state"];
@@ -452,7 +462,8 @@ impl Screens {
         self._wrap(room, vec![("battle", battle)])
     }
 
-    pub fn intents(m: &Value) -> Vec<Value> {
+    /// A monster's intent as the planner reads it: an attack's damage and hits, and what comes with it.
+    fn intents(m: &Value) -> Vec<Value> {
         let intent = m["intent"].text();
         let intent = if intent.is_empty() { "UNKNOWN".to_string() } else { intent };
         let mut out = vec![];
@@ -477,13 +488,15 @@ impl Screens {
         out
     }
 
-    pub fn _none(&mut self) -> Value {
+    /// No screen up: the fight while one is on, else the room as it is.
+    fn _none(&mut self) -> Value {
         if self.game()["room_phase"].as_str() == Some("COMBAT") && self.game()["combat_state"].truthy() {
             return self.combat();
         }
         self._wrap("overlay", vec![])
     }
 
+    /// The map, the boss on it at the end of every road, and the rooms the next move can go to.
     pub fn _map(&mut self) -> Value {
         let raw = self.held();
         let g = &raw["game_state"];
@@ -529,6 +542,7 @@ impl Screens {
         self._wrap("map", vec![("map", json!({"next_options": options, "nodes": listed}))])
     }
 
+    /// The rewards after a fight, less the ones the keys or the run's achievement aim leave out.
     pub fn _combat_reward(&mut self) -> Value {
         let raw = self.held();
         let g = &raw["game_state"];
@@ -566,6 +580,7 @@ impl Screens {
         self._wrap("rewards", vec![("rewards", json!({"items": items, "can_proceed": can_proceed}))])
     }
 
+    /// A card reward, less the cards the run's achievement aim will not have (in a fight: a choice for this turn).
     pub fn _card_reward(&mut self) -> Value {
         let raw = self.held();
         let g = &raw["game_state"];
@@ -598,7 +613,8 @@ impl Screens {
         state
     }
 
-    pub fn _event(&mut self) -> Value {
+    /// An event's options, those the run's achievement aim would be broken by shut while another stays open.
+    fn _event(&mut self) -> Value {
         let raw = self.held();
         let ss = &raw["game_state"]["screen_state"];
         let mut opts = vec![];
@@ -633,12 +649,12 @@ impl Screens {
         self._wrap("event", vec![("event", event)])
     }
 
+    /// A rest site's options, Recall among them only while the Ruby Key is wanted.
     pub fn _rest(&mut self) -> Value {
         let raw = self.held();
         let g = &raw["game_state"];
         let ss = &g["screen_state"];
-        let mut opts: Vec<Value> =
-            ss["rest_options"].list().iter().enumerate().map(|(i, o)| json!({"index": i, "id": base::str_of(o).to_lowercase(), "name": base::title(&base::str_of(o)), "is_enabled": true})).collect();
+        let mut opts: Vec<Value> = ss["rest_options"].list().iter().enumerate().map(|(i, o)| json!({"index": i, "id": base::str_of(o).to_lowercase(), "name": base::title(&base::str_of(o)), "is_enabled": true})).collect();
         // Recall (the Ruby Key): alone when it has to be taken here, beside the rest while the key is missing (strategy::rest_site
         // takes it over an upgrade), and never by accident once the key is held or act 4 is shut.
         if achieve::saves_gold(g) && opts.iter().any(|o| o["id"] == "toke") && g["deck"].list().len() > 5 {
@@ -654,13 +670,14 @@ impl Screens {
         self._wrap("rest_site", vec![("rest_site", json!({"options": opts, "can_proceed": can_proceed}))])
     }
 
-    pub fn _shop_room(&mut self) -> Value {
-        // The merchant's room, his shelf not yet open: the client opens it once a visit (see client.rs).
+    /// The merchant's room, his shelf not yet open: the client opens it once a visit (see client.rs).
+    fn _shop_room(&mut self) -> Value {
         let can_proceed = self.can("proceed");
         self._wrap("shop", vec![("shop", json!({"items": [], "can_proceed": can_proceed})), ("_shop_room", json!(true))])
     }
 
-    pub fn _shop_screen(&mut self) -> Value {
+    /// The merchant's shelf, less what the run's achievement aim will not buy, each item's choice name kept for the purchase.
+    fn _shop_screen(&mut self) -> Value {
         let raw = self.held();
         let g = &raw["game_state"];
         let ss = &g["screen_state"];
@@ -692,11 +709,7 @@ impl Screens {
             add(&mut self.shop_names, "relic", base::str_of(&r["name"]), &r["price"], fields);
         }
         for p in ss["potions"].list().iter().filter(|_| !achieve::saves_gold(g)) {
-            let fields = vec![
-                ("potion_id".to_string(), json!(text::potion_key(&p["id"], &p["name"]))),
-                ("potion_name".to_string(), p["name"].clone()),
-                ("description".to_string(), json!(text::potion_text(&p["id"], &p["name"]))),
-            ];
+            let fields = vec![("potion_id".to_string(), json!(text::potion_key(&p["id"], &p["name"]))), ("potion_name".to_string(), p["name"].clone()), ("description".to_string(), json!(text::potion_text(&p["id"], &p["name"])))];
             add(&mut self.shop_names, "potion", base::str_of(&p["name"]), &p["price"], fields);
         }
         if ss["purge_available"].truthy() {
@@ -705,7 +718,8 @@ impl Screens {
         self._wrap("shop", vec![("shop", json!({"items": items, "can_proceed": true}))])
     }
 
-    pub fn _chest(&mut self) -> Value {
+    /// A chest: one relic to take while it is shut.
+    fn _chest(&mut self) -> Value {
         let raw = self.held();
         let ss = &raw["game_state"]["screen_state"];
         // (a boss's chest stays shut in a run to win with one relic: skipping its relics leaves it shown shut, to be opened again)
@@ -714,7 +728,8 @@ impl Screens {
         self._wrap("treasure", vec![("treasure", json!({"relics": relics, "can_proceed": true}))])
     }
 
-    pub fn _boss_reward(&mut self) -> Value {
+    /// A boss's relics, the best first, less those the run's achievement aim refuses.
+    fn _boss_reward(&mut self) -> Value {
         let raw = self.held();
         let ss = &raw["game_state"]["screen_state"];
         let can_skip = self.can("skip");
@@ -723,12 +738,14 @@ impl Screens {
         let mut relics: Vec<Value> = ss["relics"].list().iter().enumerate().filter(|(_, r)| !refused(r)).map(|(i, r)| json!({"index": i, "id": key_of(&r["id"].text()), "name": r["name"]})).collect();
         base::sort_by_key(&mut relics, text::boss_relic_rank);
         if achieve::saves_gold(g) {
-            base::sort_by_key(&mut relics, |r| !r["id"].text().eq_ignore_ascii_case("empty_cage")); // (a Minimalist run: two removals; lower case for the coverage audit)
+            base::sort_by_key(&mut relics, |r| !r["id"].text().eq_ignore_ascii_case("empty_cage"));
+            // (a Minimalist run: two removals; lower case for the coverage audit)
         }
         self._wrap("relic_select", vec![("relic_select", json!({"relics": relics, "can_skip": can_skip}))])
     }
 
-    pub fn _grid(&mut self) -> Value {
+    /// A choice of cards from a pile: to upgrade, transform or remove, or a fight card's pick.
+    fn _grid(&mut self) -> Value {
         let raw = self.held();
         let g = &raw["game_state"];
         let ss = &g["screen_state"];
@@ -748,7 +765,8 @@ impl Screens {
         self._wrap("card_select", vec![("card_select", card_select)])
     }
 
-    pub fn _hand_select(&mut self) -> Value {
+    /// A choice of cards from the hand, with the fight it is made in.
+    fn _hand_select(&mut self) -> Value {
         let raw = self.held();
         let g = &raw["game_state"];
         let ss = &g["screen_state"];
@@ -772,7 +790,8 @@ impl Screens {
         state
     }
 
-    pub fn _game_over(&mut self) -> Value {
+    /// The run's end, a victory counted once.
+    fn _game_over(&mut self) -> Value {
         let raw = self.held();
         let g = &raw["game_state"];
         let ss = &g["screen_state"];
@@ -786,8 +805,8 @@ impl Screens {
         self._wrap("game_over", vec![("game_over", json!({"options": ["main_menu"], "victory": ss["victory"].truthy(), "score": ss["score"]}))])
     }
 
-    pub fn _complete(&mut self) -> Value {
-        // A room finished with nothing left to choose ("proceed" goes on), not the end of the run (after the act 3 boss too).
+    /// A room finished with nothing left to choose ("proceed" goes on), not the end of the run (after the act 3 boss too).
+    fn _complete(&mut self) -> Value {
         self._wrap("overlay", vec![])
     }
 }

@@ -1,12 +1,12 @@
 //! Bowlbug Rock and Bowlbug Nectar (act 2 hallway): the Nectar is brought down first (battle.KNOWN_THREAT).
 
 use serde_json::{json, Value};
-use sts2bot::fight::battle;
 use sts2bot::base::JsonExt;
+use sts2bot::fight::battle;
 
-use crate::fake_game::with;
 use crate::fight::{aimed, combat_state, power};
-use crate::helpers::{enemy_kw, STRIKE};
+use crate::support::fake_game::with;
+use crate::support::helpers::{enemy_kw, STRIKE};
 
 /// round 2: the Nectar shows a Buff and has shown 1.5 a round
 /// (`bowlbugs(**BUFFING)`: `bowlbugs(47, 37, None, Some(16), BUFFING())`.)

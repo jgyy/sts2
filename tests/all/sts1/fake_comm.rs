@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use serde_json::{json, Value};
 use sts2bot::base::{self, JsonExt};
 
-use crate::fake_game::with;
+use crate::support::fake_game::with;
 
 thread_local! {
     /// the original's module-level `random` (not seeded): only the cards' "uuid" comes from it.
@@ -31,8 +31,15 @@ pub const DAMAGE: [(&str, i64); 4] = [("Strike_R", 6), ("Bash", 8), ("Pommel Str
 // The act: (x, y, symbol). One road, so every choice is the only one.
 pub const ROAD: [(i64, i64, &str); 6] = [(0, 0, "M"), (0, 1, "?"), (0, 2, "$"), (0, 3, "R"), (0, 4, "T"), (0, 5, "E")];
 // Commands that only lead from one screen to another (both of the event's options end it).
-pub const MOVES: [((&str, &str), &str); 7] = [(("COMBAT_REWARD", "proceed"), "MAP"), (("CHEST", "proceed"), "MAP"), (("CARD_REWARD", "skip"), "COMBAT_REWARD"), (("EVENT", "choose"), "MAP"),
-                                              (("SHOP_ROOM", "proceed"), "MAP"), (("SHOP_SCREEN", "leave"), "SHOP_ROOM"), (("REST", "proceed"), "MAP")];
+pub const MOVES: [((&str, &str), &str); 7] = [
+    (("COMBAT_REWARD", "proceed"), "MAP"),
+    (("CHEST", "proceed"), "MAP"),
+    (("CARD_REWARD", "skip"), "COMBAT_REWARD"),
+    (("EVENT", "choose"), "MAP"),
+    (("SHOP_ROOM", "proceed"), "MAP"),
+    (("SHOP_SCREEN", "leave"), "SHOP_ROOM"),
+    (("REST", "proceed"), "MAP"),
+];
 
 const POMMEL_STRIKE: Card = ("Pommel Strike", "Pommel Strike", "ATTACK", 1, true);
 const CLASH: Card = ("Clash", "Clash", "ATTACK", 0, true);
@@ -160,8 +167,8 @@ impl FakeComm {
         self.hp = 80;
         (self.gold, self.y, self.screen, self.room) = (99, -1, "MAP".to_string(), "NeowRoom".to_string());
         self.deck = std::iter::repeat_n(STRIKE, 5).chain(std::iter::repeat_n(DEFEND, 4)).chain([BASH]).collect();
-        self.potions = vec![json!({"id": "Fire Potion", "name": "Fire Potion", "can_use": false, "can_discard": true, "requires_target": true}),
-                            json!({"id": "Potion Slot", "name": "Potion Slot"}), json!({"id": "Potion Slot", "name": "Potion Slot"})];
+        self.potions =
+            vec![json!({"id": "Fire Potion", "name": "Fire Potion", "can_use": false, "can_discard": true, "requires_target": true}), json!({"id": "Potion Slot", "name": "Potion Slot"}), json!({"id": "Potion Slot", "name": "Potion Slot"})];
         (self.victory, self.rested, self.chest_open, self.picked, self.grid) = (false, false, false, Vec::new(), String::new());
     }
 
@@ -247,10 +254,7 @@ impl FakeComm {
         if !self.in_game {
             return msg;
         }
-        let road: Vec<Value> = ROAD
-            .iter()
-            .map(|(x, y, s)| json!({"x": x, "y": y, "symbol": s, "children": if *y < 5 { json!([{"x": 0, "y": y + 1}]) } else { json!([{"x": 3, "y": 7}]) }, "parents": []}))
-            .collect();
+        let road: Vec<Value> = ROAD.iter().map(|(x, y, s)| json!({"x": x, "y": y, "symbol": s, "children": if *y < 5 { json!([{"x": 0, "y": y + 1}]) } else { json!([{"x": 3, "y": 7}]) }, "parents": []})).collect();
         let mut g = json!({
             "screen_type": self.screen, "room_type": self.room, "room_phase": self.phase.as_deref().unwrap_or("COMPLETE"), "current_hp": self.hp,
             "max_hp": self.max_hp, "gold": self.gold, "floor": self.y + 1, "act": 1, "class": self.cls, "ascension_level": self.asc,
@@ -514,7 +518,7 @@ fn the_fake_and_the_bot_over_it_are_the_the_recorded() {
         let game = Rc::new(RefCell::new(FakeComm::new(run["seed"].int(), run["monster_hp"].int(), run["attack"].int())));
         let who = run["character"].s();
         let client = super::helpers::direct_with(&game, Prefs::Dict(json!({"max_ascension": {who: run["ascension"]}})));
-        let mut bot = crate::helpers::make_bot_kw(Rc::new(RefCell::new(client)), BotArgs { character: who.to_string(), ..Default::default() });
+        let mut bot = crate::support::helpers::make_bot_kw(Rc::new(RefCell::new(client)), BotArgs { character: who.to_string(), ..Default::default() });
         bot.run(Some(run["max_runs"].int())).unwrap();
         let sent: Vec<&str> = run["sent"].list().iter().map(|s| s.s()).collect();
         assert_eq!(game.borrow().sent, sent, "seed {}", run["seed"]);

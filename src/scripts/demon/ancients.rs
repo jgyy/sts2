@@ -9,30 +9,32 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 
+use anyhow::Result;
+
+use crate::base::{floordiv, fsum};
 use crate::scripts::demonfight::{self as D, Burns, Deck, DeckArgs, Rules};
 use crate::scripts::modelfight::{exit_code, on_all_cores, out, quiet};
-use crate::base::{floordiv, fsum};
 
 /// A relic, as changes to the rules (the original's dict: a key it does not hold is 0 here).
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
-pub struct Relic {
-    pub draw: i64,
-    pub energy: i64,
-    pub from3: i64,
-    pub cocoa: i64,
-    pub enemy_str: i64,
-    pub str_per_round: i64,
+struct Relic {
+    draw: i64,
+    energy: i64,
+    from3: i64,
+    cocoa: i64,
+    enemy_str: i64,
+    str_per_round: i64,
 }
 
 thread_local! {
     /// the round being solved: `solve` asks for each round's rules before its plays
-    pub static ROUND: Cell<i64> = const { Cell::new(1) };
+    static ROUND: Cell<i64> = const { Cell::new(1) };
     /// the relic in force, as changes to the rules (set in each worker)
-    pub static RELIC: Cell<Relic> = const { Cell::new(Relic { draw: 0, energy: 0, from3: 0, cocoa: 0, enemy_str: 0, str_per_round: 0 }) };
+    static RELIC: Cell<Relic> = const { Cell::new(Relic { draw: 0, energy: 0, from3: 0, cocoa: 0, enemy_str: 0, str_per_round: 0 }) };
 }
 
 /// demonfight's rules under the relic in force (`demonfight::set_rules(Some(rules))` in each worker).
-pub fn rules(r: i64, burns: Burns) -> Rules {
+fn rules(r: i64, burns: Burns) -> Rules {
     let mut out = D::_rules(r, burns);
     let relic = RELIC.with(|x| x.get());
     ROUND.with(|x| x.set(r));
@@ -46,16 +48,16 @@ pub fn rules(r: i64, burns: Burns) -> Rules {
 }
 
 /// This script's `Deck.hit`: the relic's Strength a round on top.
-pub fn hit(deck: &Deck, kind: char, s: i64) -> i64 {
+fn hit(deck: &Deck, kind: char, s: i64) -> i64 {
     deck._hit(kind, s) + RELIC.with(|x| x.get()).str_per_round * ROUND.with(|x| x.get())
 }
 
 /// This script's kind of deck.
-pub fn deck(counts: [i64; 6], args: DeckArgs) -> Deck {
+fn deck(counts: [i64; 6], args: DeckArgs) -> Deck {
     Deck { hit_fn: Some(hit), ..Deck::new(counts, args) }
 }
 
-pub fn BASES() -> Vec<([i64; 6], DeckArgs)> {
+fn BASES() -> Vec<([i64; 6], DeckArgs)> {
     vec![
         ([6, 4, 2, 6, 2, 0], DeckArgs { da: 15, db: 11, energy: 4, ..Default::default() }),
         ([6, 3, 3, 6, 2, 0], DeckArgs { da: 19, db: 12, ..Default::default() }),
@@ -69,7 +71,7 @@ pub fn BASES() -> Vec<([i64; 6], DeckArgs)> {
 }
 
 /// (name, rule changes, dead cards added)
-pub fn RELICS() -> Vec<(&'static str, Relic, i64)> {
+fn RELICS() -> Vec<(&'static str, Relic, i64)> {
     let none = Relic::default();
     vec![
         ("none", none, 0),
@@ -86,10 +88,10 @@ pub fn RELICS() -> Vec<(&'static str, Relic, i64)> {
     ]
 }
 /// every affliction taken, no burn
-pub const TAKEN: Burns = (false, false, false);
+const TAKEN: Burns = (false, false, false);
 
 /// (On a thread where `demonfight::set_rules(Some(rules))` has been called: `setup`.)
-pub fn job(args: &(usize, usize)) -> (usize, usize, f64) {
+fn job(args: &(usize, usize)) -> (usize, usize, f64) {
     let (b, v) = *args;
     let (counts, kw) = BASES()[b];
     let (_name, changes, dead) = RELICS()[v];
@@ -99,15 +101,15 @@ pub fn job(args: &(usize, usize)) -> (usize, usize, f64) {
 }
 
 /// What every worker starts with: this script's rules in place of demonfight's (`D.rules = rules`).
-pub fn setup() {
+fn setup() {
     D::set_rules(Some(rules));
 }
 
-fn script(_args: &[String]) -> Result<(), String> {
+fn script(_args: &[String]) -> Result<()> {
     quiet();
     let (bases, relics) = (BASES(), RELICS());
     let jobs: Vec<(usize, usize)> = (0..bases.len()).flat_map(|b| (0..relics.len()).map(move |v| (b, v))).collect();
-    let res: HashMap<(usize, usize), f64> = on_all_cores(&setup, &job, &jobs, 8).into_iter().map(|(b, v, p)| ((b, v), p)).collect();
+    let res: HashMap<(usize, usize), f64> = on_all_cores(&setup, &job, &jobs, 8)?.into_iter().map(|(b, v, p)| ((b, v), p)).collect();
     let on3: Vec<usize> = (0..bases.len()).filter(|b| bases[*b].1.energy == 3).collect();
     let on4: Vec<usize> = (0..bases.len()).filter(|b| !on3.contains(b)).collect();
     let gain = |v: usize, bs: &[usize]| -> f64 { 100.0 * fsum(bs.iter().map(|b| res[&(*b, v)] - res[&(*b, 0)])) / bs.len() as f64 };
@@ -118,14 +120,15 @@ fn script(_args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub fn main(args: Vec<String>) -> i32 {
+/// `scripts demon/ancients ARGS...`: 0, or 1 with the error on stderr.
+pub(crate) fn main(args: Vec<String>) -> i32 {
     exit_code(script(&args))
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::scripts::modelfight::golden;
     use super::main;
+    use crate::scripts::modelfight::golden;
 
     #[test]
     fn as_recorded() {

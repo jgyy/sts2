@@ -4,6 +4,7 @@
 const N: usize = 624;
 const M: usize = 397;
 
+/// A Mersenne Twister with the original's seeding and methods (`random.Random`).
 #[derive(Clone)]
 pub struct Random {
     mt: [u32; N],
@@ -38,6 +39,7 @@ impl Random {
         Self::new(((t ^ (here << 64) ^ ((std::process::id() as u128) << 32)) & (u128::MAX >> 1)) as i128)
     }
 
+    /// `seed(n)`: start again from this integer seed (its absolute value).
     pub fn seed(&mut self, seed: i128) {
         let mut a = seed.unsigned_abs();
         let mut key: Vec<u32> = Vec::new();
@@ -121,7 +123,7 @@ impl Random {
     }
 
     /// `_randbelow(n)`: an integer in [0, n), n > 0.
-    pub fn randbelow(&mut self, n: u64) -> u64 {
+    fn randbelow(&mut self, n: u64) -> u64 {
         assert!(n > 0, "randbelow: empty range");
         let k = 64 - n.leading_zeros();
         let mut r = self.getrandbits(k);
@@ -167,7 +169,7 @@ impl Random {
     }
 
     /// The indices `sample(population, k)` would pick from a population of `n`, in order.
-    pub fn sample_indices(&mut self, n: usize, k: usize) -> Vec<usize> {
+    fn sample_indices(&mut self, n: usize, k: usize) -> Vec<usize> {
         assert!(k <= n, "sample larger than population");
         let mut setsize = 21usize;
         if k > 5 {

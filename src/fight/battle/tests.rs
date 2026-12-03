@@ -15,7 +15,7 @@ fn golden_states() {
         let es = read_enemies(state);
         assert_eq!(es.len(), r["read_enemies"].list().len(), "{}", why("read_enemies"));
         for (e, want) in es.iter().zip(r["read_enemies"].list()) {
-            assert_eq!(*e, Enemy::from_json(&want[0]), "{}", why("read_enemies"));
+            assert_eq!(*e, enemy(&want[0]), "{}", why("read_enemies"));
             assert_eq!(json!([e.worth(), e.alive()]), json!([want[1], want[2]]), "{}", why("worth"));
         }
         let room = next_room(state);
@@ -67,7 +67,7 @@ fn golden_states() {
                 let mut e2 = clone(e);
                 let per = _per_hit(&e2, *d, *raw);
                 let removed = _hit(&mut e2, *d, *h, *dv, *raw);
-                assert_eq!(e2, Enemy::from_json(&want[2]), "{}", why("hit"));
+                assert_eq!(e2, enemy(&want[2]), "{}", why("hit"));
                 let first = _progress(&mut e2, removed, 0.25);
                 let second = _progress(&mut Enemy { chipped: 3, stripped: 1, ..clone(&e2) }, removed, 1.0);
                 assert_eq!(json!([per, removed, want[2], first, second]), *want, "{}", why("hit"));
@@ -76,7 +76,7 @@ fn golden_states() {
         }
         let mut gone: Vec<Enemy> = es.iter().map(|e| Enemy { hp: 0, ..clone(e) }).collect();
         _respawns(&mut gone);
-        assert_eq!(gone, r["respawn"].list().iter().map(Enemy::from_json).collect::<Vec<_>>(), "{}", why("respawn"));
+        assert_eq!(gone, r["respawn"].list().iter().map(enemy).collect::<Vec<_>>(), "{}", why("respawn"));
         let mut crabs: Vec<Enemy> = es.iter().map(clone).collect();
         let mut dead: HashSet<Arc<str>> = HashSet::new();
         if !crabs.is_empty() {
@@ -111,24 +111,24 @@ fn golden_calls() {
     each("battle._hit", 500, &|a, rec| {
         let mut e = foe(&a[0]);
         let removed = _hit(&mut e, a[1].int(), a[2].int(), a[3].truthy(), a[4].truthy());
-        (json!([removed, e.to_json()]), json!([rec["r"], foe(&rec["m"][0]).to_json()]))
+        (json!([removed, enemy_json(&e)]), json!([rec["r"], enemy_json(&foe(&rec["m"][0]))]))
     });
     each("battle._progress", 400, &|a, rec| {
         let mut e = foe(&a[0]);
         let gained = _progress(&mut e, a[1].int(), a[2].float());
-        (json!([gained, e.to_json()]), json!([rec["r"], foe(&rec["m"][0]).to_json()]))
+        (json!([gained, enemy_json(&e)]), json!([rec["r"], enemy_json(&foe(&rec["m"][0]))]))
     });
     each("battle._resists", 300, &|a, rec| {
         let mut e = foe(&a[0]);
         let held = _resists(&mut e);
-        (json!([held, e.to_json()]), json!([rec["r"], foe(&rec["m"][0]).to_json()]))
+        (json!([held, enemy_json(&e)]), json!([rec["r"], enemy_json(&foe(&rec["m"][0]))]))
     });
     each("battle._pick_target", 400, &|a, rec| (json!(_pick_target(&foes(&a[0]), a[1].int(), a[2].int(), a[3].truthy())), rec["r"].clone()));
     each("battle.kill_reach", 250, &|a, rec| (fj(kill_reach(&foes(&a[0]), a[1].truthy())), rec["r"].clone()));
     each("battle._respawns", 200, &|a, rec| {
         let mut all = foes(&a[0]);
         _respawns(&mut all);
-        (json!(all.iter().map(Enemy::to_json).collect::<Vec<_>>()), json!(foes(&rec["m"][0]).iter().map(Enemy::to_json).collect::<Vec<_>>()))
+        (json!(all.iter().map(enemy_json).collect::<Vec<_>>()), json!(foes(&rec["m"][0]).iter().map(enemy_json).collect::<Vec<_>>()))
     });
     each("battle._rage_blocks", 200, &|a, rec| {
         let mut all = foes(&a[0]);
@@ -136,12 +136,12 @@ fn golden_calls() {
         _rage_blocks(&mut all, &mut dead);
         let mut dead: Vec<&str> = dead.iter().map(|d| &**d).collect();
         dead.sort();
-        (json!([all.iter().map(Enemy::to_json).collect::<Vec<_>>(), dead]), json!([foes(&rec["m"][0]).iter().map(Enemy::to_json).collect::<Vec<_>>(), rec["m"][1]]))
+        (json!([all.iter().map(enemy_json).collect::<Vec<_>>(), dead]), json!([foes(&rec["m"][0]).iter().map(enemy_json).collect::<Vec<_>>(), rec["m"][1]]))
     });
     each("battle._set_focus", 200, &|a, rec| {
         let mut all = foes(&a[0]);
         _set_focus(&mut all);
-        (json!(all.iter().map(Enemy::to_json).collect::<Vec<_>>()), json!(foes(&rec["m"][0]).iter().map(Enemy::to_json).collect::<Vec<_>>()))
+        (json!(all.iter().map(enemy_json).collect::<Vec<_>>()), json!(foes(&rec["m"][0]).iter().map(enemy_json).collect::<Vec<_>>()))
     });
     each("battle.junk_cost", 100, &|a, rec| (json!(junk_cost(a[0].s(), a[1].int(), (a[2][0].int(), a[2][1].int()), a[3].int())), rec["r"].clone()));
     each("battle.next_energy_worth", 70, &|a, rec| (json!(next_energy_worth(a[0].int(), (a[1][0].float(), a[1][1].float()), a[2].int())), rec["r"].clone()));
@@ -183,7 +183,7 @@ fn the_tables_can_be_put_aside() {
         assert_eq!((known_threat_of("ROCKET"), known_threat_of("KIN_PRIEST"), is_main_minion("KIN_FOLLOWER")), (None, Some(30.0), false));
     }
     assert_eq!(read(), (true, 20.0, 6.0 / 26.0));
-    assert_eq!((known_threat().len(), main_minions().len()), (6, 1));
+    assert_eq!((known_threat().len(), MAIN_MINIONS.len(), is_main_minion("KIN_FOLLOWER")), (6, 1, true));
     let mut crabs = vec![Enemy { entity_id: "A".into(), hp: 0, ..Enemy::default() }, Enemy { entity_id: "B".into(), hp: 9, rage: true, ..Enemy::default() }];
     {
         let _none = RAGE_BLOCK.set(0);

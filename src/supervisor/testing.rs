@@ -1,6 +1,11 @@
 //! What the golden tests of this module and of games/sts1/host.rs share.
 
-use super::*;
+use std::path::Path;
+
+use indexmap::IndexMap;
+use serde_json::{json, Value};
+
+use crate::games::both::Proc;
 
 /// What `f` returned, and the lines logged on sts2bot.supervisor meanwhile as `[level, message]`.
 pub fn logged<T>(f: impl FnOnce() -> T) -> (T, Vec<Value>) {
@@ -23,7 +28,7 @@ pub fn env(more: &[(&str, Value)]) -> IndexMap<String, String> {
 
 /// The command that starts the relay, as this program writes it (the golden files have `{RELAY}` in its place).
 pub fn relay() -> String {
-    format!("{} relay", crate::games::sts1::host::executable())
+    format!("{} relay", crate::games::sts1::launch::host::executable())
 }
 
 /// The value with the temporary directory written `<T>` and the relay's command `{RELAY}`, as the golden files have them.

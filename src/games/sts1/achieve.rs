@@ -3,7 +3,7 @@
 //! preferences/STSAchievements; the live bot follows it (`follow`), tests and model runs never do, so for them nothing changes.
 
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -14,23 +14,13 @@ use crate::logging::Logger;
 
 static LOG: Logger = Logger::new("sts2bot.sts1");
 
-/// Every achievement, in the game's own order (AchievementGrid).
-#[rustfmt::skip]
-pub const ALL: [&str; 46] = [
-    "SHRUG_IT_OFF", "PURITY", "COME_AT_ME", "THE_PACT", "ADRENALINE", "POWERFUL", "JAXXED", "IMPERVIOUS", "BARRICADED", "CATALYST", "PLAGUE",
-    "NINJA", "INFINITY", "YOU_ARE_NOTHING", "PERFECT", "ONE_RELIC", "SPEED_CLIMBER", "ASCEND_0", "ASCEND_10", "ASCEND_20", "MINIMALIST", "DONUT",
-    "COMMON_SENSE", "FOCUSED", "LUCKY_DAY", "NEON", "TRANSIENT", "GUARDIAN", "GHOST_GUARDIAN", "SLIME_BOSS", "AUTOMATON", "COLLECTOR", "CHAMP",
-    "CROW", "SHAPES", "TIME_EATER", "RUBY", "EMERALD", "SAPPHIRE", "AMETHYST", "RUBY_PLUS", "EMERALD_PLUS", "SAPPHIRE_PLUS", "AMETHYST_PLUS",
-    "THE_ENDING", "ETERNAL_ONE",
-];
-
 /// Each character's achievement for beating act 3 (the death screen grants it only for a victory there, so a run that goes
 /// on to act 4 and dies earns nothing) and the one for the Heart.
-pub const WINS: [(&str, &str, &str); 4] =
-    [("IRONCLAD", "RUBY", "RUBY_PLUS"), ("THE_SILENT", "EMERALD", "EMERALD_PLUS"), ("DEFECT", "SAPPHIRE", "SAPPHIRE_PLUS"), ("WATCHER", "AMETHYST", "AMETHYST_PLUS")];
+const WINS: [(&str, &str, &str); 4] = [("IRONCLAD", "RUBY", "RUBY_PLUS"), ("THE_SILENT", "EMERALD", "EMERALD_PLUS"), ("DEFECT", "SAPPHIRE", "SAPPHIRE_PLUS"), ("WATCHER", "AMETHYST", "AMETHYST_PLUS")];
 
 const LOOK_EVERY: Duration = Duration::from_secs(2); // (the record is read again at most this often, and only once it has changed)
 
+/// The game's record of the achievements earned, read again when its file changes.
 struct Record {
     path: PathBuf,
     looked: Option<Instant>,
@@ -64,22 +54,22 @@ thread_local! {
 }
 
 /// From now on (on this thread), read the achievements earned from this file (the game's preferences/STSAchievements).
-pub fn follow(path: PathBuf) {
+pub(crate) fn follow(path: PathBuf) {
     RECORD.with(|r| *r.borrow_mut() = Some(Record { path, looked: None, stamp: None, held: BTreeSet::new(), grew: Instant::now() }));
 }
 
 /// The record is followed (the live bot): only then does anything here change what the bot does.
-pub fn following() -> bool {
+pub(crate) fn following() -> bool {
     RECORD.with(|r| r.borrow().is_some())
 }
 
 /// The achievements earned so far (none when the record is not followed).
-pub fn held() -> BTreeSet<String> {
+fn held() -> BTreeSet<String> {
     RECORD.with(|r| r.borrow_mut().as_mut().map(Record::read).unwrap_or_default())
 }
 
 /// Still to earn, and the record is followed.
-pub fn wanted(key: &str) -> bool {
+fn wanted(key: &str) -> bool {
     following() && !held().contains(key)
 }
 
@@ -88,7 +78,7 @@ pub fn wanted(key: &str) -> bool {
 /// Defect's, VictoryScreen's constructor) or the run is for something the act 3 boss's death decides: the character's act 3 win
 /// still to earn (its achievement comes only with a victory there), a challenge, or a climb above Ascension 0. The keys'
 /// Recalls, burning elite and chest relic would only make that less likely.
-pub fn keys_wanted(game: &Value) -> bool {
+pub(crate) fn keys_wanted(game: &Value) -> bool {
     let class = game["class"].text().to_uppercase();
     let mine = WINS.iter().find(|(c, _, _)| *c == class);
     let win_open = mine.is_some_and(|(_, win, _)| wanted(win));
@@ -99,7 +89,8 @@ pub fn keys_wanted(game: &Value) -> bool {
 /// What a run is played for besides the win: a challenge an achievement still asks for, or nothing more. A challenge is judged
 /// as the act 3 boss dies (AbstractMonster.onFinalBossVictoryLogic), whatever act 4 brings after.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Aim {
+enum Aim {
+    /// Nothing but the win
     Plain,
     /// Common Sense: no Uncommon or Rare card in the deck
     CommonSense,
@@ -110,12 +101,12 @@ pub enum Aim {
 }
 
 /// The challenges, in the order they are taken up: Minimalist only once the other two are held (it has the least hope).
-pub const CHALLENGES: [(&str, Aim); 3] = [("COMMON_SENSE", Aim::CommonSense), ("ONE_RELIC", Aim::OneRelic), ("MINIMALIST", Aim::Minimalist)];
+const CHALLENGES: [(&str, Aim); 3] = [("COMMON_SENSE", Aim::CommonSense), ("ONE_RELIC", Aim::OneRelic), ("MINIMALIST", Aim::Minimalist)];
 
 /// Cards a Minimalist run takes, by character (the game's names, upper case, words joined by "_"): ones that win fights
 /// from a deck of five, drawn every turn.
 #[rustfmt::skip]
-pub const MINIMAL: &[(&str, &[&str])] = &[
+const MINIMAL: &[(&str, &[&str])] = &[
     ("IRONCLAD", &["DEMON_FORM", "LIMIT_BREAK", "REAPER", "FEED", "OFFERING", "IMPERVIOUS", "INFLAME", "BLUDGEON", "WHIRLWIND", "SHRUG_IT_OFF",
                    "BATTLE_TRANCE", "BARRICADE", "ENTRENCH", "FLAME_BARRIER", "SPOT_WEAKNESS", "HEAVY_BLADE", "UPPERCUT", "CARNAGE", "METALLICIZE"]),
     ("THE_SILENT", &["WRAITH_FORM", "AFTER_IMAGE", "NOXIOUS_FUMES", "CATALYST", "DEADLY_POISON", "FOOTWORK", "ADRENALINE", "MALAISE", "PIERCING_WAIL",
@@ -126,9 +117,9 @@ pub const MINIMAL: &[(&str, &[&str])] = &[
                   "TANTRUM", "INNER_PEACE", "BRILLIANCE", "LIKE_WATER", "DEVOTION", "EMPTY_FIST", "FLURRY_OF_BLOWS", "CUT_THROUGH_FATE"]),
 ];
 /// A Minimalist run takes a card only once its deck is down to this many.
-pub const MINIMAL_PICK_AT: usize = 6;
+const MINIMAL_PICK_AT: usize = 6;
 /// Relics that put cards in the deck (or copy one): not for a Minimalist run.
-pub const ADDS_CARDS: &str = "calling_bell tiny_house necronomicon orrery dollys_mirror dolly_s_mirror cursed_key"; // (lower case: these ids are the second game's too, and its coverage audit counts the upper-case words in the code)
+const ADDS_CARDS: &str = "calling_bell tiny_house necronomicon orrery dollys_mirror dolly_s_mirror cursed_key"; // (lower case: these ids are the second game's too, and its coverage audit counts the upper-case words in the code)
 
 thread_local! {
     static SAID: RefCell<i64> = const { RefCell::new(0) }; // (the seed whose aim was last written to the log)
@@ -136,7 +127,7 @@ thread_local! {
 
 /// This run's aim (`game`: CommunicationMod's game state), by its seed: with n challenges still to earn, of every n + 1 runs one
 /// is plain and each other takes one of them. A Daily Climb is played for its own win only.
-pub fn aim(game: &Value) -> Aim {
+fn aim(game: &Value) -> Aim {
     let seed = game["seed"].as_i64().unwrap_or(0);
     if !following() || seed == 0 || game["daily"].truthy() {
         return Aim::Plain;
@@ -161,12 +152,12 @@ pub fn aim(game: &Value) -> Aim {
 }
 
 /// The game's name for a card as MINIMAL has it ("Talk to the Hand+" -> TALK_TO_THE_HAND).
-pub fn name_key(name: &str) -> String {
+fn name_key(name: &str) -> String {
     name.trim_end_matches('+').to_uppercase().replace([' ', '-'], "_")
 }
 
 /// A card (CommunicationMod's) this run's aim will not have in the deck.
-pub fn refuses_card(game: &Value, card: &Value) -> bool {
+pub(crate) fn refuses_card(game: &Value, card: &Value) -> bool {
     match aim(game) {
         Aim::CommonSense => matches!(card["rarity"].text().to_uppercase().as_str(), "UNCOMMON" | "RARE"),
         Aim::Minimalist => {
@@ -179,13 +170,13 @@ pub fn refuses_card(game: &Value, card: &Value) -> bool {
 }
 
 /// This run's aim will not have another relic.
-pub fn refuses_relics(game: &Value) -> bool {
+pub(crate) fn refuses_relics(game: &Value) -> bool {
     aim(game) == Aim::OneRelic
 }
 
 /// This relic (its id, as key_of gives it) is not for this run's aim: any in a run with one relic; in a Minimalist run one that
 /// brings cards.
-pub fn refuses_relic(game: &Value, id: &str) -> bool {
+pub(crate) fn refuses_relic(game: &Value, id: &str) -> bool {
     match aim(game) {
         Aim::OneRelic => true,
         Aim::Minimalist => ADDS_CARDS.split_whitespace().any(|r| r.eq_ignore_ascii_case(id)),
@@ -195,27 +186,24 @@ pub fn refuses_relic(game: &Value, id: &str) -> bool {
 
 /// A Minimalist run keeps its gold for card removal: the Merchant's relics, potions and cards are not for it (cards it would take
 /// aside, `refuses_card`).
-pub fn saves_gold(game: &Value) -> bool {
+pub(crate) fn saves_gold(game: &Value) -> bool {
     aim(game) == Aim::Minimalist
 }
 
 /// An event's option this run's aim would be broken by, from its words (the game's: every option that gives a relic says
 /// "relic", the Book or the Golden Idol; trading one away keeps the count).
-pub fn refuses_option(game: &Value, event_id: &str, text: &str) -> bool {
+pub(crate) fn refuses_option(game: &Value, event_id: &str, text: &str) -> bool {
     let low = text.to_lowercase();
     match aim(game) {
         // (Neow's swap of the starting relic for a boss one is refused too: three runs in a row it gave Calling Bell, whose relic
         // screen then left no command but key/click, 2026-12-03)
         Aim::OneRelic => (low.contains("relic") || low.contains("obtain the book") || low.contains("obtain golden idol")) && !low.contains("lose this relic"),
-        Aim::CommonSense => {
-            ["rare", "colorless", "transform", "take and give"].iter().any(|w| low.contains(w)) || (event_id.contains("MATCH") && low.contains("play"))
-        }
+        Aim::CommonSense => ["rare", "colorless", "transform", "take and give"].iter().any(|w| low.contains(w)) || (event_id.contains("MATCH") && low.contains("play")),
         // Nothing that adds a card (a curse, a copy, one to choose); at Neow only a removal while one is offered (when none is,
         // every option is refused and the event's own rule chooses).
         Aim::Minimalist => {
             let gains = low.contains("obtain") && !["relic", "potion", "gold", "max hp"].iter().any(|w| low.contains(w));
-            gains || ["curse", "duplicate", "copy", "choose a card", "take and give"].iter().any(|w| low.contains(w))
-                || (event_id.contains("NEOW") && !low.contains("remove")) || (event_id.contains("MATCH") && low.contains("play"))
+            gains || ["curse", "duplicate", "copy", "choose a card", "take and give"].iter().any(|w| low.contains(w)) || (event_id.contains("NEOW") && !low.contains("remove")) || (event_id.contains("MATCH") && low.contains("play"))
         }
         Aim::Plain => false,
     }
@@ -224,7 +212,7 @@ pub fn refuses_option(game: &Value, event_id: &str, text: &str) -> bool {
 /// Cards that make an achievement still to earn possible, by character (the game's id; "" for anyone): what a card reward or a
 /// shop adds to such a card's worth (decks.rs' scale, where 3-4 is the bar for taking one and a fine card is 6-8).
 #[rustfmt::skip]
-pub const LEANS: &[(&str, &str, f64, &[&str])] = &[
+const LEANS: &[(&str, &str, f64, &[&str])] = &[
     ("THE_SILENT", "CATALYST", 3.0, &["Catalyst"]),
     ("THE_SILENT", "CATALYST", 1.0, &["Deadly Poison", "Noxious Fumes", "Bouncing Flask", "Crippling Cloud", "Envenom"]),
     ("THE_SILENT", "NINJA", 1.5, &["Blade Dance", "Cloak and Dagger", "Storm of Steel", "Infinite Blades", "Accuracy"]),
@@ -251,7 +239,7 @@ pub const LEANS: &[(&str, &str, f64, &[&str])] = &[
 /// as The Ironclad; `name`: the card's, an upgrade's "+" and all), what the boss bench says of it (`bench`), and what fighting
 /// this act's boss with it says on a card reward screen (rollout.rs). Nothing while the record is not followed (only the live bot
 /// follows it).
-pub fn lean(who: &str, name: &str) -> f64 {
+pub(crate) fn lean(who: &str, name: &str) -> f64 {
     if !following() {
         return 0.0;
     }
@@ -268,10 +256,11 @@ pub fn lean(who: &str, name: &str) -> f64 {
 /// lean normalises it). Mostly 0.1 a point of fights won, at most 1; eight of the Silent's at 0.5 a point, the act 2 and 3 benches'
 /// mean, where the live record agreed (2026-12-03: its act 2 boss won 65% at A0 against the others' 69-74%; Leg Sweep +2.4/+8.8
 /// points, Deadly Poison -3.2/-1.8, a Strike less +2.5/+2.9).
-pub fn bench(who: &str, name: &str) -> f64 {
-    static TABLE: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| serde_json::from_str(include_str!("bench_cards.json")).unwrap_or_default());
+fn bench(who: &str, name: &str) -> f64 {
+    // (a table that would not parse is no bench at all: `the_record_decides_what_is_wanted` reads it)
+    static TABLE: std::sync::LazyLock<HashMap<String, HashMap<String, f64>>> = std::sync::LazyLock::new(|| serde_json::from_str(include_str!("bench_cards.json")).unwrap_or_default());
     let who = if who == "THE_SILENT" { who } else { who.trim_start_matches("THE_") };
-    TABLE[who][name_key(name)].as_f64().unwrap_or(0.0)
+    TABLE.get(who).and_then(|cards| cards.get(&name_key(name))).copied().unwrap_or(0.0)
 }
 
 /// Hold the attacks back (`stall`'s state: the hand's attacks unplayable), so that the last enemy of an ordinary fight lives on
@@ -279,7 +268,7 @@ pub fn bench(who: &str, name: &str) -> f64 {
 /// (999 Block) with Barricade running, Purity (three cards left) with Corruption, Focused (25 Focus) with Consume in the deck.
 /// Only while the fight is safe: one enemy left whose blows this turn are under a quarter of
 /// our HP, which is at half or more, and for at most STALL_ROUNDS rounds.
-pub fn stall(state: &Value) -> Option<Value> {
+pub(crate) fn stall(state: &Value) -> Option<Value> {
     if let Some(saved) = save_donu(state) {
         return Some(saved);
     }
@@ -311,21 +300,22 @@ pub fn stall(state: &Value) -> Option<Value> {
     Some(held_back)
 }
 
-pub const STALL_ROUNDS: i64 = 40;
+/// The most rounds `stall` holds the attacks back for.
+const STALL_ROUNDS: i64 = 40;
 
 /// Ooh Donut! (Feed's blow the one that kills Donu), while Feed is in the deck but not in hand. With Deca alive and Donu within
 /// three Feeds, Donu is shown at 999 HP, so that the attacks go to Deca. Donu alone (and waiting safe, as `stall`): he is shown
 /// with a Feed's blow less HP, so that the attacks take him down to it and no further, and no attack that could kill him by
 /// itself is played; once he is down to it, the attacks wait for Feed. (2026-12-03: an Ironclad took Donu alone from 124 to 61
 /// and then from 53 to dead with a Strike, Feed in the draw pile: the old hold began only within three Feeds.)
-pub fn save_donu(state: &Value) -> Option<Value> {
+fn save_donu(state: &Value) -> Option<Value> {
     if !following() || held().contains("DONUT") || !state["battle"]["is_play_phase"].truthy() {
         return None;
     }
     let player = &state["player"];
     let is_feed = |c: &Value| name_key(&c["name"].text()) == "FEED";
     let piles: Vec<&Value> = ["hand", "draw_pile", "discard_pile"].iter().flat_map(|p| player[*p].list()).collect();
-    if player["hand"].list().iter().any(|c| is_feed(c)) {
+    if player["hand"].list().iter().any(&is_feed) {
         return None; // (Feed in hand: fight_play kills with it when it can)
     }
     let up = piles.iter().filter(|c| is_feed(c)).map(|c| c["name"].text().ends_with('+') as i64).max()?;
@@ -364,7 +354,7 @@ pub fn save_donu(state: &Value) -> Option<Value> {
 /// A card that earns an achievement still to earn the moment it is played, ahead of the planner's choice: Feed's killing blow
 /// on Donu (Ooh Donut!), Catalyst taking an enemy's Poison to 99 (Catalyst), Entrench doubling our Block to 999 (Barricaded),
 /// Limit Break to 50 Strength (Jaxxed); or the first of the Block cards that reach 99 Block this turn (Impervious).
-pub fn fight_play(state: &Value) -> Option<crate::Action> {
+pub(crate) fn fight_play(state: &Value) -> Option<crate::Action> {
     if !following() || !state["battle"]["is_play_phase"].truthy() {
         return None;
     }
@@ -419,7 +409,15 @@ pub fn fight_play(state: &Value) -> Option<crate::Action> {
         powers.sort_by_key(|c| c.cost);
         powers.dedup_by_key(|c| c.key.clone());
         let mut left = energy;
-        let affordable: Vec<&&crate::cards::CardInfo> = powers.iter().filter(|c| c.cost <= left && { left -= c.cost; true }).collect();
+        let affordable: Vec<&&crate::cards::CardInfo> = powers
+            .iter()
+            .filter(|c| {
+                c.cost <= left && {
+                    left -= c.cost;
+                    true
+                }
+            })
+            .collect();
         if have.len() + affordable.len() >= 10 && !affordable.is_empty() {
             return play(affordable[0], None);
         }
@@ -449,22 +447,22 @@ pub fn fight_play(state: &Value) -> Option<crate::Action> {
 /// highest ascension unlocked by the character with the lowest one (the user, 2026-12-03: "if the next steam achievement is not
 /// anytime soon help even out all ascensions for all characters"; until then the Defect alone climbed, A10 to A13 for Ascend
 /// 10 and 20).
-pub const CLIMB_EVERY: i64 = 4;
-pub const QUIET_EVERY: i64 = 2;
-pub const QUIET: u64 = 3600;
+const CLIMB_EVERY: i64 = 4;
+const QUIET_EVERY: i64 = 2;
+const QUIET: u64 = 3600;
 /// Every run a climb with this character until it has this ascension unlocked (the user, 2026-12-03: "make the game play silent
 /// only rounds till she hit a10").
-pub const ONLY_UNTIL: (&str, i64) = ("THE_SILENT", 10);
+const ONLY_UNTIL: (&str, i64) = ("THE_SILENT", 10);
 
 /// No achievement for QUIET seconds (counted from when the record was first followed: the game writes the file at other times too).
-pub fn quiet() -> bool {
+fn quiet() -> bool {
     held(); // (brought up to date)
     RECORD.with(|r| r.borrow().as_ref().is_some_and(|r| r.grew.elapsed().as_secs() >= QUIET))
 }
 
 /// This run (`runs_finished` before it) is one to climb with, and the character for it: of `levels` (character id -> highest
 /// ascension unlocked) the lowest, the first of CHARACTERS' order on a tie.
-pub fn climb(runs_finished: i64, levels: &[(String, i64)]) -> Option<String> {
+pub(crate) fn climb(runs_finished: i64, levels: &[(String, i64)]) -> Option<String> {
     let level = |who: &str| levels.iter().find(|(k, _)| k.eq_ignore_ascii_case(who)).map(|(_, v)| *v);
     if following() && level(ONLY_UNTIL.0).is_some_and(|l| l < ONLY_UNTIL.1) {
         return Some(ONLY_UNTIL.0.to_string());
@@ -478,14 +476,14 @@ pub fn climb(runs_finished: i64, levels: &[(String, i64)]) -> Option<String> {
 
 /// Powers a player can hold that the game counts as debuffs (AbstractPower.PowerType.DEBUFF), not as one of Powerful's ten buffs.
 #[rustfmt::skip]
-pub const DEBUFFS: &[&str] = &["VULNERABLE", "WEAK", "WEAKENED", "FRAIL", "ENTANGLED", "CONFUSION", "CONFUSED", "HEX", "NO_DRAW", "DRAW_REDUCTION",
+const DEBUFFS: &[&str] = &["VULNERABLE", "WEAK", "WEAKENED", "FRAIL", "ENTANGLED", "CONFUSION", "CONFUSED", "HEX", "NO_DRAW", "DRAW_REDUCTION",
     "CONSTRICTED", "CONSTRICT", "LOSE_STRENGTH", "LOSE_DEXTERITY", "DEXLOSS", "ENERGY_DOWN", "WRAITH_FORM", "BIAS", "NO_BLOCK", "SHACKLED",
     "SURROUNDED", "FASTING", "BEAT_OF_DEATH", "WRATHNEXTTURNPOWER", "CHOKED", "CORPSE_EXPLOSION", "POISON", "SLOW", "LOCK_ON", "MARK"];
 
 /// The power a Power card gives, by the card's key (most give one of the same name).
-pub fn power_of(key: &str) -> String {
-    let alias = [("INFLAME", "STRENGTH"), ("FOOTWORK", "DEXTERITY"), ("CALTROPS", "THORNS"), ("DEFRAGMENT", "FOCUS"), ("BIASED_COGNITION", "FOCUS"),
-                 ("NOXIOUS_FUMES", "NOXIOUS_FUMES"), ("WELL_LAID_PLANS", "RETAIN"), ("A_THOUSAND_CUTS", "THOUSAND_CUTS")];
+fn power_of(key: &str) -> String {
+    let alias =
+        [("INFLAME", "STRENGTH"), ("FOOTWORK", "DEXTERITY"), ("CALTROPS", "THORNS"), ("DEFRAGMENT", "FOCUS"), ("BIASED_COGNITION", "FOCUS"), ("NOXIOUS_FUMES", "NOXIOUS_FUMES"), ("WELL_LAID_PLANS", "RETAIN"), ("A_THOUSAND_CUTS", "THOUSAND_CUTS")];
     alias.iter().find(|(k, _)| *k == key).map_or(key.to_string(), |(_, p)| p.to_string())
 }
 
@@ -498,12 +496,12 @@ const DAILY_AGAIN: Duration = Duration::from_secs(600);
 
 /// The next run is to be today's Daily Climb (My Lucky Day still to earn): the game, through our mod, starts at most one a day
 /// and refuses the rest (`daily_refused`).
-pub fn daily_wanted() -> bool {
+pub(crate) fn daily_wanted() -> bool {
     wanted("LUCKY_DAY") && DAILY_REFUSED.with(|r| r.get()).is_none_or(|t| t.elapsed() >= DAILY_AGAIN)
 }
 
 /// The game would not start a Daily Climb now (today's is played, or the date is not known yet).
-pub fn daily_refused() {
+pub(crate) fn daily_refused() {
     DAILY_REFUSED.with(|r| r.set(Some(Instant::now())));
 }
 
@@ -569,18 +567,17 @@ mod tests {
         assert!(!daily_wanted());
         RECORD.with(|r| *r.borrow_mut() = None);
         assert_eq!(aim(&game(4)), Aim::Plain);
-        assert_eq!(ALL.iter().collect::<BTreeSet<_>>().len(), 46);
     }
 
     #[test]
     fn a_card_that_earns_one_is_played_first() {
         use serde_json::json;
-        let card = |i: i64, id: &str, name: &str, kind: &str, text: &str, target: &str| {
-            json!({"index": i, "id": id, "name": name, "type": kind, "cost": "1", "description": text, "target_type": target, "can_play": true})
-        };
-        let hand = json!([card(0, "FEED", "Feed", "Attack", "Deal 12 damage. If Fatal, raise your Max HP by 3. Exhaust.", "AnyEnemy"),
-                          card(1, "CATALYST", "Catalyst+", "Skill", "Triple an enemy's Poison. Exhaust.", "AnyEnemy"),
-                          card(2, "ENTRENCH", "Entrench", "Skill", "Double your Block.", "Self")]);
+        let card = |i: i64, id: &str, name: &str, kind: &str, text: &str, target: &str| json!({"index": i, "id": id, "name": name, "type": kind, "cost": "1", "description": text, "target_type": target, "can_play": true});
+        let hand = json!([
+            card(0, "FEED", "Feed", "Attack", "Deal 12 damage. If Fatal, raise your Max HP by 3. Exhaust.", "AnyEnemy"),
+            card(1, "CATALYST", "Catalyst+", "Skill", "Triple an enemy's Poison. Exhaust.", "AnyEnemy"),
+            card(2, "ENTRENCH", "Entrench", "Skill", "Double your Block.", "Self")
+        ]);
         let foe = |id: &str, hp: i64, poison: i64| json!({"entity_id": id, "hp": hp, "max_hp": 250, "block": 0, "intents": [], "status": [{"id": "POISON", "amount": poison}]});
         let fight = |donu: i64, poison: i64, block: i64| {
             json!({"state_type": "boss", "battle": {"is_play_phase": true, "round": 5, "enemies": [foe("DECA_0", 90, poison), foe("DONU_1", donu, 0)]},
@@ -596,16 +593,21 @@ mod tests {
         assert_eq!(target(fight_play(&fight(30, 20, 600))), Some((2, String::new()))); // 1,200 Block
         assert_eq!(fight_play(&fight(30, 20, 300)), None);
         let mut strong = fight(30, 20, 65);
-        strong["player"]["hand"] = json!([card(0, "LIMIT_BREAK", "Limit Break", "Skill", "Double your Strength. Exhaust.", "Self"),
-                                          card(1, "IMPERVIOUS", "Impervious", "Skill", "Gain 30 Block. Exhaust.", "Self"),
-                                          card(2, "DEFEND_R", "Defend", "Skill", "Gain 5 Block.", "Self")]);
+        strong["player"]["hand"] = json!([
+            card(0, "LIMIT_BREAK", "Limit Break", "Skill", "Double your Strength. Exhaust.", "Self"),
+            card(1, "IMPERVIOUS", "Impervious", "Skill", "Gain 30 Block. Exhaust.", "Self"),
+            card(2, "DEFEND_R", "Defend", "Skill", "Gain 5 Block.", "Self")
+        ]);
         assert_eq!(target(fight_play(&strong)), Some((1, String::new()))); // 65 + 30 + 5 Block
         strong["player"]["status"] = json!([{"id": "STRENGTH", "amount": 25}]);
         assert_eq!(target(fight_play(&strong)), Some((0, String::new()))); // 25 Strength doubled first
         let mut mighty = fight(30, 20, 0);
         mighty["player"]["status"] = json!(["STRENGTH", "DEXTERITY", "METALLICIZE", "BARRICADE", "RAGE", "VIGOR", "THORNS", "VULNERABLE", "BUFFER"].map(|id| json!({"id": id, "amount": 1})));
-        mighty["player"]["hand"] = json!([card(0, "INFLAME", "Inflame", "Power", "Gain 2 Strength.", "Self"), card(1, "DEMON_FORM", "Demon Form", "Power", "At the start of your turn, gain 2 Strength.", "Self"),
-                                          card(2, "JUGGERNAUT", "Juggernaut", "Power", "Whenever you gain Block, deal 5 damage to a random enemy.", "Self")]);
+        mighty["player"]["hand"] = json!([
+            card(0, "INFLAME", "Inflame", "Power", "Gain 2 Strength.", "Self"),
+            card(1, "DEMON_FORM", "Demon Form", "Power", "At the start of your turn, gain 2 Strength.", "Self"),
+            card(2, "JUGGERNAUT", "Juggernaut", "Power", "Whenever you gain Block, deal 5 damage to a random enemy.", "Self")
+        ]);
         assert_eq!(target(fight_play(&mighty)), Some((1, String::new()))); // 8 buffs (Vulnerable is none) and two new: Demon Form first
         mighty["player"]["energy"] = json!(1);
         assert_eq!(fight_play(&mighty), None);
@@ -628,7 +630,7 @@ mod tests {
         assert!(stall(&slow).is_some()); // (Purity: four cards, two Skills to burn)
         slow["player"]["draw_pile"] = json!(["Strike", "Strike", "Strike"].map(|n| card(4, "STRIKE_R", n, "Attack", "Deal 6 damage.", "AnyEnemy")));
         assert!(stall(&slow).is_none()); // (four Attacks: Purity out of reach)
-        // Donu saved for Feed: shown at 999 while Feed is in the draw pile
+                                         // Donu saved for Feed: shown at 999 while Feed is in the draw pile
         let mut boss = fight(30, 20, 0);
         boss["player"]["hp"] = json!(60);
         boss["player"]["max_hp"] = json!(80);
@@ -649,6 +651,5 @@ mod tests {
         RECORD.with(|r| r.borrow_mut().as_mut().unwrap().looked = None);
         assert_eq!(target(fight_play(&fight(10, 40, 600))), Some((1, "DECA_0".to_string())));
         RECORD.with(|r| *r.borrow_mut() = None);
-        assert_eq!(ALL.iter().collect::<BTreeSet<_>>().len(), 46);
     }
 }

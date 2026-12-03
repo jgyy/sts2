@@ -11,29 +11,31 @@
 
 use serde_json::Value;
 
-use crate::cards::{key_of, parse};
-use crate::fight::battle::_stacks;
 use crate::base::{self, JsonExt};
+use crate::cards::{key_of, parse};
+use crate::fight::battle::{_stacks, by_fight};
 
 crate::tunables! {
+    /// cards a hand holds at most
     pub HAND_CAP: i64 = 10;
     /// cards a turn draws
     pub TURN_DRAW: i64 = 5;
-    /// a hand's first 4 cards count whole (a turn's energy plays about that many), each one beyond at this share
+    /// a hand's first 4 cards count whole (a turn's energy plays about that many) ...
     pub PLAYED: i64 = 4;
+    /// ... each one beyond at this share
     pub SPARE: f64 = 0.4;
+    /// turns to come counted at most
     pub MAX_TURNS: i64 = 15;
     /// what a card drawn on a later turn is worth against one in the hand now (the fight may be over first)
     pub LATER: f64 = 0.7;
-    // Fights that run long, where a full hand costs most: a share of the price is taken over this many times the turns left.
-    // (2026-11-25: in boss fights won, 20-39% of rounds at Soul Fysh, the Ceremonial Beast, the Waterfall Giant and the Knowledge
-    // Demon came 1.5x or more past the estimate; 19:03 the Fool lost to Soul Fysh on 25 HP from round 8 under ten Sadness.)
+    /// Fights that run long, where a full hand costs most: a share of the price is taken over this many times the turns left
+    /// (2026-11-25: in boss fights won, 20-39% of rounds at Soul Fysh, the Ceremonial Beast, the Waterfall Giant and the Knowledge
+    /// Demon came 1.5x or more past the estimate; 19:03 the Fool lost to Soul Fysh on 25 HP from round 8 under ten Sadness)
     /// (scripts/bosses/sadfight.rs: won 43.9% -> 48.8%; 0.5 x 2.5 and 1.0 x 2.0 the same)
     pub LONG: f64 = 1.8;
+    /// ... and that share
     pub TAIL: f64 = 0.4;
 }
-
-pub const PACE: [(&str, f64); 2] = [("boss", 28.0), ("elite", 22.0)]; // enemy HP a round we take off, before the fight has shown its own (an ordinary fight: 18)
 
 /// `outlook`'s view: (Sadness held, Sadness a turn, extra draw a turn, turns left, a card's worth).
 pub type View = (i64, i64, i64, f64, f64);
@@ -44,13 +46,13 @@ pub fn held(player: &Value) -> i64 {
 }
 
 /// (Sadness a turn, extra cards drawn a turn) from the Powers up: Ennui's amount is its draw (2, 3 upgraded), a Sadness a copy.
-pub fn turn_rate(player: &Value) -> (i64, i64) {
+fn turn_rate(player: &Value) -> (i64, i64) {
     let (ennui, ecstasy) = (0.max(_stacks(player, "ENNUI")), 0.max(_stacks(player, "ECSTASY")));
     ((if ennui != 0 { 1.max(base::round(ennui as f64 / 2.5)) } else { 0 }) - ecstasy, ennui)
 }
 
 /// Turns the fight still has, from the enemies' HP and the pace so far (or a usual pace before it has shown one).
-pub fn turns_left(state: &Value) -> f64 {
+fn turns_left(state: &Value) -> f64 {
     let battle = &state["battle"];
     let foes: Vec<&Value> = battle["enemies"].list().iter().filter(|e| e["max_hp"].int() < 100_000).collect();
     let left: i64 = foes.iter().filter(|e| e["hp"].int() > 0).map(|e| e["hp"].int() + e["block"].int()).sum();
@@ -59,8 +61,7 @@ pub fn turns_left(state: &Value) -> f64 {
     let pace = if rounds >= 2 && dealt > 0 {
         dealt as f64 / rounds as f64
     } else {
-        let kind = state["state_type"].text();
-        PACE.iter().find(|(k, _)| *k == kind).map(|(_, p)| *p).unwrap_or(18.0)
+        by_fight(&state["state_type"].text(), [28.0, 22.0, 18.0]) // enemy HP a round we take off, before the fight has shown its own
     };
     let most = MAX_TURNS.get() as f64;
     let needs = left as f64 / (if pace > 10.0 { pace } else { 10.0 });
@@ -89,7 +90,7 @@ pub fn outlook(state: &Value, draw_worth: (f64, f64, f64)) -> Option<View> {
 }
 
 /// Worth of what the turns to come draw, in cards: `sad` Sadness in the hand now and `rate` more each turn.
-pub fn _drawn(sad: i64, rate: i64, extra: i64, turns: f64) -> f64 {
+fn _drawn(sad: i64, rate: i64, extra: i64, turns: f64) -> f64 {
     let (mut total, mut turn) = (0.0, 1);
     let (played, spare) = (PLAYED.get(), SPARE.get());
     while ((turn - 1) as f64) < turns {
@@ -112,8 +113,8 @@ pub fn worth(view: View, added: i64, rate_added: i64, extra_added: i64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fight::battle::testing::*;
     use crate::fight::battle::_draw_worth;
+    use crate::fight::battle::testing::*;
     use serde_json::json;
 
     #[test]

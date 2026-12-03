@@ -4,7 +4,7 @@ use indexmap::IndexMap;
 use std::sync::OnceLock;
 
 #[rustfmt::skip]
-pub static CARDS_ROWS: &[(&str, &str)] = &[
+static CARDS_ROWS: &[(&str, &str)] = &[
     ("STRIKE_R", "Deal 6(9) damage."), ("DEFEND_R", "Gain 5(8) Block."), ("BASH", "Deal 8(10) damage. Apply 2(3) Vulnerable."),
     // commons
     ("ANGER", "Deal 6(8) damage. Add a copy of this card into your discard pile."), ("ARMAMENTS", "Gain 5 Block. Upgrade a card in your hand for the rest of combat.||Gain 5 Block. Upgrade ALL cards in your hand for the rest of combat."),
@@ -38,7 +38,7 @@ pub static CARDS_ROWS: &[(&str, &str)] = &[
 
 /// `CARDS`, in the order of its rows.
 #[allow(non_snake_case)]
-pub fn CARDS() -> &'static IndexMap<&'static str, &'static str> {
+pub(crate) fn CARDS() -> &'static IndexMap<&'static str, &'static str> {
     static TABLE: OnceLock<IndexMap<&'static str, &'static str>> = OnceLock::new();
     TABLE.get_or_init(|| CARDS_ROWS.iter().copied().collect())
 }

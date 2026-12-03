@@ -4,7 +4,7 @@ use indexmap::IndexMap;
 use std::sync::OnceLock;
 
 #[rustfmt::skip]
-pub static POTIONS_ROWS: &[(&str, &str)] = &[
+static POTIONS_ROWS: &[(&str, &str)] = &[
     ("AMBROSIA", "Enter Divinity."), ("ANCIENT_POTION", "Gain 1 Artifact."), ("ATTACK_POTION", "Choose 1 of 3 random Attack cards to add to your hand. It costs 0 this turn."),
     ("BLESSING_OF_THE_FORGE", "Upgrade all cards in your hand for the rest of combat."), ("BLOCK_POTION", "Gain 12 Block."), ("BLOOD_POTION", "Heal 20% of your Max HP."), ("BOTTLED_MIRACLE", "Add 2 Miracles to your hand."),
     ("COLORLESS_POTION", "Choose 1 of 3 random Colorless cards to add to your hand. It costs 0 this turn."), ("CULTIST_POTION", "Gain 1 Ritual."), ("CUNNING_POTION", "Add 3 Upgraded Shivs to your hand."), ("DEXTERITY_POTION", "Gain 2 Dexterity."),
@@ -20,30 +20,30 @@ pub static POTIONS_ROWS: &[(&str, &str)] = &[
 
 /// `POTIONS`, in the order of its rows.
 #[allow(non_snake_case)]
-pub fn POTIONS() -> &'static IndexMap<&'static str, &'static str> {
+pub(crate) fn POTIONS() -> &'static IndexMap<&'static str, &'static str> {
     static TABLE: OnceLock<IndexMap<&'static str, &'static str>> = OnceLock::new();
     TABLE.get_or_init(|| POTIONS_ROWS.iter().copied().collect())
 }
 
-// Potions the bot must never drink on its own: Fairy in a Bottle works from the belt, a Smoke Bomb ends a fight unwon.
-pub const KEEP: &[&str] = &["FAIRY_IN_A_BOTTLE", "SMOKE_BOMB"];
+/// Potions the bot must never drink on its own: Fairy in a Bottle works from the belt, a Smoke Bomb ends a fight unwon.
+pub(crate) const KEEP: &[&str] = &["FAIRY_IN_A_BOTTLE", "SMOKE_BOMB"];
 
 #[rustfmt::skip]
-pub static RELICS_ROWS: &[(&str, &str)] = &[
+static RELICS_ROWS: &[(&str, &str)] = &[
     ("SOZU", "Gain 1 Energy at the start of each turn. You can no longer obtain potions."), ("RUNIC_DOME", "Gain 1 Energy at the start of each turn. You can no longer see enemy Intents."),
 ];
 
 /// `RELICS`, in the order of its rows.
 #[allow(non_snake_case)]
-pub fn RELICS() -> &'static IndexMap<&'static str, &'static str> {
+pub(crate) fn RELICS() -> &'static IndexMap<&'static str, &'static str> {
     static TABLE: OnceLock<IndexMap<&'static str, &'static str>> = OnceLock::new();
     TABLE.get_or_init(|| RELICS_ROWS.iter().copied().collect())
 }
 
 // Boss relics, best first for a bot that plans a turn at a time from the enemies' intents (unlisted ones come next, AVOID last).
 #[rustfmt::skip]
-pub const BOSS_RELICS: &[&str] = &[
+pub(super) const BOSS_RELICS: &[&str] = &[
     "BLACK_BLOOD", "RING_OF_THE_SERPENT", "FROZEN_CORE", "HOLY_WATER", "PHILOSOPHER_S_STONE", "MARK_OF_PAIN", "BUSTED_CROWN", "FUSION_HAMMER", "ECTOPLASM", "VELVET_CHOKER", "SLAVER_S_COLLAR", "SOZU", "NUCLEAR_BATTERY", "INSERTER", "RUNIC_PYRAMID",
     "SACRED_BARK", "BLACK_STAR", "SNECKO_EYE", "WHITE_BEAST_STATUE", "TINY_HOUSE", "EMPTY_CAGE", "ASTROLABE", "CALLING_BELL", "PANDORA_S_BOX", "ORRERY",
 ];
-pub const AVOID: &[&str] = &["CURSED_KEY", "COFFEE_DRIPPER", "RUNIC_DOME"];  // (curses at every chest; no healing at rest sites; no intents to plan by)
+pub(super) const AVOID: &[&str] = &["CURSED_KEY", "COFFEE_DRIPPER", "RUNIC_DOME"]; // (curses at every chest; no healing at rest sites; no intents to plan by)

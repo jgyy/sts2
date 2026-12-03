@@ -12,27 +12,27 @@
 //! The fight is the Ascension 0 logs' (`intent`): Artifact 3; Withering Presence puts a Wither in our hand every 6 cards
 //! played; a Wither left in the hand takes 3 damage a level (Block first), a level for each time the boss has buffed.
 
+use anyhow::{Context, Result};
 use serde_json::{json, Value};
 
-use crate::scripts::modelfight::{
-    attack, deal, differ, exit_code, face, flips, game_state, hand_cards, hit, index, int, knob_setting, mean, out, patched, piles, played, quiet, shuffled, status, table, through, trace_args, turn,
-    under, Face, GameStateArgs, Datum,
-};
-use crate::fight::combat;
 use crate::base::{self, floordiv, trunc, Random};
+use crate::fight::combat;
+use crate::scripts::modelfight::{
+    attack, deal, differ, exit_code, face, flips, game_state, hand_cards, hit, index, int, knob_setting, mean, out, patched, piles, played, quiet, shuffled, status, table, through, trace_args, turn, under, Datum, Face, GameStateArgs,
+};
 
-pub const BOSS_HP: i64 = 512;
-pub const BOSS_BLOCK: i64 = 33;
-pub const ARTIFACT: i64 = 3;
-pub const EVERY: i64 = 6;
+const BOSS_HP: i64 = 512;
+const BOSS_BLOCK: i64 = 33;
+const ARTIFACT: i64 = 3;
+const EVERY: i64 = 6;
 
 /// (hits, damage a hit before Weak, Block gained, kind) for the k-th round of the cycle (k from 0).
-pub fn intent(k: i64, st: i64) -> (i64, i64, i64, &'static str) {
+fn intent(k: i64, st: i64) -> (i64, i64, i64, &'static str) {
     [(1, 22 + st, BOSS_BLOCK, "Attack+Defend"), (2, 11 + st, 0, "Attack"), (0, 0, 0, "StatusCard+Buff")][(k % 3) as usize]
 }
 
 /// kind: (id, name, type, cost, text, target)
-pub fn CARDS(c: char, d: i64) -> Face {
+fn CARDS(c: char, d: i64) -> Face {
     match c {
         'A' => face("STRIKE_R", "Strike", "Attack", 1, &format!("Deal {d} damage."), "AnyEnemy"),
         'H' => face("HEAVY", "Heavy Blow", "Attack", 2, &format!("Deal {} damage.", trunc(2.2 * d as f64)), "AnyEnemy"),
@@ -44,15 +44,8 @@ pub fn CARDS(c: char, d: i64) -> Face {
     }
 }
 
-pub fn wither(level: i64) -> Face {
-    face(
-        "WITHER",
-        &if level == 0 { "Wither".to_string() } else { format!("Wither+{level}") },
-        "Status",
-        0,
-        &format!("Unplayable. At the end of your turn, if this is in your Hand, take {} damage.", 3 * (level + 1)),
-        "None",
-    )
+fn wither(level: i64) -> Face {
+    face("WITHER", &if level == 0 { "Wither".to_string() } else { format!("Wither+{level}") }, "Status", 0, &format!("Unplayable. At the end of your turn, if this is in your Hand, take {} damage.", 3 * (level + 1)), "None")
 }
 
 fn count(cards: &[char], kind: char) -> i64 {
@@ -60,7 +53,7 @@ fn count(cards: &[char], kind: char) -> i64 {
 }
 
 /// (the original's defaults: maxhp 75, no trace.)
-pub fn fight(spec: &[i64], rng: &mut Random, maxhp: i64, trace: bool) -> Datum {
+fn fight(spec: &[i64], rng: &mut Random, maxhp: i64, trace: bool) -> Datum {
     let (da, db, energy, size) = (spec[0], spec[1], spec[8], spec[9]);
     let (mut draw, mut disc, mut hp) = (shuffled(rng, "ABHVWF", &spec[2..]), Vec::new(), maxhp);
     let (mut boss_hp, mut boss_block, mut boss_st, mut boss_vuln, mut boss_weak, mut boss_art) = (BOSS_HP, 0, 0, 0, 0, ARTIFACT);
@@ -185,7 +178,7 @@ pub fn fight(spec: &[i64], rng: &mut Random, maxhp: i64, trace: bool) -> Datum {
 }
 
 /// NAME=VALUE and K.name=VALUE as modelfight::knob_setting takes them, or the Wither bill times X (WB=X).
-pub fn setting(name: &str, value: f64) -> Result<(), String> {
+fn setting(name: &str, value: f64) -> Result<()> {
     if name != "WB" {
         return knob_setting(name, value);
     }
@@ -193,29 +186,23 @@ pub fn setting(name: &str, value: f64) -> Result<(), String> {
     Ok(())
 }
 
-pub fn run(arm: &str, spec: &[i64], n: i64, seed: i64) -> Result<Datum, String> {
+/// `n` fights of the deck `spec` under the arm, from `seed`: a row of the table (its first two columns the arm and the deck).
+fn run(arm: &str, spec: &[i64], n: i64, seed: i64) -> Result<Datum> {
     let res = under(|| patched(arm, &setting), || played(|spec: &[i64], rng| fight(spec, rng, 75, false), spec, n, seed))?;
     Ok(Datum::Tuple(vec![Datum::str(arm), Datum::ints(spec), Datum::Float(mean(&res, 0)), Datum::Float(mean(&res, 1)), Datum::Float(mean(&res, 2))]))
 }
 
 /// damage, Block, Strikes, Defends, heavy, Bash, Weak, dead, energy, hand size (tuned until the planner wins 5-55%)
-pub fn DECKS() -> Vec<Vec<i64>> {
-    vec![
-        vec![24, 14, 6, 6, 2, 1, 1, 1, 4, 6],
-        vec![26, 14, 6, 6, 2, 1, 1, 1, 4, 5],
-        vec![28, 14, 6, 6, 2, 1, 1, 1, 4, 5],
-        vec![26, 14, 6, 6, 2, 1, 1, 1, 4, 6],
-        vec![34, 14, 6, 6, 2, 1, 1, 1, 3, 5],
-        vec![34, 14, 6, 6, 2, 1, 1, 1, 3, 6],
-    ]
+fn DECKS() -> Vec<Vec<i64>> {
+    vec![vec![24, 14, 6, 6, 2, 1, 1, 1, 4, 6], vec![26, 14, 6, 6, 2, 1, 1, 1, 4, 5], vec![28, 14, 6, 6, 2, 1, 1, 1, 4, 5], vec![26, 14, 6, 6, 2, 1, 1, 1, 4, 6], vec![34, 14, 6, 6, 2, 1, 1, 1, 3, 5], vec![34, 14, 6, 6, 2, 1, 1, 1, 3, 6]]
 }
 
 /// `(sys.argv[3:] + ["on", "on"])[:2]`: the two arms of `flips`.
-pub fn flip_arms(args: &[String]) -> Vec<String> {
+pub(crate) fn flip_arms(args: &[String]) -> Vec<String> {
     args.iter().skip(2).cloned().chain(["on".to_string(), "on".to_string()]).take(2).collect()
 }
 
-fn script(args: &[String]) -> Result<(), String> {
+fn script(args: &[String]) -> Result<()> {
     quiet();
     let decks = DECKS();
     if args.first().map(String::as_str) == Some("trace") {
@@ -223,7 +210,7 @@ fn script(args: &[String]) -> Result<(), String> {
         let row = under(|| patched(&arm, &setting), || fight(&dk, &mut Random::new(seed as i128), 75, true))?;
         out!("{}", row.repr());
     } else if args.first().map(String::as_str) == Some("flips") {
-        let i = int(args.get(1).ok_or("IndexError: list index out of range")?)?;
+        let i = int(args.get(1).context("IndexError: list index out of range")?)?;
         let deck = index(&decks, i)?;
         for (seed, res) in flips(i, &flip_arms(args), Some(3), &|arm, rng| under(|| patched(arm, &setting), || fight(deck, rng, 75, false)))? {
             if differ(&res) {
@@ -243,14 +230,15 @@ fn script(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub fn main(args: Vec<String>) -> i32 {
+/// `scripts bosses/aeonfight ARGS...`: 0, or 1 with the error on stderr.
+pub(crate) fn main(args: Vec<String>) -> i32 {
     exit_code(script(&args))
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::scripts::modelfight::{golden, section};
     use super::main;
+    use crate::scripts::modelfight::{golden, section};
 
     const GOLDEN: &str = include_str!("../../../tests/golden/scripts/bosses_aeonfight.txt");
 

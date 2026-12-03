@@ -8,12 +8,13 @@ use serde_json::Value;
 
 use crate::base::{self, JsonExt};
 
-pub const KEYS: [&str; 3] = ["ruby", "emerald", "sapphire"];
-pub const RUBY_HP: f64 = 0.70; // an act 3 rest site is given up for the Ruby Key from this share of Max HP up ...
-pub const RUBY_HP_LAST: f64 = 0.45; // ... and the last one before the boss from this share (no other rest site comes after it)
-// The keys come first (user, 2026-11-25 19:20: "for sts1 make it a priority to get key"): before act 3, Recall is offered at every
-// rest site and `strategy::rest_site` takes it wherever it would have smithed (`ruby_open`); act 3 then only has to catch the rest.
-pub const BOSS_ROW_FLOOR: i64 = 15; // floor % 17 of the row of rest sites before every boss (floors 15, 32, 49)
+/// The three keys, as the mod names them in the state's `keys`.
+pub(crate) const KEYS: [&str; 3] = ["ruby", "emerald", "sapphire"];
+const RUBY_HP: f64 = 0.70; // an act 3 rest site is given up for the Ruby Key from this share of Max HP up ...
+const RUBY_HP_LAST: f64 = 0.45; // ... and the last one before the boss from this share (no other rest site comes after it)
+                                // The keys come first (user, 2026-11-25 19:20: "for sts1 make it a priority to get key"): before act 3, Recall is offered at every
+                                // rest site and `strategy::rest_site` takes it wherever it would have smithed (`ruby_open`); act 3 then only has to catch the rest.
+const BOSS_ROW_FLOOR: i64 = 15; // floor % 17 of the row of rest sites before every boss (floors 15, 32, 49)
 
 /// The keys this run still needs (none while act 4 is shut: then a key is worth nothing; nor in a run the act 3 boss decides,
 /// achieve.rs `keys_wanted`, nor in a Daily Climb, won at the act 3 boss).
@@ -42,7 +43,7 @@ pub fn emerald_ahead(game: &Value) -> bool {
 }
 
 /// Recall is on offer here in place of an upgrade (the rest-site rule still rests first when hurt).
-pub fn ruby_open(game: &Value) -> bool {
+pub(crate) fn ruby_open(game: &Value) -> bool {
     missing(game).contains("ruby") && emerald_ahead(game)
 }
 
@@ -58,12 +59,12 @@ pub fn wants_ruby(game: &Value) -> bool {
 }
 
 /// The key over the chest's relic, in act 3 only (its middle row is a treasure room on every road: a sure chance).
-pub fn wants_sapphire(game: &Value) -> bool {
+pub(crate) fn wants_sapphire(game: &Value) -> bool {
     missing(game).contains("sapphire") && _act_3(game) && emerald_ahead(game)
 }
 
 /// The burning elite is marked for the route model (strategy::path_value: an "EmeraldElite" is an elite worth more).
-pub fn wants_emerald(game: &Value) -> bool {
+pub(crate) fn wants_emerald(game: &Value) -> bool {
     missing(game).contains("emerald")
 }
 

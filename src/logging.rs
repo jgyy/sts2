@@ -15,17 +15,24 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Mutex;
 
+/// How much a record matters, with the original's numbers: a logger lets through its level and above.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(u8)]
 pub enum Level {
+    /// What the bot is doing, step by step.
     Debug = 10,
+    /// What a person watching wants to read.
     Info = 20,
+    /// Something went wrong, and the bot plays on.
     Warning = 30,
+    /// Something went wrong that needs a person.
     Error = 40,
+    /// The program cannot go on.
     Critical = 50,
 }
 
 impl Level {
+    /// As a line shows it: "DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL".
     pub fn name(self) -> &'static str {
         match self {
             Level::Debug => "DEBUG",
@@ -37,10 +44,14 @@ impl Level {
     }
 }
 
+/// One message logged, as `capture` hands it back.
 #[derive(Clone, Debug)]
 pub struct Record {
+    /// The logger's name ("sts2bot.learn").
     pub logger: &'static str,
+    /// Its level.
     pub level: Level,
+    /// The message, formatted.
     pub message: String,
 }
 
@@ -51,7 +62,9 @@ impl Record {
     }
 }
 
+/// A named logger (`static LOG: Logger = Logger::new("sts2bot.learn");`), written to with the `log_*!` macros.
 pub struct Logger {
+    /// Its name, dotted like the original's ("sts2bot.supervisor").
     pub name: &'static str,
 }
 
@@ -65,6 +78,7 @@ pub struct RotatingFile {
 }
 
 impl RotatingFile {
+    /// Open (or create, with its directory) the file at `path` for appending.
     pub fn new(path: impl Into<PathBuf>, max_bytes: u64, backups: usize) -> std::io::Result<Self> {
         let path = path.into();
         if let Some(dir) = path.parent() {
@@ -105,17 +119,24 @@ impl RotatingFile {
     }
 }
 
+/// Where a handler writes its lines.
 pub enum Sink {
+    /// The terminal's error stream.
     Stderr,
+    /// The terminal's output stream.
     Stdout,
+    /// A file rotated by size.
     File(RotatingFile),
 }
 
 /// Where records go and how a line looks. `format` knows `%(asctime)s`, `%(levelname)s`, `%(name)s` and `%(message)s`,
 /// and `%(datetime)s`: the time without its milliseconds (the original's `%(asctime)s` under `datefmt="%Y-%m-%d %H:%M:%S"`).
 pub struct Handler {
+    /// Where its lines go.
     pub sink: Sink,
+    /// The least a record must matter to be written here.
     pub level: Level,
+    /// How a line looks (see above).
     pub format: String,
 }
 
@@ -126,8 +147,6 @@ thread_local! {
     static DISABLED: Cell<u8> = const { Cell::new(0) };
     static CAPTURE: RefCell<Vec<Vec<Record>>> = const { RefCell::new(Vec::new()) };
 }
-
-pub const DEFAULT_FORMAT: &str = "%(asctime)s %(levelname)s %(name)s: %(message)s";
 
 /// `logging.basicConfig`: the level below which nothing is logged, and the handlers (replacing any there were).
 pub fn configure(level: Level, handlers: Vec<Handler>) {
@@ -151,7 +170,7 @@ pub fn enabled(level: Level) -> bool {
 }
 
 /// Seconds since the epoch as local "YYYY-MM-DD HH:MM:SS,mmm" (the original's `%(asctime)s`).
-pub fn asctime() -> String {
+fn asctime() -> String {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     let secs = now.as_secs() as libc::time_t;
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
@@ -159,6 +178,8 @@ pub fn asctime() -> String {
     format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02},{:03}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec, now.subsec_millis())
 }
 
+/// Log `message` at `level` under the logger called `logger`: into the innermost `capture` on this thread if there is one, else
+/// to every handler whose level it reaches (WARNING and above to stderr when there are none).
 pub fn emit(logger: &'static str, level: Level, message: String) {
     if level as u8 <= DISABLED.with(|d| d.get()) {
         return;
@@ -212,8 +233,11 @@ pub fn capture<T>(f: impl FnOnce() -> T) -> (T, Vec<Record>) {
             CAPTURE.with(|c| {
                 let mut c = c.borrow_mut();
                 if c.len() > 1 {
-                    let top = c.pop().unwrap();
-                    c.last_mut().unwrap().extend(top);
+                    if let Some(top) = c.pop() {
+                        if let Some(outer) = c.last_mut() {
+                            outer.extend(top);
+                        }
+                    }
                 }
             });
         }
@@ -233,36 +257,19 @@ pub fn capture<T>(f: impl FnOnce() -> T) -> (T, Vec<Record>) {
 }
 
 impl Logger {
+    /// The logger called `name`.
     pub const fn new(name: &'static str) -> Self {
         Logger { name }
     }
 
+    /// Would a record at `level` go anywhere? (So that a costly message need not be built otherwise.)
     #[inline]
     pub fn enabled(&self, level: Level) -> bool {
         enabled(level)
     }
-
-    pub fn log(&self, level: Level, message: String) {
-        emit(self.name, level, message);
-    }
-
-    pub fn debug(&self, message: impl Into<String>) {
-        emit(self.name, Level::Debug, message.into());
-    }
-
-    pub fn info(&self, message: impl Into<String>) {
-        emit(self.name, Level::Info, message.into());
-    }
-
-    pub fn warning(&self, message: impl Into<String>) {
-        emit(self.name, Level::Warning, message.into());
-    }
-
-    pub fn error(&self, message: impl Into<String>) {
-        emit(self.name, Level::Error, message.into());
-    }
 }
 
+/// `log_at!(level, LOGGER, "format", args...)`: log at that level, the message formatted only when it would go somewhere.
 #[macro_export]
 macro_rules! log_at {
     ($level:expr, $logger:expr, $($arg:tt)+) => {
@@ -272,21 +279,25 @@ macro_rules! log_at {
     };
 }
 
+/// `log_debug!(LOGGER, "format", args...)`: log at DEBUG.
 #[macro_export]
 macro_rules! log_debug {
     ($logger:expr, $($arg:tt)+) => { $crate::log_at!($crate::logging::Level::Debug, $logger, $($arg)+) };
 }
 
+/// `log_info!(LOGGER, "format", args...)`: log at INFO.
 #[macro_export]
 macro_rules! log_info {
     ($logger:expr, $($arg:tt)+) => { $crate::log_at!($crate::logging::Level::Info, $logger, $($arg)+) };
 }
 
+/// `log_warning!(LOGGER, "format", args...)`: log at WARNING.
 #[macro_export]
 macro_rules! log_warning {
     ($logger:expr, $($arg:tt)+) => { $crate::log_at!($crate::logging::Level::Warning, $logger, $($arg)+) };
 }
 
+/// `log_error!(LOGGER, "format", args...)`: log at ERROR.
 #[macro_export]
 macro_rules! log_error {
     ($logger:expr, $($arg:tt)+) => { $crate::log_at!($crate::logging::Level::Error, $logger, $($arg)+) };

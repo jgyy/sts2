@@ -4,15 +4,15 @@ use std::collections::BTreeSet;
 
 use serde_json::{json, Value};
 use sts2bot::cards::{self, parse};
+use sts2bot::fight::battle;
 use sts2bot::fight::combat::{self, Enemy, SimulateArgs};
 use sts2bot::fight::fool::turn::{self, FoolTurn};
-use sts2bot::fight::battle;
 use sts2bot::learn;
 use sts2bot::run::decks;
 
 use super::{combat_state, ctx, pick, power, read_foes};
-use crate::fake_game::{card, with};
-use crate::helpers::{approx, enemy, DEFEND, STRIKE};
+use crate::support::fake_game::{card, with};
+use crate::support::helpers::{approx, enemy, DEFEND, STRIKE};
 
 /// (the original's default: 15 damage.)
 fn FOOLISH(i: i64) -> Value {
@@ -144,7 +144,7 @@ fn test_the_hit_that_frees_the_arrow_goes_first() {
 #[test]
 fn test_a_second_shot_needs_a_second_arrow() {
     let (foes, kw, one, two) = (read_foes(&[enemy!("A", 300)]), ctx!(fight = "boss", arrows = 1), parse(&FOOLISH(0)), parse(&QUICK(1, 10)));
-    let alone = score(&[one.clone()], &foes, &kw);
+    let alone = score(std::slice::from_ref(&one), &foes, &kw);
     approx(score(&[one.clone(), two.clone()], &foes, &kw), alone);
     assert!(score(&[one, two], &foes, &SimulateArgs { arrows: 2, ..kw.clone() }) > alone);
 }
@@ -190,9 +190,10 @@ fn test_blossom_shot_gives_stretch_for_the_damage_it_deals() {
     let blossom = parse(&card(0, "BLOSSOM_SHOT", "Blossom Shot", "Attack", 1, "Shoot an Arrow to deal 11 damage and gain Stretch equal to the damage dealt.", "AnyEnemy"));
     assert_eq!((blossom.damage, blossom.shoots, blossom.stretch_dealt), (11, true, true));
     let (foes, kw, d5) = (read_foes(&[enemy!("A", 100, attack = 25)]), ctx!(energy = 2, arrows = 1), parse(&card(1, "DEFEND_F", "Defend", "Skill", 1, "Gain 5 Block.", "Self")));
-    assert_eq!(combat::simulate(&[d5.clone()], &foes, &kw).unwrap().lost, 20);
+    assert_eq!(combat::simulate(std::slice::from_ref(&d5), &foes, &kw).unwrap().lost, 20);
     assert_eq!(combat::simulate(&[blossom.clone(), d5.clone()], &foes, &kw).unwrap().lost, 9); // Stretch 11: the Defend reads 16
-    assert_eq!(combat::simulate(&[blossom, d5], &foes, SimulateArgs { arrows: 0, ..kw.clone() }).unwrap().lost, 20); // no Arrow: no damage, no Stretch
+    assert_eq!(combat::simulate(&[blossom, d5], &foes, SimulateArgs { arrows: 0, ..kw.clone() }).unwrap().lost, 20);
+    // no Arrow: no damage, no Stretch
 }
 
 #[test]
@@ -200,8 +201,9 @@ fn test_rain_shot_splashes_the_same_damage_on_the_other_enemies() {
     let rain = parse(&card(0, "RAIN_SHOT", "Rain Shot", "Attack", 2, "Shoot an Arrow to deal 12 damage. Damage ALL other enemies equal to the damage dealt.", "AnyEnemy"));
     assert!(rain.splash);
     let (kw, two) = (ctx!(fight = "boss", arrows = 1), read_foes(&[enemy!("A", 300), enemy!("B", 300)]));
-    assert!(score(&[rain.clone()], &two, &kw) > score(&[rain.clone()], &read_foes(&[enemy!("A", 300)]), &kw) + 5.0);
-    assert!(score(&[rain.clone()], &two, &SimulateArgs { arrows: 0, ..kw.clone() }) < score(&[rain], &two, &kw) - 10.0); // no Arrow, no splash
+    assert!(score(std::slice::from_ref(&rain), &two, &kw) > score(std::slice::from_ref(&rain), &read_foes(&[enemy!("A", 300)]), &kw) + 5.0);
+    assert!(score(std::slice::from_ref(&rain), &two, &SimulateArgs { arrows: 0, ..kw.clone() }) < score(&[rain], &two, &kw) - 10.0);
+    // no Arrow, no splash
 }
 
 // Melodies
@@ -234,7 +236,7 @@ fn test_a_card_gives_the_melodies_its_name_says() {
 fn test_melody_cards_go_before_the_cards_that_count_them() {
     let (foes, kw, blast, cho, rhythm) = (read_foes(&[enemy!("A", 300)]), ctx!(fight = "boss"), parse(&BLAST()), parse(&CHO()), parse(&RHYTHM()));
     assert!(score(&[cho.clone(), blast.clone()], &foes, &kw) > score(&[blast.clone(), cho.clone()], &foes, &kw));
-    assert!(score(&[blast.clone()], &foes, &SimulateArgs { tune: tune(&["KI"]), ..kw.clone() }) > score(&[blast], &foes, &kw));
+    assert!(score(std::slice::from_ref(&blast), &foes, &SimulateArgs { tune: tune(&["KI"]), ..kw.clone() }) > score(&[blast], &foes, &kw));
     assert!(score(&[cho.clone(), rhythm.clone()], &foes, &kw) > score(&[rhythm, cho], &foes, &kw));
 }
 
@@ -278,9 +280,10 @@ fn test_wrest_draws_only_from_an_impaled_enemy() {
     let (wrest, shot) = (parse(&WREST()), parse(&FOOLISH(1)));
     assert_eq!((wrest.impaled_only, wrest.dislodge, wrest.draw), (true, true, 2));
     let (foes, kw) = (read_foes(&[enemy!("A", 300)]), ctx!(energy = 1, fight = "boss", arrows = 1));
-    assert_eq!(score(&[wrest.clone()], &foes, &kw), score::<cards::CardInfo>(&[], &foes, &kw));
+    assert_eq!(score(std::slice::from_ref(&wrest), &foes, &kw), score::<cards::CardInfo>(&[], &foes, &kw));
     assert!(score(&[shot.clone(), wrest.clone()], &foes, &kw) > score(&[wrest, shot], &foes, &kw));
-    assert_eq!(pick(&combat_state!([WREST(), FOOLISH(1)], [enemy!("A", 300, attack = 5)], energy = 1)), 1); // the Shot first
+    assert_eq!(pick(&combat_state!([WREST(), FOOLISH(1)], [enemy!("A", 300, attack = 5)], energy = 1)), 1);
+    // the Shot first
 }
 
 #[test]
@@ -304,7 +307,7 @@ fn test_encore_leaves_one_more_card() {
 fn test_cho_firm_blocks_twice_while_an_arrow_is_to_hand() {
     let firm = parse(&card(0, "CHO_FIRM", "Cho Firm", "Skill", 1, "Gain 6 Block. If you have an Arrow, gain Block an additional time.", "Self"));
     assert!(firm.arrow_block);
-    assert_eq!(combat::simulate(&[firm.clone()], &read_foes(&[enemy!("A", 100, attack = 20)]), ctx!(energy = 1, arrows = 1)).unwrap().lost, 8);
+    assert_eq!(combat::simulate(std::slice::from_ref(&firm), &read_foes(&[enemy!("A", 100, attack = 20)]), ctx!(energy = 1, arrows = 1)).unwrap().lost, 8);
     assert_eq!(combat::simulate(&[firm], &read_foes(&[enemy!("A", 100, attack = 20, status = [IMPALED(2)])]), ctx!(energy = 1, arrows = 1)).unwrap().lost, 14);
 }
 
@@ -349,8 +352,7 @@ fn test_no_ki_rest_for_a_next_turn_that_sloth_holds_to_three_cards() {
     let demon = with(enemy!("KNOWLEDGE_DEMON_0", 144, attack = 14), json!({"status": [power("STRENGTH", 2)]}));
     let cho_ki = card(1, "CHO_KI", "Cho Ki", "Skill", 1, "Gain 8 Block. Regain any spent Stretch.", "Self");
     let smack = card(2, "BIG_HIT", "Big Hit", "Attack", 1, "Deal 11 damage.", "AnyEnemy");
-    let state = combat_state!([KI_REST(0), cho_ki, smack, STRIKE(3), DEFEND(4)], [demon], energy = 3, hp = 44, max_hp = 77, kind = "boss", round_no = 6,
-                              draw_pile = ONES(), max_energy = 3, status = [power("SLOTH", 0), power("MIND_ROT", 1)]);
+    let state = combat_state!([KI_REST(0), cho_ki, smack, STRIKE(3), DEFEND(4)], [demon], energy = 3, hp = 44, max_hp = 77, kind = "boss", round_no = 6, draw_pile = ONES(), max_energy = 3, status = [power("SLOTH", 0), power("MIND_ROT", 1)]);
     assert!([2, 3].contains(&pick(&state))); // the attacks
     let _room = combat::with_next_room(|_| (0.0, 1.0)); // (what next_room said before: kept cards on top of the three)
     assert!([0, 1].contains(&pick(&state))); // (what it did: Cho Ki, then Ki Rest+)
@@ -361,7 +363,8 @@ fn test_rewards_count_about_two_energy_next_turn() {
     let next_turn = |n: usize| with(card(0, "X", "X", "Skill", 1, &format!("Next turn, gain {}.", "[fool_energy_icon.png]".repeat(n)), "None"), json!({"rarity": "Common"}));
     let _crowd = learn::with_knobs(&[("crowd", 0.0)]); // (cards._crowd_share is the `crowd` setting)
     approx(cards::deck_value(&next_turn(2)) - cards::deck_value(&next_turn(1)), 0.8);
-    approx(cards::deck_value(&next_turn(6)) - cards::deck_value(&next_turn(2)), 0.8); // (Ki Rest+: 4.8 for its 6 before)
+    approx(cards::deck_value(&next_turn(6)) - cards::deck_value(&next_turn(2)), 0.8);
+    // (Ki Rest+: 4.8 for its 6 before)
 }
 
 // DeckBuilding
@@ -385,7 +388,8 @@ fn test_encore_and_impaled_only_cards_are_rated_for_what_they_do() {
     assert_eq!(cards::kind(&encore), "");
     let plain = with(card(0, "DRAWER", "Drawer", "Skill", 0, "Draw 2 cards.", "AnyEnemy"), json!({"rarity": "Uncommon"}));
     let _crowd = learn::with_knobs(&[("crowd", 0.0)]);
-    approx(cards::deck_value(&plain) - cards::deck_value(&with(WREST(), json!({"rarity": "Uncommon"}))), 0.8); // half of its 2 cards' 1.6
+    approx(cards::deck_value(&plain) - cards::deck_value(&with(WREST(), json!({"rarity": "Uncommon"}))), 0.8);
+    // half of its 2 cards' 1.6
 }
 
 #[test]
@@ -398,7 +402,8 @@ fn test_a_card_the_crowd_has_no_numbers_for_is_mixed_with_its_rarity() {
     };
     let _crowd = learn::with_knobs(&[("crowd", 0.6)]);
     approx(cards::deck_value(&nock), 0.4 * bare + 0.6 * cards::_RARITY_CROWD["Common"]);
-    assert_eq!(cards::deck_value(&with(STRIKE(0), json!({"rarity": "Basic"}))), -2.5); // (no mean for a Basic card: left alone)
+    assert_eq!(cards::deck_value(&with(STRIKE(0), json!({"rarity": "Basic"}))), -2.5);
+    // (no mean for a Basic card: left alone)
 }
 
 #[test]

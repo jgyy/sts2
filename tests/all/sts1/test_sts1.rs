@@ -5,21 +5,22 @@ use std::path::Path;
 use std::rc::Rc;
 
 use serde_json::{json, Value};
+use sts2bot::base::JsonExt;
 use sts2bot::bot::BotArgs;
 use sts2bot::cards;
+use sts2bot::client::{Game, GameUnavailable};
 use sts2bot::fight::combat;
 use sts2bot::games;
-use sts2bot::client::{Game, GameUnavailable};
 use sts2bot::games::sts1::client::{Prefs, Sts1Client, Wire};
+use sts2bot::games::sts1::launch::{host, speedmod};
 use sts2bot::games::sts1::screens::Screens;
-use sts2bot::games::sts1::{host, speedmod, text, tiers};
-use sts2bot::base::JsonExt;
+use sts2bot::games::sts1::{text, tiers};
 use sts2bot::run::{crowd, potions, strategy};
 use sts2bot::supervisor;
 
 use super::fake_comm::FakeComm;
 use super::helpers::{direct, direct_with, sts1_case};
-use crate::helpers::make_bot_kw;
+use crate::support::helpers::make_bot_kw;
 
 fn shared(game: FakeComm) -> Rc<RefCell<FakeComm>> {
     Rc::new(RefCell::new(game))
@@ -45,10 +46,13 @@ fn started(room: Option<&str>) -> (Rc<RefCell<FakeComm>>, Sts1Client) {
 fn read_saves(files: &[(&str, Value)]) -> Value {
     let d = tempfile::tempdir().unwrap();
     for (name, body) in files {
-        std::fs::write(d.path().join(name), match body {
-            Value::String(text) => text.clone(),
-            other => other.to_string(),
-        })
+        std::fs::write(
+            d.path().join(name),
+            match body {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            },
+        )
         .unwrap();
     }
     host::read_prefs(Some(d.path()))
@@ -220,8 +224,10 @@ fn test_a_smoke_bomb_is_the_way_out_of_certain_death() {
         s.potions()
     };
     assert_eq!((belt(true)[0]["escape"].truthy(), belt(false)[0]["escape"].truthy()), (true, false));
-    let state = |hp: i64| json!({"state_type": "elite", "run": {"act": 1, "floor": 6}, "player": {"hp": hp, "max_hp": 70, "energy": 0, "block": 0, "hand": [], "potions": belt(true)},
-                                 "battle": {"round": 6, "turn": "player", "is_play_phase": true, "enemies": [{"entity_id": "GREMLINNOB_0", "name": "Gremlin Nob", "hp": 40, "max_hp": 83, "block": 0, "status": [], "intents": [{"type": "Attack", "label": "27"}]}]}});
+    let state = |hp: i64| {
+        json!({"state_type": "elite", "run": {"act": 1, "floor": 6}, "player": {"hp": hp, "max_hp": 70, "energy": 0, "block": 0, "hand": [], "potions": belt(true)},
+                                 "battle": {"round": 6, "turn": "player", "is_play_phase": true, "enemies": [{"entity_id": "GREMLINNOB_0", "name": "Gremlin Nob", "hp": 40, "max_hp": 83, "block": 0, "status": [], "intents": [{"type": "Attack", "label": "27"}]}]}})
+    };
     assert_eq!(combat::actions(&state(20)), [("use_potion".to_string(), json!({"slot": 0})), ("end_turn".to_string(), json!({}))]);
     assert_eq!(combat::actions(&state(60)), [("end_turn".to_string(), json!({}))]);
     // ... and the escape is waited out, for an "end" sent meanwhile would still give the enemies their turn.
@@ -294,11 +300,7 @@ fn test_ascension_and_wins_come_from_the_save_files() {
 fn test_a_first_win_opens_ascension_1() {
     let _case = sts1_case();
     // The game keeps no ASCENSION_LEVEL until the first level-up and reads it as 1 once a character has won.
-    let prefs = read_saves(&[
-        ("STSDataVagabond", json!({"WIN_COUNT": "1", "WIN_STREAK": "0"})),
-        ("STSDataTheSilent", json!({"WIN_STREAK": "0"})),
-        ("STSPlayer", json!({"IRONCLAD_WIN": "true"})),
-    ]);
+    let prefs = read_saves(&[("STSDataVagabond", json!({"WIN_COUNT": "1", "WIN_STREAK": "0"})), ("STSDataTheSilent", json!({"WIN_STREAK": "0"})), ("STSPlayer", json!({"IRONCLAD_WIN": "true"}))]);
     assert_eq!(prefs["max_ascension"], json!({"IRONCLAD": 1, "THE_SILENT": 0}));
 }
 
@@ -318,7 +320,8 @@ fn test_a_new_profile_has_only_the_ironclad() {
     let mut client = direct_with(&shared(FakeComm::default()), Prefs::Dict(prefs));
     assert_eq!(each(&client.profile().unwrap()["characters"], "id"), ["IRONCLAD"]);
     client.act("menu_select", &json!({"option": "singleplayer"})).unwrap();
-    assert_eq!(client.act("menu_select", &json!({"option": "DEFECT"})).unwrap()["status"], "error"); // (a locked one is not picked)
+    assert_eq!(client.act("menu_select", &json!({"option": "DEFECT"})).unwrap()["status"], "error");
+    // (a locked one is not picked)
 }
 
 #[test]
@@ -375,7 +378,8 @@ fn test_the_bot_s_old_profile_name_becomes_the_user_s() {
     someone["PROFILE_NAME"] = json!("Someone");
     std::fs::write(prefs.join("STSSaveSlots"), someone.to_string()).unwrap();
     host::prepare_game(true, Some(&prefs), Some(&game));
-    assert_eq!(read_json(&prefs.join("STSSaveSlots"))["PROFILE_NAME"], "Someone"); // (a name the user chose stays)
+    assert_eq!(read_json(&prefs.join("STSSaveSlots"))["PROFILE_NAME"], "Someone");
+    // (a name the user chose stays)
 }
 
 #[test]
@@ -400,7 +404,7 @@ fn test_the_game_is_launched_with_its_clock_sped_up_and_its_output_kept() {
     });
     {
         let _ensure = speedmod::with_ensure_hook(|_, _| true);
-        host::Sts1Host::new(Some(dir.clone()), true, 3.0).launch(&format!("java -jar mts.jar --skip-launcher --mods {}", host::MODS));
+        host::Sts1Host::new(Some(dir.clone()), true, 3.0).launch(&format!("java -jar mts.jar --skip-launcher --mods {}", host::MODS)).unwrap();
     }
     let (argv, env) = spawned.borrow_mut().take().unwrap();
     assert!(argv.contains(&format!("{},{}", host::MODS, speedmod::mod_ids())), "{argv:?}");
@@ -408,7 +412,7 @@ fn test_the_game_is_launched_with_its_clock_sped_up_and_its_output_kept() {
     assert!(dir.join("game.log").exists());
     {
         let _ensure = speedmod::with_ensure_hook(|_, _| false);
-        host::Sts1Host::new(Some(dir.clone()), true, 3.0).launch(&format!("java -jar mts.jar --mods {}", host::MODS));
+        host::Sts1Host::new(Some(dir.clone()), true, 3.0).launch(&format!("java -jar mts.jar --mods {}", host::MODS)).unwrap();
     }
     let (_argv, env) = spawned.borrow_mut().take().unwrap();
     assert!(env.is_none()); // (no mod: the game as it is)
@@ -452,9 +456,11 @@ fn test_intangible_makes_every_hit_one() {
     let wraith = s.card(&json!({"id": "Wraith Form v2", "name": "Wraith Form", "type": "POWER", "cost": 3, "is_playable": true}), Some(0), true);
     let defend = s.card(&json!({"id": "Defend_G", "name": "Defend", "type": "SKILL", "cost": 1, "is_playable": true}), Some(1), true);
     assert_eq!(cards::parse(&wraith).intangible, 2);
-    let state = |hand: Value, potions: Value| json!({"state_type": "monster", "run": {"act": 2, "floor": 20, "ascension": 9},
+    let state = |hand: Value, potions: Value| {
+        json!({"state_type": "monster", "run": {"act": 2, "floor": 20, "ascension": 9},
         "player": {"hp": 6, "max_hp": 70, "block": 0, "energy": 3, "hand": hand, "potions": potions, "draw_pile": [], "discard_pile": []},
-        "battle": {"round": 4, "turn": "player", "is_play_phase": true, "enemies": [{"entity_id": "SNECKO_0", "name": "Snecko", "hp": 67, "max_hp": 120, "block": 0, "status": [], "intents": [{"type": "Attack", "label": "27"}]}]}});
+        "battle": {"round": 4, "turn": "player", "is_play_phase": true, "enemies": [{"entity_id": "SNECKO_0", "name": "Snecko", "hp": 67, "max_hp": 120, "block": 0, "status": [], "intents": [{"type": "Attack", "label": "27"}]}]}})
+    };
     assert_eq!(combat::actions(&state(json!([wraith, defend]), json!([])))[0], ("play_card".to_string(), json!({"card_index": 0})));
     // ... and a Ghost in a Jar is drunk for it
     let mut s = Screens::new();

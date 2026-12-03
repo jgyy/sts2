@@ -1,10 +1,10 @@
 //! Cards a potion offers mid-fight ("Choose 1 of 3 ... It's free to play this turn") are chosen for the turn they come in, by the planner, not by what each would be worth in the deck.
 
 use serde_json::{json, Value};
-use sts2bot::fight::afflictions;
+use sts2bot::fight::bosses::afflictions;
 
 use super::combat_state;
-use crate::helpers::{enemy_kw, STRIKE};
+use crate::support::helpers::{enemy_kw, STRIKE};
 
 // As the choose screen lists them: no target, no "can_play".
 fn GUARD() -> Value {
@@ -51,7 +51,7 @@ fn test_afflictions_and_screens_outside_a_fight_are_left_alone() {
 #[test]
 fn test_the_bot_hands_the_screen_the_fight_it_came_in() {
     afflictions::_OFFER_reset();
-    let (mut bot, state) = (crate::helpers::make_bot_none(), fight(None, 60, 300));
+    let (mut bot, state) = (crate::support::helpers::make_bot_none(), fight(None, 60, 300));
     bot._combat(&state);
     let screen = json!({"state_type": "card_select", "run": state["run"], "player": state["player"], "card_select": {"screen_type": "choose", "prompt": "Choose a card.", "cards": [GUARD(), PUNCH()]}});
     assert_eq!(bot.candidates(&screen)[0], ("select_card".to_string(), json!({"index": 1}))); // Sucker Punch

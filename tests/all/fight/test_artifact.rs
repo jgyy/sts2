@@ -5,7 +5,7 @@ use sts2bot::cards::parse;
 use sts2bot::fight::{artifact, combat};
 
 use super::{combat_state, pick, power};
-use crate::helpers::{approx, card, enemy, STRIKE};
+use crate::support::helpers::{approx, card, enemy, STRIKE};
 
 fn SCOURGE(i: i64) -> Value {
     card(i, "SCOURGE", "Scourge", "Skill", 1, "Apply 13 Doom.", "AnyEnemy")

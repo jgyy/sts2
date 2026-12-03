@@ -5,6 +5,13 @@ use serde_json::{Map, Value};
 
 static EMPTY: Vec<Value> = Vec::new();
 
+/// One of our own records (a serde-derived struct of plain fields and string-keyed maps) as a JSON value.
+#[allow(clippy::expect_used, reason = "our records are plain data with string keys, which serde_json always converts")]
+pub fn to_json(record: &impl serde::Serialize) -> Value {
+    serde_json::to_value(record).expect("a record of plain data")
+}
+
+/// The original's ways of reading a value out of the game's JSON, on `serde_json::Value`.
 pub trait JsonExt {
     /// the original truthiness: None, False, 0, 0.0, "", [] and {} are false.
     fn truthy(&self) -> bool;
@@ -14,6 +21,7 @@ pub trait JsonExt {
     fn int_or(&self, default: i64) -> i64;
     /// `float(x or 0)`.
     fn float(&self) -> f64;
+    /// `x if x is not None else default`, as a float.
     fn float_or(&self, default: f64) -> f64;
     /// The string, or "" for anything that is not one (`x or ""` where x is a str or None).
     fn s(&self) -> &str;

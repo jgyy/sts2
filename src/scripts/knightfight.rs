@@ -9,21 +9,22 @@
 //!
 //! The fight is the Ascension 8 logs' (HP, `intent`): the Spectral Knight's Hex makes every card Ethereal while it lives.
 
+use anyhow::Result;
 use indexmap::IndexMap;
 use serde_json::{json, Value};
 
 use super::modelfight::{
-    aimed_text, attack, counter, deal, exit_code, face, firsts, flips, float, game_state, hand_cards, hit, index, int, mean, name_value, out, piles, played, quiet, setting, shuffled, status, table,
-    target, turn, under, Face, GameStateArgs, Datum,
+    aimed_text, attack, counter, deal, differ, exit_code, face, firsts, flips, float, game_state, hand_cards, hit, index, int, mean, name_value, out, piles, played, quiet, setting, shuffled, status, table, target, turn, under, Datum, Face,
+    GameStateArgs,
 };
-use crate::fight::battle;
 use crate::base::{self, trunc, Random};
+use crate::fight::battle;
 
 /// (in the order the game lists them)
-pub const HP: [(&str, i64); 3] = [("FLAIL_KNIGHT_0", 106), ("SPECTRAL_KNIGHT_0", 95), ("MAGI_KNIGHT_0", 87)];
+const HP: [(&str, i64); 3] = [("FLAIL_KNIGHT_0", 106), ("SPECTRAL_KNIGHT_0", 95), ("MAGI_KNIGHT_0", 87)];
 
 /// (damage a hit, hits, Block it gains, Strength it gains, kind) on round `r`.
-pub fn intent(eid: &str, r: i64, st: i64) -> (i64, i64, i64, i64, &'static str) {
+fn intent(eid: &str, r: i64, st: i64) -> (i64, i64, i64, i64, &'static str) {
     if eid == "FLAIL_KNIGHT_0" {
         return [(15 + st, 1, 0, 0, "Attack"), (9 + st, 2, 0, 0, "Attack"), (15 + st, 1, 0, 0, "Attack"), (0, 0, 0, 3, "Buff")][((r - 1) % 4) as usize];
     }
@@ -40,7 +41,7 @@ pub fn intent(eid: &str, r: i64, st: i64) -> (i64, i64, i64, i64, &'static str) 
 }
 
 /// kind: (id, name, type, cost, text, target)
-pub fn CARDS(c: char, d: i64) -> Face {
+fn CARDS(c: char, d: i64) -> Face {
     match c {
         'A' => face("STRIKE_R", "Strike", "Attack", 1, &format!("Deal {d} damage."), "AnyEnemy"),
         'H' => face("HEAVY", "Heavy Blow", "Attack", 2, &format!("Deal {} damage.", trunc(2.2 * d as f64)), "AnyEnemy"),
@@ -52,16 +53,16 @@ pub fn CARDS(c: char, d: i64) -> Face {
 }
 
 #[derive(Clone, Debug)]
-pub struct Knight {
-    pub id: &'static str,
-    pub hp: i64,
-    pub block: i64,
-    pub st: i64,
-    pub vuln: i64,
+struct Knight {
+    id: &'static str,
+    hp: i64,
+    block: i64,
+    st: i64,
+    vuln: i64,
 }
 
 /// (the original's defaults: maxhp 75, no trace.)
-pub fn fight(spec: &[i64], rng: &mut Random, maxhp: i64, trace: bool) -> Datum {
+fn fight(spec: &[i64], rng: &mut Random, maxhp: i64, trace: bool) -> Datum {
     let (da, db) = (spec[0], spec[1]);
     let (mut draw, mut disc, mut hp, mut order) = (shuffled(rng, "ABHVF", &spec[2..]), Vec::new(), maxhp, String::new());
     let mut E: Vec<Knight> = HP.iter().map(|(k, v)| Knight { id: k, hp: *v, block: 0, st: 0, vuln: 0 }).collect();
@@ -103,8 +104,8 @@ pub fn fight(spec: &[i64], rng: &mut Random, maxhp: i64, trace: bool) -> Datum {
             }
             let Some((i, c, act)) = turn(&state(&E, &hand, &draw, &disc, hp, block, en), &hand) else { break };
             if "AHV".contains(c) {
-                let t = target(&act, &E.iter().map(|e| (e.id, e.hp)).collect::<Vec<_>>());
-                let e = E.iter_mut().find(|e| e.id == t).unwrap();
+                let Some(t) = target(&act, &E.iter().map(|e| (e.id, e.hp)).collect::<Vec<_>>()) else { break };
+                let e = &mut E[t];
                 let d = match c {
                     'A' => da,
                     'H' => trunc(2.2 * da as f64),
@@ -115,7 +116,7 @@ pub fn fight(spec: &[i64], rng: &mut Random, maxhp: i64, trace: bool) -> Datum {
                     e.vuln += 2;
                 }
                 if e.hp == 0 {
-                    order.push_str(&t[..1]);
+                    order.push_str(&e.id[..1]);
                 }
             }
             block += if c == 'B' { db } else { 0 };
@@ -154,7 +155,7 @@ pub fn fight(spec: &[i64], rng: &mut Random, maxhp: i64, trace: bool) -> Datum {
 }
 
 /// The arm's settings on this thread from now on (see `modelfight::under`).
-pub fn arm_patch(arm: &str) -> Result<(), String> {
+fn arm_patch(arm: &str) -> Result<()> {
     if arm.contains('=') {
         let (name, value) = name_value(arm)?;
         setting(name, float(value)?)?;
@@ -165,18 +166,19 @@ pub fn arm_patch(arm: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn run(arm: &str, spec: &[i64], n: i64, seed: i64) -> Result<Datum, String> {
+/// `n` fights of the deck `spec` under the arm, from `seed`: a row of the table (its first two columns the arm and the deck).
+fn run(arm: &str, spec: &[i64], n: i64, seed: i64) -> Result<Datum> {
     let res = under(|| arm_patch(arm), || played(|spec: &[i64], rng| fight(spec, rng, 75, false), spec, n, seed))?;
     let first = counter(res.iter().map(|o| Datum::str(o.at(3).as_str().get(..1).unwrap_or("-"))));
     Ok(Datum::Tuple(vec![Datum::str(arm), Datum::ints(spec), Datum::Float(mean(&res, 0)), Datum::Float(mean(&res, 1)), Datum::Float(mean(&res, 2)), first]))
 }
 
 /// damage, Block, Strikes, Defends, heavy, Bash, dead (an act 3 deck: 35 to 55 a round against these three)
-pub fn DECKS() -> Vec<Vec<i64>> {
+fn DECKS() -> Vec<Vec<i64>> {
     vec![vec![16, 12, 6, 5, 2, 1, 1], vec![18, 12, 6, 5, 2, 1, 1], vec![16, 15, 5, 6, 2, 1, 1], vec![20, 13, 6, 5, 2, 1, 2], vec![18, 15, 5, 5, 3, 1, 1], vec![22, 12, 6, 5, 2, 1, 1]]
 }
 
-fn script(args: &[String]) -> Result<(), String> {
+fn script(args: &[String]) -> Result<()> {
     quiet();
     let decks = DECKS();
     if args.first().map(String::as_str) == Some("trace") {
@@ -189,7 +191,7 @@ fn script(args: &[String]) -> Result<(), String> {
         let i = if args.len() > 1 { int(&args[1])? } else { 5 };
         let deck = index(&decks, i)?;
         for (seed, res) in flips(i, &["off".to_string(), "on".to_string()], None, &|arm, rng| under(|| arm_patch(arm), || fight(deck, rng, 75, false)))? {
-            if res.get(&Datum::str("off")).unwrap().at(0) != res.get(&Datum::str("on")).unwrap().at(0) {
+            if differ(&res) {
                 out!("{seed} {}", res.repr());
             }
         }
@@ -206,7 +208,8 @@ fn script(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub fn main(args: Vec<String>) -> i32 {
+/// `scripts knightfight ARGS...`: 0, or 1 with the error on stderr.
+pub(crate) fn main(args: Vec<String>) -> i32 {
     exit_code(script(&args))
 }
 

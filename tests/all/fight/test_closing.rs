@@ -2,8 +2,8 @@ use serde_json::json;
 use sts2bot::fight::combat;
 
 use super::combat_state;
-use crate::fake_game::{card, with};
-use crate::helpers::enemy;
+use crate::support::fake_game::{card, with};
+use crate::support::helpers::enemy;
 
 // ClosingARace
 

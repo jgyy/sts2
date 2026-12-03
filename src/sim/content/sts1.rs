@@ -1,47 +1,50 @@
-//! The first Slay the Spire, as the simulator plays it: cards from the bot's own text tables, monsters from
-//! sts1_foes.rs, and the run's rewards, shops, relics and potions at Ascension 0 values.
+//! The first Slay the Spire, as the simulator plays it: cards from the bot's own text tables (and META below for what
+//! they leave out), monsters from `foes`, and the run's rewards, shops, relics and potions at Ascension 0 values.
+//!
+//! The parts: `cards` (what the cards do beyond the text the planner's parser reads; Slay the Spire 2 takes some of its
+//! rules), `foes` (the monsters, their patterns and the encounters) and `run` (relics, potions, Neow, the map, the
+//! rewards); this file keeps the card table, the characters and the engine's hooks, and builds the [`Content`].
 
 #![allow(non_snake_case)]
+
+pub(crate) mod cards;
+mod foes;
+pub(crate) mod run;
+
+pub use run::_new;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
-use serde_json::{json, Value};
 
+use crate::base;
 use crate::cards::CardInfo;
 use crate::games::sts1::text;
 use crate::games::sts1::text::potions as potion_tables;
-use crate::base;
-use crate::run::strategy;
 use crate::sim::cards::{Card, CardDef};
-use crate::sim::content::{common, sts1_cards, sts1_foes, Character, Choice, Content, Item, Nodes, Odds};
+use crate::sim::content::{common, Character, Content, Odds};
 use crate::sim::effects::{add, Powers};
-use crate::sim::engine::{Fight, Foe};
-use crate::sim::run::{Potion, Run};
+use crate::sim::engine::Fight;
 
-pub const KEY: &str = "sts1";
-pub const ACTS: i64 = 3;
-pub const SHORT_REASON: bool = true; // (CommunicationMod only marks a card it cannot pay for unplayable; the client says why, `screens::SHORT_OF_ENERGY`)
+const KEY: &str = "sts1";
+const ACTS: i64 = 3;
+const SHORT_REASON: bool = true; // (CommunicationMod only marks a card it cannot pay for unplayable; the client says why, `screens::SHORT_OF_ENERGY`)
 
-pub fn UNKNOWN_ODDS() -> IndexMap<String, f64> {
+/// An Unknown room's odds of being a fight, a shop or a chest at the start of an act (else an event; each grows by
+/// this much every time the room turns out to be something else).
+pub(crate) fn UNKNOWN_ODDS() -> IndexMap<String, f64> {
     [("Monster", 0.1), ("Shop", 0.03), ("Treasure", 0.02)].into_iter().map(|(k, v)| (k.to_string(), v)).collect()
 }
 
-pub fn ROOM_WEIGHTS() -> IndexMap<String, f64> {
-    [("Monster", 0.53), ("Unknown", 0.22), ("RestSite", 0.12), ("Shop", 0.05), ("Elite", 0.08)].into_iter().map(|(k, v)| (k.to_string(), v)).collect()
-}
-
-pub fn CARD_ODDS() -> Odds {
+/// A card reward's rarity odds by fight kind (a boss's reward is all Rare).
+pub(crate) fn CARD_ODDS() -> Odds {
     let row = |odds: &[(&str, f64)]| odds.iter().map(|(r, p)| (r.to_string(), *p)).collect::<Vec<_>>();
-    IndexMap::from([
-        ("monster".to_string(), row(&[("Rare", 0.03), ("Uncommon", 0.37), ("Common", 0.60)])),
-        ("elite".to_string(), row(&[("Rare", 0.10), ("Uncommon", 0.40), ("Common", 0.50)])),
-    ])
+    IndexMap::from([("monster".to_string(), row(&[("Rare", 0.03), ("Uncommon", 0.37), ("Common", 0.60)])), ("elite".to_string(), row(&[("Rare", 0.10), ("Uncommon", 0.40), ("Common", 0.50)]))])
 }
 
-pub fn CHARACTERS() -> IndexMap<String, Character> {
+fn CHARACTERS() -> IndexMap<String, Character> {
     let deck = |parts: &[(&str, usize)]| parts.iter().flat_map(|(k, n)| std::iter::repeat_n(k.to_string(), *n)).collect::<Vec<_>>();
     let who = |title: &str, hp: i64, deck: Vec<String>, relic: &str, orbs: i64| Character { title: title.to_string(), hp, deck, relics: vec![relic.to_string()], orbs };
     IndexMap::from([
@@ -53,7 +56,7 @@ pub fn CHARACTERS() -> IndexMap<String, Character> {
 }
 
 /// card key -> the character whose card it is.
-pub fn COLORS() -> HashMap<&'static str, &'static str> {
+pub(crate) fn COLORS() -> HashMap<&'static str, &'static str> {
     let mut out = HashMap::new();
     for (who, cards) in [("IRONCLAD", text::ironclad::CARDS()), ("THE_SILENT", text::silent::CARDS()), ("DEFECT", text::defect::CARDS()), ("WATCHER", text::watcher::CARDS())] {
         for k in cards.keys() {
@@ -63,22 +66,121 @@ pub fn COLORS() -> HashMap<&'static str, &'static str> {
     out
 }
 
-pub fn _defs() -> IndexMap<String, Rc<CardDef>> {
+// key  type cost rarity [t]   (type: A S P St Cu; cost: number, X, U = unplayable; rarity: B C U R S = basic, common, uncommon, rare, special)
+const META: &str = "
+STRIKE_R A1Bt DEFEND_R S1B BASH A2Bt
+ANGER A0Ct ARMAMENTS S1C BODY_SLAM A1Ct CLASH A0Ct CLEAVE A1C CLOTHESLINE A2Ct FLEX S0C HAVOC S1C HEADBUTT A1Ct HEAVY_BLADE A2Ct
+IRON_WAVE A1Ct PERFECTED_STRIKE A2Ct POMMEL_STRIKE A1Ct SHRUG_IT_OFF S1C SWORD_BOOMERANG A1C THUNDERCLAP A1C TRUE_GRIT S1C TWIN_STRIKE A1Ct
+WARCRY S0C WILD_STRIKE A1Ct
+BATTLE_TRANCE S0U BLOOD_FOR_BLOOD A4Ut BLOODLETTING S0U BURNING_PACT S1U CARNAGE A2Ut COMBUST P1U DARK_EMBRACE P2U DISARM S1Ut DROPKICK A1Ut
+DUAL_WIELD S1U ENTRENCH S2U EVOLVE P1U FEEL_NO_PAIN P1U FIRE_BREATHING P1U FLAME_BARRIER S2U GHOSTLY_ARMOR S1U HEMOKINESIS A1Ut
+INFERNAL_BLADE S1U INFLAME P1U INTIMIDATE S0U METALLICIZE P1U POWER_THROUGH S1U PUMMEL A1Ut RAGE S0U RAMPAGE A1Ut RECKLESS_CHARGE A0Ut
+RUPTURE P1U SEARING_BLOW A2Ut SECOND_WIND S1U SEEING_RED S1U SENTINEL S1U SEVER_SOUL A2Ut SHOCKWAVE S2U SPOT_WEAKNESS S1Ut UPPERCUT A2Ut
+WHIRLWIND AXU
+BARRICADE P3R BERSERK P0R BLUDGEON A3Rt BRUTALITY P0R CORRUPTION P3R DEMON_FORM P3R DOUBLE_TAP S1R EXHUME S1R FEED A1Rt FIEND_FIRE A2Rt
+IMMOLATE A2R IMPERVIOUS S2R JUGGERNAUT P2R LIMIT_BREAK S1R OFFERING S0R REAPER A2R
+STRIKE_G A1Bt DEFEND_G S1B NEUTRALIZE A0Bt SURVIVOR S1B
+ACROBATICS S1C BACKFLIP S1C BANE A1Ct BLADE_DANCE S1C CLOAK_AND_DAGGER S1C DAGGER_SPRAY A1C DAGGER_THROW A1Ct DEADLY_POISON S1Ct
+DEFLECT S0C DODGE_AND_ROLL S1C FLYING_KNEE A1Ct OUTMANEUVER S1C PIERCING_WAIL S1C POISONED_STAB A1Ct PREPARED S0C QUICK_SLASH A1Ct
+SLICE A0Ct SNEAKY_STRIKE A2Ct SUCKER_PUNCH A1Ct
+ACCURACY P1U ALL_OUT_ATTACK A1U BACKSTAB A0Ut BLUR S1U BOUNCING_FLASK S2U CALCULATED_GAMBLE S0U CALTROPS P1U CATALYST S1Ut CHOKE A2Ut
+CONCENTRATE S0U CRIPPLING_CLOUD S2U DASH A2Ut DISTRACTION S1U ENDLESS_AGONY A0Ut ESCAPE_PLAN S0U EVISCERATE A3Ut EXPERTISE S1U
+FINISHER A1Ut FLECHETTES A1Ut FOOTWORK P1U HEEL_HOOK A1Ut INFINITE_BLADES P1U LEG_SWEEP S2Ut MASTERFUL_STAB A0Ut NOXIOUS_FUMES P1U
+PREDATOR A2Ut REFLEX SUU RIDDLE_WITH_HOLES A2Ut SETUP S1U SKEWER AXUt TACTICIAN SUU TERROR S1Ut WELL_LAID_PLANS P1U
+A_THOUSAND_CUTS P2R ADRENALINE S0R AFTER_IMAGE P1R ALCHEMIZE S1R BULLET_TIME S3R BURST S1R CORPSE_EXPLOSION S2Rt DIE_DIE_DIE A1R
+DOPPELGANGER SXR ENVENOM P2R GLASS_KNIFE A1Rt GRAND_FINALE A0R MALAISE SXRt NIGHTMARE S3R PHANTASMAL_KILLER S1R STORM_OF_STEEL S1R
+TOOLS_OF_THE_TRADE P1R UNLOAD A1Rt WRAITH_FORM P3R
+STRIKE_B A1Bt DEFEND_B S1B ZAP S1B DUALCAST S1B
+BALL_LIGHTNING A1Ct BARRAGE A1Ct BEAM_CELL A0Ct CHARGE_BATTERY S1C CLAW A0Ct COLD_SNAP A1Ct COMPILE_DRIVER A1Ct COOLHEADED S1C
+GO_FOR_THE_EYES A0Ct HOLOGRAM S1C LEAP S1C REBOUND A1Ct RECURSION S1C STACK S1C STEAM_BARRIER S0C STREAMLINE A2Ct SWEEPING_BEAM A1C TURBO S0C
+AGGREGATE S1U AUTO_SHIELDS S1U BLIZZARD A1U BOOT_SEQUENCE S0U BULLSEYE A1Ut CAPACITOR P1U CHAOS S1U CHILL S0U CONSUME S2U DARKNESS S1U
+DEFRAGMENT P1U DOOM_AND_GLOOM A2U DOUBLE_ENERGY S1U EQUILIBRIUM S2U FORCE_FIELD S4U FTL A0Ut FUSION S2U GENETIC_ALGORITHM S1U GLACIER S2U
+HEATSINKS P1U HELLO_WORLD P1U LOOP P1U MELTER A1Ut OVERCLOCK S0U RECYCLE S1U REINFORCED_BODY SXU REPROGRAM S1U RIP_AND_TEAR A1U
+SCRAPE A1Ut SELF_REPAIR P1U SKIM S1U STATIC_DISCHARGE P1U STORM P1U SUNDER A3Ut TEMPEST SXU WHITE_NOISE S1U
+ALL_FOR_ONE A2Rt AMPLIFY S1R BIASED_COGNITION P1R BUFFER P2R CORE_SURGE A1Rt CREATIVE_AI P3R ECHO_FORM P3R ELECTRODYNAMICS P2R FISSION S0R
+HYPERBEAM A2R MACHINE_LEARNING P1R METEOR_STRIKE A5Rt MULTI_CAST SXR RAINBOW S2R REBOOT S0R SEEK S0R THUNDER_STRIKE A3R
+STRIKE_P A1Bt DEFEND_P S1B ERUPTION A2Bt VIGILANCE S2B
+BOWLING_BASH A1Ct CONSECRATE A0C CRESCENDO S1C CRUSH_JOINTS A1Ct CUT_THROUGH_FATE A1Ct EMPTY_BODY S1C EMPTY_FIST A1Ct EVALUATE S1C
+FLURRY_OF_BLOWS A0Ct FLYING_SLEEVES A1Ct FOLLOW_UP A1Ct HALT S0C JUST_LUCKY A0Ct PRESSURE_POINTS S1Ct PROSTRATE S0C PROTECT S2C SASH_WHIP A1Ct
+TRANQUILITY S1C THIRD_EYE S1C
+BATTLE_HYMN P1U CARVE_REALITY A1Ut COLLECT SXU CONCLUDE A1U DECEIVE_REALITY S1U EMPTY_MIND S1U FASTING P2U FEAR_NO_EVIL A1Ut
+FOREIGN_INFLUENCE S0U FORESIGHT P1U INDIGNATION S1U INNER_PEACE S1U LIKE_WATER P1U MEDITATE S1U MENTAL_FORTRESS P1U NIRVANA P1U
+PERSEVERANCE S1U PRAY S1U REACH_HEAVEN A2Ut RUSHDOWN P1U SANCTITY S1U SANDS_OF_TIME A4Ut SIGNATURE_MOVE A2Ut SIMMERING_FURY S1U STUDY P2U
+SWIVEL S2U TALK_TO_THE_HAND A1Ut TANTRUM A1Ut WALLOP A2Ut WAVE_OF_THE_HAND S1U WEAVE A0Ut WHEEL_KICK A2Ut WINDMILL_STRIKE A2Ut WORSHIP S2U
+WREATH_OF_FLAME S1U
+ALPHA S1R BLASPHEMY S1R BRILLIANCE A1Rt CONJURE_BLADE SXR DEUS_EX_MACHINA SUR DEVA_FORM P3R DEVOTION P1R ESTABLISHMENT P1R JUDGMENT S1Rt
+LESSON_LEARNED A2Rt MASTER_REALITY P1R OMNISCIENCE S4R RAGNAROK A3R SCRAWL S1R SPIRIT_SHIELD S2R VAULT S3R WISH S3R
+BANDAGE_UP S0U BLIND S0Ut DARK_SHACKLES S0Ut DEEP_BREATH S0U DISCOVERY S1U DRAMATIC_ENTRANCE A0U ENLIGHTENMENT S0U FINESSE S0U
+FLASH_OF_STEEL A0Ut FORETHOUGHT S0U GOOD_INSTINCTS S0U IMPATIENCE S0U JACK_OF_ALL_TRADES S0U MADNESS S1U MIND_BLAST A2Ut PANACEA S0U
+PANIC_BUTTON S0U PURITY S0U SWIFT_STRIKE A0Ut TRIP S0Ut
+APOTHEOSIS S2R CHRYSALIS S2R HAND_OF_GREED A2Rt MAGNETISM P2R MASTER_OF_STRATEGY S0R MAYHEM P2R METAMORPHOSIS S2R PANACHE P0R
+SADISTIC_NATURE P0R SECRET_TECHNIQUE S0R SECRET_WEAPON S0R THE_BOMB S2R THINKING_AHEAD S0R TRANSMUTATION SXR VIOLENCE S0R
+SHIV A0St MIRACLE S0S SMITE A1St INSIGHT S0S SAFETY S1S THROUGH_VIOLENCE A0St BETA S2S OMEGA P3S EXPUNGER A1St APPARITION S1S
+BITE A1St J_A_X S0S RITUAL_DAGGER A1St
+BURN StUS DAZED StUS SLIMED St1S VOID StUS WOUND StUS
+ASCENDER_S_BANE CuUS CLUMSY CuUS CURSE_OF_THE_BELL CuUS DECAY CuUS DOUBT CuUS INJURY CuUS NECRONOMICURSE CuUS NORMALITY CuUS PAIN CuUS
+PARASITE CuUS PRIDE Cu1S REGRET CuUS SHAME CuUS WRITHE CuUS
+";
+
+fn TYPES(kind: &str) -> &'static str {
+    match kind {
+        "A" => "Attack",
+        "S" => "Skill",
+        "P" => "Power",
+        "St" => "Status",
+        "Cu" => "Curse",
+        _ => panic!("KeyError: {kind}"),
+    }
+}
+
+fn RARITIES(rarity: &str) -> &'static str {
+    match rarity {
+        "B" => "Basic",
+        "C" => "Common",
+        "U" => "Uncommon",
+        "R" => "Rare",
+        "S" => "Event",
+        _ => panic!("KeyError: {rarity}"),
+    }
+}
+
+/// The names `base::title` would get wrong.
+fn NAMES(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "STRIKE_R" | "STRIKE_G" | "STRIKE_B" | "STRIKE_P" => "Strike",
+        "DEFEND_R" | "DEFEND_G" | "DEFEND_B" | "DEFEND_P" => "Defend",
+        "J_A_X" => "J.A.X.",
+        "ASCENDER_S_BANE" => "Ascender's Bane",
+        "A_THOUSAND_CUTS" => "A Thousand Cuts",
+        "FTL" => "FTL",
+        "DIE_DIE_DIE" => "Die Die Die",
+        _ => return None,
+    })
+}
+
+/// A META cost: its digit, -1 for X, -2 for Unplayable.
+#[allow(clippy::expect_used, reason = "META is written above and its pattern lets only a digit, X or U through")]
+fn meta_cost(code: &str) -> i64 {
+    match code {
+        "X" => -1,
+        "U" => -2,
+        n => n.parse().expect("a cost"),
+    }
+}
+
+/// The card table: every card of META with its text from the bot's tables.
+fn _defs() -> IndexMap<String, Rc<CardDef>> {
     let colors = COLORS();
     let mut out = IndexMap::new();
-    for m in crate::re!(r"([A-Z_]+) (St|Cu|[ASP])(\d|X|U)([BCURS])(t?)").captures_iter(sts1_cards::META) {
+    for m in crate::re!(r"([A-Z_]+) (St|Cu|[ASP])(\d|X|U)([BCURS])(t?)").captures_iter(META) {
         let (key, kind, cost, rarity, aimed) = (&m[1], &m[2], &m[3], &m[4], &m[5]);
-        let cost_n: i64 = match cost {
-            "X" => -1,
-            "U" => -2,
-            n => n.parse().expect("a cost"),
-        };
+        let cost_n = meta_cost(cost);
         let (base, up) = text::UPGRADE_COST().get(key).copied().unwrap_or((cost_n, cost_n));
-        let name = match sts1_cards::NAMES(key) {
+        let name = match NAMES(key) {
             Some(name) => name.to_string(),
             None => base::title(&key.replace('_', " ")),
         };
-        let ctype = sts1_cards::TYPES(kind);
+        let ctype = TYPES(kind);
         let color = match colors.get(key) {
             Some(who) => who,
             None => match ctype {
@@ -90,21 +192,24 @@ pub fn _defs() -> IndexMap<String, Rc<CardDef>> {
         let rar = match ctype {
             "Status" => "Status",
             "Curse" => "Curse",
-            _ => sts1_cards::RARITIES(rarity),
+            _ => RARITIES(rarity),
         };
-        out.insert(key.to_string(), Rc::new(CardDef {
-            key: key.to_string(),
-            name: name.clone(),
-            r#type: ctype.to_string(),
-            cost: base,
-            rarity: rar.to_string(),
-            targeted: !aimed.is_empty(),
-            text: text::card_text(key, name.as_str(), false),
-            text_up: text::card_text(key, name.as_str(), true),
-            cost_up: up,
-            color: color.to_string(),
-            ..CardDef::default()
-        }));
+        out.insert(
+            key.to_string(),
+            Rc::new(CardDef {
+                key: key.to_string(),
+                name: name.clone(),
+                r#type: ctype.to_string(),
+                cost: base,
+                rarity: rar.to_string(),
+                targeted: !aimed.is_empty(),
+                text: text::card_text(key, name.as_str(), false),
+                text_up: text::card_text(key, name.as_str(), true),
+                cost_up: up,
+                color: color.to_string(),
+                ..CardDef::default()
+            }),
+        );
     }
     out
 }
@@ -117,16 +222,17 @@ thread_local! {
     static COLORLESS: Pool = Rc::new(CARDS().values().filter(|d| d.color == "COLORLESS" && matches!(d.rarity.as_str(), "Uncommon" | "Rare") && !_NO_SHOP.contains(&d.key.as_str())).cloned().collect());
 }
 
-pub fn CARDS() -> Rc<IndexMap<String, Rc<CardDef>>> {
+fn CARDS() -> Rc<IndexMap<String, Rc<CardDef>>> {
     CARD_TABLE.with(|c| c.clone())
 }
 
-/// `make(key, up=False)`.
-pub fn make(key: &str, up: bool) -> Card {
+/// A new card of the table (`up`: upgraded); a key it lacks is a bug.
+fn make(key: &str, up: bool) -> Card {
     CARD_TABLE.with(|c| Card::new(c.get(key).unwrap_or_else(|| panic!("KeyError: {key}")), up))
 }
 
-pub fn pool(character: &str) -> Pool {
+/// A character's cards that rewards and shops offer (Common, Uncommon and Rare).
+fn pool(character: &str) -> Pool {
     if let Some(p) = POOLS.with(|p| p.borrow().get(character).cloned()) {
         return p;
     }
@@ -135,16 +241,19 @@ pub fn pool(character: &str) -> Pool {
     made
 }
 
-pub fn colorless() -> Pool {
+/// The Colorless cards a shop sells.
+fn colorless() -> Pool {
     COLORLESS.with(|c| c.clone())
 }
 
-pub const _NO_SHOP: &[&str] = &["DISCOVERY", "JACK_OF_ALL_TRADES", "CHRYSALIS", "METAMORPHOSIS", "TRANSMUTATION", "MAGNETISM", "MAYHEM", "THE_BOMB", "VIOLENCE",
-                                "SECRET_TECHNIQUE", "SECRET_WEAPON", "MASTER_OF_STRATEGY", "PURITY", "FORETHOUGHT", "IMPATIENCE"];
+/// Colorless cards no shop sells.
+const _NO_SHOP: &[&str] =
+    &["DISCOVERY", "JACK_OF_ALL_TRADES", "CHRYSALIS", "METAMORPHOSIS", "TRANSMUTATION", "MAGNETISM", "MAYHEM", "THE_BOMB", "VIOLENCE", "SECRET_TECHNIQUE", "SECRET_WEAPON", "MASTER_OF_STRATEGY", "PURITY", "FORETHOUGHT", "IMPATIENCE"];
 
 // ------------------------------------------------------------------ hooks the engine asks for
 
-pub fn EXTRA(f: &mut Fight, _c: &mut Card, _foe: Option<usize>, i: &CardInfo, xs: i64) {
+/// The orbs a card Channels, counted for the cards that read them (Blizzard, Thunder Strike).
+fn EXTRA(f: &mut Fight, _c: &mut Card, _foe: Option<usize>, i: &CardInfo, xs: i64) {
     for _ in 0..xs {
         for kind in &i.channel {
             add(&mut f.pw, &format!("{kind}_CHANNELED"), 1);
@@ -152,7 +261,7 @@ pub fn EXTRA(f: &mut Fight, _c: &mut Card, _foe: Option<usize>, i: &CardInfo, xs
     }
 }
 
-pub fn START(f: &mut Fight) {
+fn START(f: &mut Fight) {
     if f.run.has("CRACKED_CORE") {
         f.channel("LIGHTNING");
     }
@@ -171,7 +280,7 @@ pub fn START(f: &mut Fight) {
     }
 }
 
-pub fn TURN_START(f: &mut Fight) {
+fn TURN_START(f: &mut Fight) {
     if f.run.has("SLAVER_S_COLLAR") && f.kind != "monster" {
         f.energy += 1;
     }
@@ -180,517 +289,29 @@ pub fn TURN_START(f: &mut Fight) {
     }
 }
 
-pub fn TURN_CARDS(f: &mut Fight) {
+/// Creative AI, Hello World and Mayhem: their cards as the turn's draw is done.
+fn TURN_CARDS(f: &mut Fight) {
     let own = pool(&f.run.character);
     for _ in 0..f.pw.val("CREATIVE_AI") {
-        let choices: Vec<&Rc<CardDef>> = own.iter().filter(|d| d.r#type == "Power").collect();
-        let c = Card::new(*f.run.rng.choice(&choices), false);
+        let choices: Vec<Rc<CardDef>> = own.iter().filter(|d| d.r#type == "Power").cloned().collect();
+        let c = Card::new(f.run.rng.choice(&choices), false);
         f.add_card(c, "hand");
     }
     for _ in 0..f.pw.val("HELLO_WORLD") {
-        let choices: Vec<&Rc<CardDef>> = own.iter().filter(|d| d.rarity == "Common").collect();
-        let c = Card::new(*f.run.rng.choice(&choices), false);
+        let choices: Vec<Rc<CardDef>> = own.iter().filter(|d| d.rarity == "Common").cloned().collect();
+        let c = Card::new(f.run.rng.choice(&choices), false);
         f.add_card(c, "hand");
     }
     for _ in 0..f.pw.val("MAYHEM") {
         let at = f.alive().first().copied();
-        sts1_cards::_havoc(f, at);
+        cards::_havoc(f, at);
     }
 }
 
-pub fn TURN_END(_f: &mut Fight) {}
-
-// ------------------------------------------------------------------ relics
-
-pub const COMMON: &[&str] = &["ANCHOR", "BAG_OF_MARBLES", "BAG_OF_PREPARATION", "BLOOD_VIAL", "BRONZE_SCALES", "HAPPY_FLOWER", "LANTERN", "MEAL_TICKET", "NUNCHAKU",
-                              "ODDLY_SMOOTH_STONE", "ORICHALCUM", "PEN_NIB", "POTION_BELT", "PRESERVED_INSECT", "REGAL_PILLOW", "STRAWBERRY", "THE_BOOT",
-                              "TOY_ORNITHOPTER", "VAJRA", "WAR_PAINT", "WHETSTONE", "DREAM_CATCHER", "CERAMIC_FISH", "SMILING_MASK", "MAW_BANK"];
-pub const UNCOMMON: &[&str] = &["KUNAI", "SHURIKEN", "ORNAMENTAL_FAN", "LETTER_OPENER", "MEAT_ON_THE_BONE", "MERCURY_HOURGLASS", "HORN_CLEAT", "PEAR",
-                                "GREMLIN_HORN", "PAPER_PHROG", "MOLTEN_EGG", "TOXIC_EGG", "FROZEN_EGG", "INK_BOTTLE", "QUESTION_CARD", "STRIKE_DUMMY",
-                                "ETERNAL_FEATHER", "SINGING_BOWL"];
-pub const RARE: &[&str] = &["DEAD_BRANCH", "GINGER", "GIRYA", "INCENSE_BURNER", "LIZARD_TAIL", "MANGO", "OLD_COIN", "PEACE_PIPE", "PRAYER_WHEEL", "SHOVEL",
-                            "STONE_CALENDAR", "THREAD_AND_NEEDLE", "TORII", "TUNGSTEN_ROD", "TURNIP", "CALIPERS", "CAPTAIN_S_WHEEL", "FOSSILIZED_HELIX",
-                            "CHARON_S_ASHES", "BIRD_FACED_URN", "MAGIC_FLOWER"];
-pub const BOSS: &[&str] = &["COFFEE_DRIPPER", "CURSED_KEY", "ECTOPLASM", "FUSION_HAMMER", "PHILOSOPHER_S_STONE", "RUNIC_DOME", "SLAVER_S_COLLAR", "SOZU",
-                            "VELVET_CHOKER", "BUSTED_CROWN", "SNECKO_EYE", "RUNIC_PYRAMID", "SACRED_BARK", "BLACK_STAR", "WHITE_BEAST_STATUE", "TINY_HOUSE",
-                            "ASTROLABE", "PANDORA_S_BOX", "CALLING_BELL", "EMPTY_CAGE", "ORRERY"];
-
-pub fn OWN_BOSS(character: &str) -> &'static [&'static str] {
-    match character {
-        "IRONCLAD" => &["BLACK_BLOOD", "MARK_OF_PAIN"],
-        "THE_SILENT" => &["RING_OF_THE_SERPENT"],
-        "DEFECT" => &["FROZEN_CORE", "NUCLEAR_BATTERY", "INSERTER"],
-        "WATCHER" => &["HOLY_WATER", "VIOLET_LOTUS"],
-        _ => panic!("KeyError: {character}"),
-    }
-}
-
-pub const ENERGY: &[&str] = &["COFFEE_DRIPPER", "CURSED_KEY", "ECTOPLASM", "FUSION_HAMMER", "PHILOSOPHER_S_STONE", "RUNIC_DOME", "SOZU", "VELVET_CHOKER",
-                              "BUSTED_CROWN", "MARK_OF_PAIN", "NUCLEAR_BATTERY"];
-
-pub fn REPLACES(rid: &str) -> Option<&'static str> {
-    Some(match rid {
-        "BLACK_BLOOD" => "BURNING_BLOOD",
-        "RING_OF_THE_SERPENT" => "RING_OF_THE_SNAKE",
-        "FROZEN_CORE" => "CRACKED_CORE",
-        "HOLY_WATER" => "PURE_WATER",
-        _ => return None,
-    })
-}
-
-pub fn TEXT(rid: &str) -> Option<&'static str> {
-    Some(match rid {
-        "VELVET_CHOKER" => "Gain 1 Energy at the start of each turn. You cannot play more than 6 cards per turn.",
-        "COFFEE_DRIPPER" => "Gain 1 Energy at the start of each turn. You can no longer Rest at Rest Sites.",
-        "FUSION_HAMMER" => "Gain 1 Energy at the start of each turn. You can no longer Smith at Rest Sites.",
-        "ECTOPLASM" => "Gain 1 Energy at the start of each turn. You can no longer gain Gold.",
-        _ => return potion_tables::RELICS().get(rid).copied(),
-    })
-}
-
-pub fn relic_text(rid: &str) -> String {
-    TEXT(rid).unwrap_or("").to_string()
-}
-
-pub fn relic_pickup(run: &mut Run, rid: &str) {
-    let g = run.game.clone();
-    if ENERGY.contains(&rid) {
-        run.energy += 1;
-    }
-    if let Some(old) = REPLACES(rid) {
-        if let Some(at) = run.relics.iter().position(|r| r == old) {
-            run.relics.remove(at);
-        }
-    }
-    let bump = match rid {
-        "STRAWBERRY" => 7,
-        "PEAR" => 10,
-        "MANGO" => 14,
-        "TINY_HOUSE" => 5,
-        _ => 0,
-    };
-    run.max_hp += bump;
-    run.hp += bump;
-    match rid {
-        "POTION_BELT" => run.potions.extend([None, None]),
-        "OLD_COIN" => run.gold += 300,
-        "WAR_PAINT" | "WHETSTONE" => {
-            let want = if rid == "WAR_PAINT" { "Skill" } else { "Attack" };
-            common::upgrade_random(run, |c| c.r#type() == want, 2);
-        }
-        "EMPTY_CAGE" => {
-            run.remove_one();
-            run.remove_one();
-        }
-        "PANDORA_S_BOX" => {
-            let basics: Vec<Card> = run.deck.iter().filter(|c| c.d.rarity == "Basic" && matches!(c.name().trim_end_matches('+'), "Strike" | "Defend")).cloned().collect();
-            let own = (g.pool)(&run.character);
-            for c in basics {
-                run.take_card(&c);
-                let d = run.rng.choice(&own).clone();
-                run.deck.push(Card::new(&d, false));
-            }
-        }
-        "ASTROLABE" => {
-            let own = (g.pool)(&run.character);
-            for _ in 0..3 {
-                if let Some(c) = run.choose_from_deck("transform", "Choose a card to Transform.", None) {
-                    run.take_card(&c);
-                    let d = run.rng.choice(&own).clone();
-                    run.deck.push(Card::new(&d, true));
-                }
-            }
-        }
-        "CALLING_BELL" => {
-            let curse = if g.CARDS.contains_key("CURSE_OF_THE_BELL") { (g.make)("CURSE_OF_THE_BELL", false) } else { (g.random_curse)(run) };
-            run.deck.push(curse);
-            for _ in 0..3 {
-                let rid = (g.random_relic)(run, false);
-                run.gain_relic(&rid);
-            }
-        }
-        "TINY_HOUSE" => {
-            run.gold += 50;
-            run.upgrade_one();
-            let p = (g.random_potion)(run);
-            run.add_potion(p);
-            let offered = (g.card_choices)(run, "monster");
-            run.card_reward(offered, true);
-        }
-        "ORRERY" => {
-            for _ in 0..5 {
-                let offered = (g.card_choices)(run, "monster");
-                run.card_reward(offered, true);
-            }
-        }
-        _ => {}
-    }
-}
-
-/// `random_relic(run, chest=False)`.
-pub fn random_relic(run: &mut Run, chest: bool) -> String {
-    let r = run.rng.random();
-    let tier: &[&str] = if chest {
-        let size = run.rng.random();
-        if size < 0.5 {
-            if r < 0.75 {
-                COMMON
-            } else {
-                UNCOMMON
-            }
-        } else if size < 0.83 {
-            if r < 0.35 {
-                COMMON
-            } else if r < 0.85 {
-                UNCOMMON
-            } else {
-                RARE
-            }
-        } else if r < 0.75 {
-            UNCOMMON
-        } else {
-            RARE
-        }
-    } else if r < 0.5 {
-        COMMON
-    } else if r < 0.83 {
-        UNCOMMON
-    } else {
-        RARE
-    };
-    let mut left: Vec<&str> = tier.iter().filter(|x| !run.has(x)).copied().collect();
-    if left.is_empty() {
-        left = COMMON.iter().chain(UNCOMMON).chain(RARE).filter(|x| !run.has(x)).copied().collect();
-    }
-    if left.is_empty() {
-        left = vec!["CIRCLET"];
-    }
-    run.rng.choice(&left).to_string()
-}
-
-pub fn random_curse(run: &mut Run) -> Card {
-    make(run.rng.choice(&["REGRET", "DOUBT", "SHAME", "INJURY", "CLUMSY", "DECAY", "WRITHE"]), false)
-}
-
-pub fn random_potion(run: &mut Run) -> Potion {
-    const NOT: [&str; 14] = ["FAIRY_IN_A_BOTTLE", "SMOKE_BOMB", "ENTROPIC_BREW", "ELIXIR", "GAMBLER_S_BREW", "LIQUID_MEMORIES", "SNECKO_OIL", "STANCE_POTION", "AMBROSIA", "BOTTLED_MIRACLE",
-                             "ESSENCE_OF_DARKNESS", "POTION_OF_CAPACITY", "FOCUS_POTION", "CUNNING_POTION"];
-    let mut names: Vec<&str> = potion_tables::POTIONS().keys().filter(|k| !NOT.contains(k)).copied().collect();
-    let own: &[&str] = match run.character.as_str() {
-        "IRONCLAD" => &[],
-        "THE_SILENT" => &["CUNNING_POTION"],
-        "DEFECT" => &["FOCUS_POTION", "ESSENCE_OF_DARKNESS", "POTION_OF_CAPACITY"],
-        "WATCHER" => &["AMBROSIA", "BOTTLED_MIRACLE", "STANCE_POTION"],
-        other => panic!("KeyError: {other}"),
-    };
-    names.extend(own);
-    names.push("FAIRY_IN_A_BOTTLE");
-    let key = *run.rng.choice(&names);
-    Potion::new(key, &base::title(&key.replace("_S_", "'s ").replace('_', " ")), &text::potion_text(key, key), "Common")
-}
-
-// ------------------------------------------------------------------ the run
-
-fn choice(title: &str, text: &str, effect: impl Fn(&mut Run, i64) + 'static) -> Choice {
-    (title.to_string(), text.to_string(), Some(Rc::new(effect)))
-}
-
-/// Neow: three blessings, one of each kind, chosen by the bot's event handler.
-pub fn run_start(run: &mut Run) {
-    let first = match run.rng.choice_index(3) {
-        0 => choice("Remove", "Remove a card from your Deck.", |r, _a| {
-            r.remove_one();
-        }),
-        1 => choice("Upgrade", "Upgrade a card.", |r, _a| {
-            r.upgrade_one();
-        }),
-        _ => choice("Learn", "Choose a card to add to your Deck.", |r, _a| {
-            let offered = card_choices(r, "monster");
-            r.card_reward(offered, false);
-        }),
-    };
-    let second = match run.rng.choice_index(3) {
-        0 => choice("Relic", "Obtain a random common Relic.", |r, _a| {
-            let left: Vec<&str> = COMMON.iter().filter(|x| !r.has(x)).copied().collect();
-            let rid = *r.rng.choice(&left);
-            r.gain_relic(rid);
-        }),
-        1 => choice("Gold", "Gain 100 Gold.", |r, _a| r.gold += 100),
-        _ => choice("Grow", &format!("Gain {} Max HP.", run.max_hp / 10), |r, _a| {
-            r.max_hp += r.max_hp / 10;
-            r.hp += r.max_hp / 11;
-        }),
-    };
-    let third = match run.rng.choice_index(2) {
-        0 => choice("Rare", "Lose all Gold. Choose a Rare card to add to your Deck.", |r, _a| {
-            r.gold = 0;
-            let offered = card_choices(r, "boss");
-            r.card_reward(offered, false);
-        }),
-        _ => choice("Brew", "Obtain 3 random potions.", |r, _a| {
-            for _ in 0..3 {
-                let p = random_potion(r);
-                r.add_potion(p);
-            }
-        }),
-    };
-    _choose(run, vec![first, second, third]);
-}
-
-pub fn _choose(run: &mut Run, options: Vec<Choice>) {
-    let state = common::event_state(run, "NEOW", "Neow", &options, false);
-    let mut pick = 0;
-    for (action, params) in strategy::event(&state, &mut run.mem) {
-        if action == "choose_event_option" {
-            pick = params["index"].as_i64().expect("an index") as usize;
-            break;
-        }
-    }
-    run.digest.push(format!("N{}", options[pick].0.chars().take(2).collect::<String>()));
-    if let Some(effect) = &options[pick].2 {
-        effect(run, 0);
-    }
-}
-
-pub fn act_start(run: &mut Run) {
-    run.fights_in_act = 0;
-}
-
-pub fn make_map(run: &mut Run) -> Nodes {
-    let mut weights = ROOM_WEIGHTS();
-    if run.asc >= 1 {
-        weights["Elite"] *= 1.6;
-    }
-    let mut nodes = common::make_map(&mut run.rng, &weights, 6, 9, common::ROWS);
-    // Act 4 is open (live since 2026-11-25): while the Emerald Key is missing, one elite of each act's map burns and holds it.
-    let elites: Vec<(i64, i64)> = nodes.iter().filter(|(_, n)| n["type"] == "Elite").map(|(k, _)| *k).collect();
-    if run.counters.val("EMERALD") == 0 && !elites.is_empty() {
-        let at = *run.rng.choice(&elites);
-        nodes[&at]["type"] = json!("EmeraldElite");
-    }
-    nodes
-}
-
-/// The burning elite's buff, one of four for the whole group (the game's MonsterRoomElite.applyEmeraldEliteBuff; seen live as
-/// Strength 2, REGEN 3, METALLICIZE +4 and 25% more HP in act 1).
-pub fn burn(run: &mut Run, foes: &mut [Foe]) {
-    let act = run.act;
-    let pick = run.rng.randint(0, 3);
-    for foe in foes.iter_mut() {
-        match pick {
-            0 => _ = add(&mut foe.powers, "STRENGTH", act + 1),
-            1 => (foe.max_hp, foe.hp) = (foe.max_hp + foe.max_hp / 4, foe.hp + foe.max_hp / 4),
-            2 => _ = add(&mut foe.powers, "METALLICIZE", 2 * act + 2),
-            _ => _ = add(&mut foe.powers, "REGEN", 2 * act + 1),
-        }
-    }
-}
-
-pub fn encounter(run: &mut Run, kind: &str) -> Vec<Foe> {
-    let act = run.act;
-    let pool_name = if kind == "monster" {
-        run.fights_in_act += 1;
-        if run.fights_in_act <= sts1_foes::WEAK_FIGHTS(act) {
-            "weak"
-        } else {
-            "strong"
-        }
-    } else {
-        kind
-    };
-    let table = sts1_foes::ENCOUNTERS();
-    let options = &table[&act][pool_name];
-    let recent = &run.recent[run.recent.len().saturating_sub(2)..];
-    let mut fresh: Vec<&sts1_foes::Encounter> = options.iter().filter(|e| !recent.contains(&_name(e))).collect();
-    if fresh.is_empty() {
-        fresh = options.iter().collect();
-    }
-    let choice: sts1_foes::Encounter = if kind == "boss" {
-        if !run.bosses.contains_key(&act) {
-            let drawn = _name(run.rng.choice(options));
-            run.bosses.insert(act, vec![drawn]);
-        }
-        let name = &run.bosses[&act][0];
-        options.iter().find(|e| _name(e) == *name).expect("the act's boss").clone()
-    } else {
-        (*run.rng.choice(&fresh)).clone()
-    };
-    run.recent.push(_name(&choice));
-    let keys: Vec<String> = match &choice {
-        sts1_foes::Encounter::Keys(keys) => keys.iter().map(|k| k.to_string()).collect(),
-        sts1_foes::Encounter::Drawn(_, rule) => rule(&mut run.rng),
-    };
-    let mut foes: Vec<Foe> = keys.iter().enumerate().map(|(n, key)| _new(key, n as i64, run, kind, None)).collect();
-    if sts1_foes::MINIONS(&keys[0]).is_some() {
-        for foe in foes.iter_mut().skip(1) {
-            foe.minion = true;
-        }
-    }
-    if run.counters.val("BURNING") != 0 {
-        run.counters.put("BURNING", 0);
-        burn(run, &mut foes);
-    }
-    foes
-}
-
-/// An encounter's name for the "not the last two again" rule (its id for a drawn one).
-pub fn _name(e: &sts1_foes::Encounter) -> String {
-    match e {
-        sts1_foes::Encounter::Keys(keys) => keys.join("+"),
-        sts1_foes::Encounter::Drawn(name, _) => name.clone(),
-    }
-}
-
-pub fn _hp_mult(run: &Run, kind: &str) -> f64 {
-    let a = run.asc;
-    1.0 + 0.08 * ((kind == "monster" && a >= 7) as i64 + (kind == "elite" && a >= 8) as i64 + (kind == "boss" && a >= 9) as i64) as f64
-}
-
-/// `_new(key, n, run, kind, hp=None)`.
-pub fn _new(key: &str, n: i64, run: &mut Run, kind: &str, hp: Option<i64>) -> Foe {
-    let specs = sts1_foes::S();
-    let spec = specs.get(key).unwrap_or_else(|| panic!("KeyError: {key}"));
-    match hp {
-        Some(hp) => Foe::new(spec, n, hp, 1.0),
-        None => {
-            let hp = run.rng.randint(spec.hp.0, spec.hp.1);
-            Foe::new(spec, n, hp, _hp_mult(run, kind))
-        }
-    }
-}
-
-/// `spawn(key, f, minion=False, hp=None)`.
-pub fn spawn(key: &str, f: &mut Fight, minion: bool, hp: Option<i64>) -> Foe {
-    let key = if key == "GREMLIN" { *f.run.rng.choice(&sts1_foes::GREMLINS) } else { key };
-    let kind = f.kind.clone();
-    let mut foe = _new(key, f.foes.len() as i64, &mut f.run, &kind, hp);
-    foe.minion = minion || foe.minion;
-    foe.mem.set("fight", 1);
-    if let Some(hp) = hp {
-        foe.max_hp = foe.max_hp.max(hp);
-    }
-    foe
-}
-
-pub fn fight_won(run: &mut Run, f: &Fight) {
-    let mut heal = 6 * run.has("BURNING_BLOOD") as i64 + 12 * run.has("BLACK_BLOOD") as i64 + f.pw.val("SELF_REPAIR");
-    if run.has("MEAT_ON_THE_BONE") && run.hp <= run.max_hp / 2 {
-        heal += 12;
-    }
-    run.hp = run.max_hp.min(run.hp + heal);
-    if run.has("MAW_BANK") {
-        run.gold += 12;
-    }
-}
-
-pub fn boss_won(run: &mut Run) {
-    if run.act >= ACTS {
-        return;
-    }
-    let left: Vec<&str> = BOSS.iter().chain(OWN_BOSS(&run.character)).filter(|b| !run.has(b)).copied().collect();
-    let mut offered = run.rng.sample(&left, 3);
-    base::sort_by_key(&mut offered, |r| text::boss_relic_rank(&json!({"id": r, "name": r})));
-    let first = offered[0];
-    run.gain_relic(first);
-    run.digest.push(format!("b{first}"));
-    let offered = card_choices(run, "boss");
-    run.card_reward(offered, true);
-}
-
-pub fn fight_gold(run: &mut Run, kind: &str) -> i64 {
-    if run.has("ECTOPLASM") {
-        return 0;
-    }
-    // (the original builds the dict whole: all three are drawn)
-    let (monster, elite, boss) = (run.rng.randint(10, 20), run.rng.randint(25, 35), run.rng.randint(95, 105));
-    match kind {
-        "monster" => monster,
-        "elite" => elite,
-        "boss" => boss,
-        other => panic!("KeyError: {other}"),
-    }
-}
-
-pub fn card_choices(run: &mut Run, kind: &str) -> Vec<Card> {
-    let n = 3 + run.has("QUESTION_CARD") as i64 - 2 * run.has("BUSTED_CROWN") as i64;
-    let up = match run.act {
-        1 => 0.0,
-        2 => 0.25,
-        _ => 0.5,
-    } * if run.asc >= 12 { 0.5 } else { 1.0 };
-    let odds = CARD_ODDS();
-    let kind = if odds.contains_key(kind) || kind == "boss" { kind } else { "monster" };
-    let own = pool(&run.character);
-    common::offer(run, &own, n.max(1), &odds, kind, up)
-}
-
-pub fn rest_options(run: &mut Run) -> Vec<Value> {
-    let mut opts: Vec<&str> = Vec::new();
-    if !run.has("COFFEE_DRIPPER") {
-        opts.push("rest");
-    }
-    if !run.has("FUSION_HAMMER") {
-        opts.push("smith");
-    }
-    if run.has("GIRYA") && run.counters.val("GIRYA") < 3 {
-        opts.push("lift");
-    }
-    if run.has("PEACE_PIPE") {
-        opts.push("toke");
-    }
-    if run.has("SHOVEL") {
-        opts.push("dig");
-    }
-    if run.has("ETERNAL_FEATHER") {
-        run.hp = run.max_hp.min(run.hp + 3 * (run.deck.len() as i64 / 5));
-    }
-    opts.iter().enumerate().map(|(i, o)| json!({"index": i, "id": o, "name": base::title(o), "is_enabled": true})).collect()
-}
-
-pub fn shop_stock(run: &mut Run) -> Vec<Item> {
-    common::shop_stock(run, &[("Common", 50), ("Uncommon", 75), ("Rare", 150)], 1.2)
-}
-
-pub fn start_hp(run: &Run) -> i64 {
-    if run.asc < 6 {
-        run.max_hp
-    } else {
-        base::trunc(run.max_hp as f64 * 0.9) // (A6: start each run damaged)
-    }
-}
-
-/// The share of missing HP healed on the way to the next act (A5: 75%).
-pub fn boss_heal(run: &Run) -> f64 {
-    if run.asc < 5 {
-        1.0
-    } else {
-        0.75
-    }
-}
-
-pub fn max_hp_penalty(asc: i64, character: &str) -> i64 {
-    if asc >= 14 {
-        if character == "IRONCLAD" {
-            5
-        } else {
-            4
-        }
-    } else {
-        0
-    }
-}
-
-pub fn setup_run(run: &mut Run) {
-    if run.asc >= 10 {
-        run.deck.push(make("ASCENDER_S_BANE", false));
-    }
-    if run.asc >= 11 {
-        run.potions.truncate(2);
-    }
-}
+fn TURN_END(_f: &mut Fight) {}
 
 /// The game as the engine and the run hold it (the original's module `sim.content.sts1`).
-pub fn content() -> Content {
+pub(crate) fn content() -> Content {
     Content {
         KEY,
         ACTS,
@@ -699,48 +320,47 @@ pub fn content() -> Content {
         UNKNOWN_ODDS: UNKNOWN_ODDS(),
         CHARACTERS: CHARACTERS(),
         CARDS: CARDS(),
-        COMMON: COMMON.iter().map(|r| r.to_string()).collect(),
-        UNCOMMON: UNCOMMON.iter().map(|r| r.to_string()).collect(),
-        DAMAGE: sts1_cards::DAMAGE(),
-        PRE: sts1_cards::PRE(),
-        AFTER: sts1_cards::AFTER(),
-        POWER: sts1_cards::POWER(),
-        PLAYABLE: sts1_cards::PLAYABLE(),
-        DRAWN: sts1_cards::DRAWN(),
-        RETAINED: sts1_cards::RETAINED(),
-        X_PLUS: sts1_cards::X_PLUS(),
+        COMMON: run::COMMON.iter().map(|r| r.to_string()).collect(),
+        UNCOMMON: run::UNCOMMON.iter().map(|r| r.to_string()).collect(),
+        DAMAGE: cards::DAMAGE(),
+        PRE: cards::PRE(),
+        AFTER: cards::AFTER(),
+        POWER: cards::POWER(),
+        PLAYABLE: cards::PLAYABLE(),
+        DRAWN: cards::DRAWN(),
+        RETAINED: cards::RETAINED(),
+        X_PLUS: cards::X_PLUS(),
         EXTRA,
         START,
         TURN_START,
         TURN_CARDS,
         TURN_END,
-        ROUND_END: sts1_foes::revive_round,
+        ROUND_END: foes::revive_round,
         POTION_CARD: common::potion_card,
         ON: None,
         make,
         pool,
         colorless,
-        relic_text,
-        relic_pickup,
-        random_relic,
-        random_curse,
-        random_potion,
-        wither: None,
-        setup_run,
-        max_hp_penalty,
-        start_hp,
-        boss_heal,
-        run_start,
-        act_start,
-        make_map,
-        encounter,
-        spawn,
-        fight_won,
-        boss_won,
-        fight_gold,
-        card_choices,
-        rest_options,
-        shop_stock,
+        relic_text: run::relic_text,
+        relic_pickup: run::relic_pickup,
+        random_relic: run::random_relic,
+        random_curse: run::random_curse,
+        random_potion: run::random_potion,
+        setup_run: run::setup_run,
+        max_hp_penalty: run::max_hp_penalty,
+        start_hp: run::start_hp,
+        boss_heal: run::boss_heal,
+        run_start: run::run_start,
+        act_start: run::act_start,
+        make_map: run::make_map,
+        encounter: run::encounter,
+        spawn: run::spawn,
+        fight_won: run::fight_won,
+        boss_won: run::boss_won,
+        fight_gold: run::fight_gold,
+        card_choices: run::card_choices,
+        rest_options: run::rest_options,
+        shop_stock: run::shop_stock,
         event: common::event,
     }
 }

@@ -3,18 +3,37 @@
 use std::sync::LazyLock;
 
 use indexmap::IndexMap;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::battle::{power_amount, Enemy};
-use crate::cards::CardInfo;
 use crate::base::{self, JsonExt};
+use crate::cards::CardInfo;
 
 crate::tunables! {
     /// share of what an Ethereal card does when played that keeping it in the deck is worth, as a lasting effect (x span)
     pub ETHEREAL_KEEP: f64 = 0.3;
 }
 
-#[derive(Clone, Debug, PartialEq, Default)]
+/// An enemy id -> amount table as a JSON object, in its order.
+mod table {
+    use indexmap::IndexMap;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    use crate::base::JsonExt;
+
+    pub fn serialize<S: Serializer>(t: &IndexMap<String, i64>, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_map(t)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<IndexMap<String, i64>, D::Error> {
+        Ok(serde_json::Map::deserialize(d)?.into_iter().map(|(k, n)| (k, n.int())).collect())
+    }
+}
+
+/// The Powers in force that act each time a card is played (0 or empty: not in force). As JSON: every field by name.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Triggers {
     /// Sleight of Flesh: an enemy takes this for each debuff we put on it
     pub per_debuff: i64,
@@ -31,8 +50,10 @@ pub struct Triggers {
     /// Shroud: Block whenever we apply Doom
     pub doom_block: i64,
     /// enemy id -> HP it loses for every card (Strangle)
+    #[serde(with = "table")]
     pub strangle: IndexMap<String, i64>,
     /// enemy id -> Doom it gains for every card (Oblivion)
+    #[serde(with = "table")]
     pub oblivion: IndexMap<String, i64>,
 }
 
@@ -69,6 +90,7 @@ pub fn read(state: &Value) -> Option<Triggers> {
     }
 }
 
+/// No trigger in force.
 pub static NONE: LazyLock<Triggers> = LazyLock::new(Triggers::default);
 
 /// An enemy's debuffs: (vulnerable, vuln_turns, weak, weak_turns, doom, poison).
@@ -91,7 +113,7 @@ pub fn fire(t: &Triggers, c: &CardInfo, foes: &mut [Enemy], before: &[Marks], hi
         gain(e, lost)
     }
 
-    let at_random =|foes: &mut [Enemy], n: i64, through_block: bool, hit: &mut dyn FnMut(&mut Enemy, i64) -> i64, gain: &mut dyn FnMut(&mut Enemy, i64) -> f64| -> f64 {
+    let at_random = |foes: &mut [Enemy], n: i64, through_block: bool, hit: &mut dyn FnMut(&mut Enemy, i64) -> i64, gain: &mut dyn FnMut(&mut Enemy, i64) -> f64| -> f64 {
         if alive.len() == 1 && foes[alive[0]].alive() {
             let e = &mut foes[alive[0]];
             return if through_block {
@@ -183,10 +205,11 @@ pub fn more_doom(c: &CardInfo, e: &Enemy) -> i64 {
     }
 }
 
-pub const BURNS_HAND: [&str; 3] = ["FIEND_FIRE", "SECOND_WIND", "STOKE"]; // "Exhaust your Hand" (Second Wind: all of it that is not an Attack)
-// The first game's Necronomicurse: playable under Blue Candle (1 HP, Exhausted), and back in the hand at once whenever Exhausted;
-// 2026-11-25 20:47 the bot played it over and over, a 0-cost card worth +0.1 to the planner, losing 1 HP each time.
-pub const COMES_BACK: [&str; 1] = ["NECRONOMICURSE"];
+/// "Exhaust your Hand" (Second Wind: all of it that is not an Attack)
+const BURNS_HAND: [&str; 3] = ["FIEND_FIRE", "SECOND_WIND", "STOKE"];
+/// The first game's Necronomicurse: playable under Blue Candle (1 HP, Exhausted), and back in the hand at once whenever Exhausted;
+/// 2026-11-25 20:47 the bot played it over and over, a 0-cost card worth +0.1 to the planner, losing 1 HP each time.
+const COMES_BACK: [&str; 1] = ["NECRONOMICURSE"];
 
 /// Cards the planner must not play here, whatever they seem to offer. Neurosurge puts 3 Doom on us every turn, which kills us once
 /// it reaches our HP: only for a fight that will be over before the Doom adds up, with our HP well above it by then.
@@ -239,7 +262,8 @@ pub static FREE_NEXT: LazyLock<IndexMap<&'static str, &'static str>> = LazyLock:
 pub static SURCHARGE: LazyLock<IndexMap<&'static str, i64>> = LazyLock::new(|| IndexMap::from([("BORROWED_TIME", 1)]));
 /// cards that play the next card of one type an extra time
 pub static ECHO_NEXT: LazyLock<IndexMap<&'static str, &'static str>> = LazyLock::new(|| IndexMap::from([("BURST", "Skill"), ("ONE_TWO_PUNCH", "Attack")]));
-pub const PAYS: [&str; 2] = ["DOUBLE_ENERGY", "BULLET_TIME"]; // cards that pay for others without saying "gain energy" (energy doubled; the hand free)
+/// cards that pay for others without saying "gain energy" (energy doubled; the hand free)
+pub const PAYS: [&str; 2] = ["DOUBLE_ENERGY", "BULLET_TIME"];
 /// cards with no numbers in their text that the planner works out all the same
 pub const READ: [&str; 8] = ["BURST", "ONE_TWO_PUNCH", "DOUBLE_ENERGY", "BULLET_TIME", "CASCADE", "TIMES_UP", "TIME_S_UP", "KI_VERSE"];
 
@@ -248,29 +272,15 @@ mod tests {
     use super::*;
     use crate::cards::parse;
     use crate::fight::battle::testing::*;
-    use crate::fight::battle::{read_enemies, _hit, _progress};
+    use crate::fight::battle::{_hit, _progress, read_enemies};
     use serde_json::json;
 
     fn to_json(t: &Triggers) -> Value {
-        let table = |x: &IndexMap<String, i64>| Value::Object(x.iter().map(|(k, n)| (k.clone(), json!(n))).collect());
-        json!({"per_debuff": t.per_debuff, "per_card": t.per_card, "per_soul": t.per_soul, "card_block": t.card_block, "attack_block": t.attack_block, "costly_block": t.costly_block,
-               "doom_block": t.doom_block, "strangle": table(&t.strangle), "oblivion": table(&t.oblivion)})
+        serde_json::to_value(t).unwrap()
     }
 
     fn from_json(v: &Value) -> Triggers {
-        let table = |x: &Value| x.entries().map(|(k, n)| (k.clone(), n.int())).collect::<IndexMap<String, i64>>();
-        let v = &v["T"];
-        Triggers {
-            per_debuff: v["per_debuff"].int(),
-            per_card: v["per_card"].int(),
-            per_soul: v["per_soul"].int(),
-            card_block: v["card_block"].int(),
-            attack_block: v["attack_block"].int(),
-            costly_block: v["costly_block"].int(),
-            doom_block: v["doom_block"].int(),
-            strangle: table(&v["strangle"]),
-            oblivion: table(&v["oblivion"]),
-        }
+        serde_json::from_value(v["T"].clone()).unwrap()
     }
 
     fn marks_from(v: &Value) -> Vec<Marks> {

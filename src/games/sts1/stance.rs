@@ -9,28 +9,30 @@ use std::sync::LazyLock;
 use indexmap::IndexMap;
 use serde_json::Value;
 
+use crate::base::{self, JsonExt};
 use crate::cards::parse;
 use crate::games::sts1::text::Raw;
-use crate::base::{self, JsonExt};
 
-/// an Attack's damage in each stance, against no stance
-pub static DEALT: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| IndexMap::from([("WRATH", 2.0), ("DIVINITY", 3.0)]));
-/// damage taken from attacks
-pub static TAKEN: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| IndexMap::from([("WRATH", 2.0)]));
+/// damage taken from attacks, by stance (1 for any other)
+pub(crate) static TAKEN: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| IndexMap::from([("WRATH", 2.0)]));
 /// energy for leaving Calm, for entering Divinity
-pub const CALM_EXIT: i64 = 2;
-pub const DIVINITY_ENTRY: i64 = 3;
-pub const CALM_LATER: i64 = 1; // energy next turn counted for a turn ended in Calm (it comes only when she leaves it)
-pub const MANTRA_DIVINITY: i64 = 10; // Mantra that puts her in Divinity, and is used up doing it
-pub const MANTRA_LATER: f64 = 2.0; // points a Mantra short of that is worth (Divinity: 3 energy and Attacks tripled for a turn, about 45, some turns away)
-pub const NEXT_HAND: i64 = 5; // cards a new hand draws
-// A turn ended in Wrath whose doubled blows next turn would kill her if no way out is drawn: points for that chance (the
-// planner's near-kill lines are worth 400). 2026-11-25 17:54: the Watcher ended a Boost turn in Wrath on 31 HP with no
-// Calm card in the deck's next five; the Bronze Automaton's Hyper Beam came to 104.
-pub const WRATH_DEATH: f64 = 400.0;
-pub const STUCK_BLOCK: i64 = 10; // Block a hand with no way out of Wrath still puts up
+pub(crate) const CALM_EXIT: i64 = 2;
+const DIVINITY_ENTRY: i64 = 3;
+/// energy next turn counted for a turn ended in Calm (it comes only when she leaves it)
+pub(crate) const CALM_LATER: i64 = 1;
+/// Mantra that puts her in Divinity, and is used up doing it
+pub(crate) const MANTRA_DIVINITY: i64 = 10;
+/// points a Mantra short of that is worth (Divinity: 3 energy and Attacks tripled for a turn, about 45, some turns away)
+pub(crate) const MANTRA_LATER: f64 = 2.0;
+const NEXT_HAND: i64 = 5; // cards a new hand draws
+/// A turn ended in Wrath whose doubled blows next turn would kill her if no way out is drawn: points for that chance (the
+/// planner's near-kill lines are worth 400). 2026-11-25 17:54: the Watcher ended a Boost turn in Wrath on 31 HP with no
+/// Calm card in the deck's next five; the Bronze Automaton's Hyper Beam came to 104.
+const WRATH_DEATH: f64 = 400.0;
+const STUCK_BLOCK: i64 = 10; // Block a hand with no way out of Wrath still puts up
 
-/// `DEALT.get(stance, 1.0)` (the table's rows, without the lookup: the planner asks for every Attack of every line).
+/// An Attack's damage in a stance, against no stance (a match, not a table lookup: the planner asks for every Attack of
+/// every line).
 #[inline]
 fn _dealt(stance: &str) -> f64 {
     match stance {
@@ -62,7 +64,7 @@ fn _name(stance: &str) -> &'static str {
 }
 
 /// WRATH, CALM, DIVINITY, or "" (no stance: "Neutral", or a game without stances).
-pub fn read<R: Raw + ?Sized>(stance: &R) -> &'static str {
+pub(crate) fn read<R: Raw + ?Sized>(stance: &R) -> &'static str {
     match stance.raw().to_uppercase().as_str() {
         "WRATH" => "WRATH",
         "DIVINITY" => "DIVINITY",
@@ -71,25 +73,27 @@ pub fn read<R: Raw + ?Sized>(stance: &R) -> &'static str {
     }
 }
 
+/// The stance along a line of cards: the one the turn began in, and the one it is in now (as `read` names them).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Stance {
-    pub start: &'static str,
-    pub now: &'static str,
+pub(crate) struct Stance {
+    pub(crate) start: &'static str,
+    pub(crate) now: &'static str,
 }
 
 impl Stance {
-    pub fn new<R: Raw + ?Sized>(start: &R) -> Stance {
+    /// A line not yet begun, in the stance as the game names it.
+    pub(crate) fn new<R: Raw + ?Sized>(start: &R) -> Stance {
         let s = read(start);
         Stance { start: s, now: s }
     }
 
     /// An Attack's damage a hit, from what its text shows (in the stance the turn began in) to the stance now.
-    pub fn deal(&self, per: i64) -> i64 {
+    pub(crate) fn deal(&self, per: i64) -> i64 {
         base::round(per as f64 * _dealt(self.now) / _dealt(self.start))
     }
 
     /// Change to `to` (a card's CardInfo.stance: WRATH, CALM, DIVINITY or EXIT); the energy that gives.
-    pub fn enter(&mut self, to: &str) -> i64 {
+    pub(crate) fn enter(&mut self, to: &str) -> i64 {
         let new = if to == "EXIT" { "" } else { to };
         if to.is_empty() || new == self.now {
             return 0;
@@ -100,11 +104,12 @@ impl Stance {
     }
 
     /// What the enemies' attacks (as their intents show them, in the stance the turn began in) come to now.
-    pub fn taken(&self) -> f64 {
+    pub(crate) fn taken(&self) -> f64 {
         _taken(self.now) / _taken(self.start)
     }
 
-    pub fn later_energy(&self) -> i64 {
+    /// The energy next turn that ending this turn in the stance now is counted for (`CALM_LATER` in Calm).
+    pub(crate) fn later_energy(&self) -> i64 {
         if self.now == "CALM" {
             CALM_LATER
         } else {
@@ -115,7 +120,7 @@ impl Stance {
 
 /// Played, it takes her out of Wrath: into Calm or Divinity, or out of any stance (Inner Peace's "otherwise Enter Calm" too;
 /// not Blasphemy: she dies next turn).
-pub fn leaves_wrath(card: &Value) -> bool {
+fn leaves_wrath(card: &Value) -> bool {
     let info = parse(card);
     let words = card["description"].text();
     (matches!(info.stance.as_str(), "CALM" | "DIVINITY" | "EXIT") || crate::re!(r"(?i)\benter\s+(?:calm|divinity)\b|\bexit\s+your\s+stance\b").is_match(&words)) && !info.deadly
@@ -155,7 +160,7 @@ pub fn stuck_odds(player: &Value, extra: i64) -> f64 {
 /// enemies have attacked), if their usual blows (`blow`, as they are outside Wrath) doubled would get through a hand's Block
 /// (`STUCK_BLOCK`) and kill her. Not the HP a doubled blow takes short of that: in the model runs charging it too lost 1.1
 /// floors a run (act 1 bosses 57 deaths in 533 runs against 37: fights went on longer without Wrath).
-pub fn carry_cost(odds: f64, blow: f64, hp_left: i64, attacks: f64) -> f64 {
+pub(crate) fn carry_cost(odds: f64, blow: f64, hp_left: i64, attacks: f64) -> f64 {
     if odds > 0.0 && blow > 0.0 && 0 < hp_left && hp_left as f64 <= 2.0 * blow - STUCK_BLOCK as f64 {
         odds * attacks * WRATH_DEATH
     } else {
@@ -175,7 +180,6 @@ mod tests {
     #[test]
     fn tables() {
         for s in ["", "WRATH", "CALM", "DIVINITY", "EXIT", "Neutral"] {
-            assert_eq!(_dealt(s), DEALT.get(s).copied().unwrap_or(1.0));
             assert_eq!(_taken(s), TAKEN.get(s).copied().unwrap_or(1.0));
         }
     }

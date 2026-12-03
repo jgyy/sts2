@@ -14,21 +14,22 @@
 //! 2026-11-28: the planner waits out her first two sleeping turns (set-up cards only). Waking her early whenever the hand
 //! beat what the hands to come were likely to deal won 63% of 12,000 fights against 68% for waiting; always on turn 1, 48%.
 
+use anyhow::Result;
 use serde_json::{json, Value};
 
-use crate::scripts::modelfight::{attack, deal, exit_code, face, game_state, hand_cards, hit, knob_setting, mean, out, patched, piles, played, quiet, shuffled, status, table, through, trace_args, turn, under, Face, GameStateArgs, Datum};
 use crate::base::{self, trunc, Random};
+use crate::scripts::modelfight::{attack, deal, exit_code, face, game_state, hand_cards, hit, knob_setting, mean, out, patched, piles, played, quiet, shuffled, status, table, through, trace_args, turn, under, Datum, Face, GameStateArgs};
 
-pub const BOSS_HP: i64 = 233;
-pub const SLEEP: i64 = 3;
+const BOSS_HP: i64 = 233;
+const SLEEP: i64 = 3;
 
 /// (hits, damage a hit, Block gained, kind) for her k-th turn awake (k from 0).
-pub fn intent(k: i64, st: i64) -> (i64, i64, i64, &'static str) {
+fn intent(k: i64, st: i64) -> (i64, i64, i64, &'static str) {
     [(1, 19 + st, 0, "Attack"), (2, 9 + st, 0, "Attack"), (1, 12 + st, 14, "Attack+Defend"), (0, 0, 0, "Debuff+Buff")][(k % 4) as usize]
 }
 
 /// kind: (id, name, type, cost, text, target); `d` after our Strength or Dexterity
-pub fn CARDS(c: char, d: i64) -> Face {
+fn CARDS(c: char, d: i64) -> Face {
     match c {
         'A' => face("STRIKE_R", "Strike", "Attack", 1, &format!("Deal {} damage.", d.max(0)), "AnyEnemy"),
         'H' => face("HEAVY", "Heavy Blow", "Attack", 2, &format!("Deal {} damage.", d.max(0)), "AnyEnemy"),
@@ -41,7 +42,7 @@ pub fn CARDS(c: char, d: i64) -> Face {
 }
 
 /// (the original-style defaults: maxhp 77, no trace.) Returns (won, HP left: ours or hers, rounds, the round she woke in).
-pub fn fight(spec: &[i64], rng: &mut Random, maxhp: i64, trace: bool) -> Datum {
+fn fight(spec: &[i64], rng: &mut Random, maxhp: i64, trace: bool) -> Datum {
     let (da, db, energy, size) = (spec[0], spec[1], spec[8], spec[9]);
     let (mut draw, mut disc, mut hp) = (shuffled(rng, "ABHTPF", &spec[2..8]), Vec::new(), maxhp);
     let (mut boss_hp, mut boss_st, mut st, mut dex) = (BOSS_HP, 0, 0, 0);
@@ -165,25 +166,19 @@ pub fn fight(spec: &[i64], rng: &mut Random, maxhp: i64, trace: bool) -> Datum {
     Datum::Tuple(vec![Datum::Bool(false), Datum::Int(boss_hp), Datum::Int(30), Datum::Int(woke)])
 }
 
-pub fn run(arm: &str, spec: &[i64], n: i64, seed: i64) -> Result<Datum, String> {
+/// `n` fights of the deck `spec` under the arm, from `seed`: a row of the table (its first two columns the arm and the deck).
+fn run(arm: &str, spec: &[i64], n: i64, seed: i64) -> Result<Datum> {
     let res = under(|| patched(arm, &knob_setting), || played(|spec: &[i64], rng| fight(spec, rng, 77, false), spec, n, seed))?;
     let lost: Vec<Datum> = res.iter().filter(|r| !r.at(0).truthy()).cloned().collect();
     Ok(Datum::Tuple(vec![Datum::str(arm), Datum::ints(spec), Datum::Float(mean(&res, 0)), Datum::Float(if lost.is_empty() { 0.0 } else { mean(&lost, 1) }), Datum::Float(mean(&res, 2)), Datum::Float(mean(&res, 3))]))
 }
 
 /// damage, Block, Strikes, Defends, heavy, twin, Inflame, dead, energy, hand size (tuned until the planner wins 15-85%)
-pub fn DECKS() -> Vec<Vec<i64>> {
-    vec![
-        vec![11, 8, 5, 5, 2, 2, 0, 1, 3, 5],
-        vec![12, 8, 5, 5, 2, 2, 0, 1, 3, 5],
-        vec![10, 8, 5, 5, 1, 1, 2, 1, 3, 5],
-        vec![12, 9, 4, 6, 3, 3, 1, 2, 3, 5],
-        vec![10, 8, 5, 4, 3, 3, 1, 0, 3, 5],
-        vec![13, 9, 6, 7, 2, 2, 1, 3, 3, 5],
-    ]
+fn DECKS() -> Vec<Vec<i64>> {
+    vec![vec![11, 8, 5, 5, 2, 2, 0, 1, 3, 5], vec![12, 8, 5, 5, 2, 2, 0, 1, 3, 5], vec![10, 8, 5, 5, 1, 1, 2, 1, 3, 5], vec![12, 9, 4, 6, 3, 3, 1, 2, 3, 5], vec![10, 8, 5, 4, 3, 3, 1, 0, 3, 5], vec![13, 9, 6, 7, 2, 2, 1, 3, 3, 5]]
 }
 
-fn script(args: &[String]) -> Result<(), String> {
+fn script(args: &[String]) -> Result<()> {
     quiet();
     let decks = DECKS();
     if args.first().map(String::as_str) == Some("trace") {
@@ -203,6 +198,7 @@ fn script(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub fn main(args: Vec<String>) -> i32 {
+/// `scripts bosses/matriarchfight ARGS...`: 0, or 1 with the error on stderr.
+pub(crate) fn main(args: Vec<String>) -> i32 {
     exit_code(script(&args))
 }

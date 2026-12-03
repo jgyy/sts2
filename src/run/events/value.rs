@@ -9,68 +9,81 @@ use std::sync::LazyLock;
 use indexmap::IndexMap;
 use serde_json::{json, Value};
 
-use crate::cards::{_card_key, deck_value, is_basic, parse};
+use super::ACT3_HP;
 use crate::base::{self, JsonExt};
+use crate::cards::{deck_value, is_basic, parse};
 
-pub const RELIC: f64 = 6.0;
-pub const POTION: f64 = 1.5;
-pub const CARD_REWARD: f64 = 1.2; // a card reward of three, the best one taken (or none)
-pub const UPGRADE: f64 = 4.0; // an upgrade of our choosing (the best card for it)
-pub const RANDOM_UPGRADE: f64 = 2.0; // one at random (as often a card we hardly play)
-pub const ACT3_HP: f64 = 1.6; // a point of HP given up in act 3 is dearer (the last boss is won from full HP)
-/// points a gold: shops left to spend it in (a relic is about 200 gold, a removal 100)
-pub static GOLD_RATE: LazyLock<IndexMap<i64, f64>> = LazyLock::new(|| IndexMap::from([(1, 1.0 / 40.0), (2, 1.0 / 45.0), (3, 1.0 / 70.0)]));
-pub const GOLD_FULL: i64 = 300; // gold past this is worth half as much: there is only so much on a shelf
-pub const FIGHTS_PER_FLOOR: f64 = 0.55; // combats a floor, on the way to the last boss
-pub static LAST_FLOOR: LazyLock<IndexMap<&'static str, i64>> = LazyLock::new(|| IndexMap::from([("sts2", 48), ("sts1", 50)]));
+/// A relic.
+pub(super) const RELIC: f64 = 6.0;
+/// A potion.
+pub(super) const POTION: f64 = 1.5;
+/// A card reward of three, the best one taken (or none).
+pub(super) const CARD_REWARD: f64 = 1.2;
+/// An upgrade of our choosing (the best card for it).
+pub(super) const UPGRADE: f64 = 4.0;
+/// An upgrade at random (as often a card we hardly play).
+const RANDOM_UPGRADE: f64 = 2.0;
+/// Act -> points a gold: shops left to spend it in (a relic is about 200 gold, a removal 100).
+static GOLD_RATE: LazyLock<IndexMap<i64, f64>> = LazyLock::new(|| IndexMap::from([(1, 1.0 / 40.0), (2, 1.0 / 45.0), (3, 1.0 / 70.0)]));
+/// Gold past this is worth half as much: there is only so much on a shelf.
+const GOLD_FULL: i64 = 300;
+/// Combats a floor, on the way to the last boss.
+const FIGHTS_PER_FLOOR: f64 = 0.55;
+/// Game -> the last boss's floor.
+static LAST_FLOOR: LazyLock<IndexMap<&'static str, i64>> = LazyLock::new(|| IndexMap::from([("sts2", 48), ("sts1", 50)]));
 
 /// Curses and the like by what they cost in the deck (the generic scorer's table, events._CURSES, uses the same numbers).
 #[rustfmt::skip]
-pub static CURSE: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| IndexMap::from([
+pub(super) static CURSE: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| IndexMap::from([
     ("ascenders bane", 1.5), ("clumsy", 1.5), ("guilty", 1.0), ("poor sleep", 6.0), ("folly", 3.0), ("spore mind", 2.5), ("injury", 3.0), ("debt", 4.0), ("decay", 4.5),
     ("doubt", 4.5), ("shame", 4.5), ("greed", 5.0), ("curse of the bell", 5.0), ("regret", 5.0), ("writhe", 5.0), ("normality", 8.0), ("enthralled", 8.0),
     ("bad luck", 10.0), ("pain", 5.0), ("parasite", 4.0), ("necronomicurse", 6.0), ("pride", 4.0), ("wound", 2.0), ("dazed", 1.5), ("burn", 2.5), ("void", 3.0),
     ("slimed", 1.0), ("soot", 3.0), ("infection", 3.5),
 ]));
-/// never removed
-pub static ETERNAL: LazyLock<HashSet<&'static str>> =
-    LazyLock::new(|| HashSet::from(["ascenders bane", "greed", "curse of the bell", "folly", "bad luck", "enthralled", "necronomicurse"]));
-pub const RANDOM_CURSE: f64 = 4.5; // "Add a random Curse": the mean of what can come
+/// Curses never removed.
+pub(super) static ETERNAL: LazyLock<HashSet<&'static str>> = LazyLock::new(|| HashSet::from(["ascenders bane", "greed", "curse of the bell", "folly", "bad luck", "enthralled", "necronomicurse"]));
+/// "Add a random Curse": the mean of what can come.
+pub(super) const RANDOM_CURSE: f64 = 4.5;
 
 crate::defaults! {
-    /// The run as an event sees it.
+    /// The run as an event sees it. (`hp` and `max_hp` have no default in the original: every caller gives them.)
     #[derive(Clone, Debug, PartialEq)]
     pub struct Ctx {
-        pub hp: i64,
-        pub max_hp: i64,
-        pub gold: i64,
-        pub act: i64 = 1,
-        pub floor: i64 = 1,
-        pub deck: Vec<Value>, // card dicts (strategy.Memory.deck)
-        pub relics: Vec<Value>,
-        pub potions: Vec<Value>,
-        pub slots: i64 = 3, // potion slots
-        pub character: String,
-        pub game: String = "sts2".to_string(),
-        pub bled: i64,                // HP this event has taken already
-        pub keys: Option<Vec<Value>>, // the first game's keys, once act 4 is open
+        pub(super) hp: i64,
+        pub(super) max_hp: i64,
+        pub(super) gold: i64,
+        pub(super) act: i64 = 1,
+        pub(super) floor: i64 = 1,
+        /// Our cards (`Memory.deck`).
+        pub(super) deck: Vec<Value>,
+        pub(super) relics: Vec<Value>,
+        pub(super) potions: Vec<Value>,
+        /// Potion slots.
+        pub(super) slots: i64 = 3,
+        pub(super) character: String,
+        /// "sts2" or "sts1".
+        pub(super) game: String = "sts2".to_string(),
+        /// HP this event has taken already.
+        pub(super) bled: i64,
+        /// The first game's keys, once act 4 is open.
+        pub(super) keys: Option<Vec<Value>>,
     }
 }
 
-/// (`hp` and `max_hp` have no default in the original: every caller gives them.)
-
 impl Ctx {
-    pub fn free_slots(&self) -> i64 {
+    /// Empty potion slots.
+    pub(super) fn free_slots(&self) -> i64 {
         (self.slots - self.potions.len() as i64).max(0)
     }
 
-    pub fn fights_left(&self) -> f64 {
+    /// Ordinary fights left in the run (at least 1).
+    pub(super) fn fights_left(&self) -> f64 {
         ((LAST_FLOOR.get(self.game.as_str()).copied().unwrap_or(48) - self.floor) as f64 * FIGHTS_PER_FLOOR).max(1.0)
     }
 }
 
 /// A card as the helpers take it: its dict, or only its name (the original's `card: dict | str`).
-pub trait CardOrName {
+pub(super) trait CardOrName {
     /// The name, when this is a name and not a card's dict.
     fn as_name(&self) -> Option<&str>;
     /// The card's dict (`{"name": card}` for a name).
@@ -116,17 +129,18 @@ impl<T: CardOrName + ?Sized> CardOrName for &T {
     }
 }
 
-pub fn num(pattern: &str, text: &str, default: i64) -> i64 {
-    match base::re::cached_i(pattern).captures(text) {
-        Some(m) => {
-            let digits = m.get(1).map(|g| g.as_str()).unwrap_or("");
-            digits.parse().unwrap_or_else(|_| panic!("invalid literal for int() with base 10: {}", base::str_repr(digits)))
-        }
+/// The number in group 1 of `pattern` (case-insensitive) in `text`, or `default` where the pattern is not found. Every
+/// pattern's group 1 is `(\d+)`, so the only number that does not parse is one past `i64`: as good as unbounded, it counts
+/// as `i64::MAX`.
+pub(super) fn num(pattern: &str, text: &str, default: i64) -> i64 {
+    match base::re::cached_i(pattern).captures(text).and_then(|m| m.get(1)) {
+        Some(digits) => digits.as_str().parse().unwrap_or(i64::MAX),
         None => default,
     }
 }
 
-pub fn name_of<C: CardOrName + ?Sized>(card: &C) -> String {
+/// A card's name as the tables key it: lower case, letters, spaces and nothing else ("Ascender's Bane" -> "ascenders bane").
+pub(super) fn name_of<C: CardOrName + ?Sized>(card: &C) -> String {
     let raw = match card.as_name() {
         Some(name) => name.to_string(),
         None => {
@@ -137,12 +151,13 @@ pub fn name_of<C: CardOrName + ?Sized>(card: &C) -> String {
     crate::re!(r"[^a-z' ]").replace_all(&raw.to_lowercase().replace('_', " "), "").replace('\'', "").trim().to_string()
 }
 
-pub fn is_curse(card: &Value) -> bool {
+/// A Curse or Status card, or one the CURSE table names.
+pub(super) fn is_curse(card: &Value) -> bool {
     matches!(base::str_of(&card["type"]).as_str(), "Curse" | "Status") || CURSE.contains_key(name_of(card).as_str())
 }
 
 /// HP given up: dear as a share of what is left, dearer in act 3, the end of the run if it is all of it.
-pub fn hp_cost(loss: i64, ctx: &Ctx) -> f64 {
+pub(super) fn hp_cost(loss: i64, ctx: &Ctx) -> f64 {
     if loss <= 0 {
         return 0.0;
     }
@@ -152,40 +167,46 @@ pub fn hp_cost(loss: i64, ctx: &Ctx) -> f64 {
     12.0 * loss as f64 / ctx.hp.max(1) as f64 * (if ctx.act >= 3 { ACT3_HP } else { 1.0 })
 }
 
-pub fn heal(amount: i64, ctx: &Ctx) -> f64 {
+/// A heal: what it gives back of the HP missing, as a share of Max HP.
+pub(super) fn heal(amount: i64, ctx: &Ctx) -> f64 {
     12.0 * amount.max(0).min((ctx.max_hp - ctx.hp).max(0)) as f64 / ctx.max_hp.max(1) as f64
 }
 
-pub fn max_hp_gain(n: i64) -> f64 {
+/// Max HP gained (worth less past 17).
+pub(super) fn max_hp_gain(n: i64) -> f64 {
     0.35 * n.min(17) as f64 + 0.2 * (n - 17).max(0) as f64
 }
 
-pub fn max_hp_loss(n: i64, ctx: &Ctx) -> f64 {
+/// Max HP lost, by its share of Max HP (a quarter or more is ruinous).
+pub(super) fn max_hp_loss(n: i64, ctx: &Ctx) -> f64 {
     let share = n as f64 / ctx.max_hp.max(1) as f64;
     1.5 + 60.0 * share + (if share >= 0.25 { 1000.0 } else { 0.0 })
 }
 
-pub fn _gold_curve(g: f64, rate: f64) -> f64 {
+/// Points for holding `g` gold at `rate` points a gold (half rate past GOLD_FULL).
+fn _gold_curve(g: f64, rate: f64) -> f64 {
     rate * g.min(GOLD_FULL as f64) + rate / 2.0 * (g - GOLD_FULL as f64).max(0.0)
 }
 
 /// Gold gained (or paid, negative): what it adds to what we hold, by the shops left to spend it in.
-pub fn gold(change: i64, ctx: &Ctx) -> f64 {
+pub(super) fn gold(change: i64, ctx: &Ctx) -> f64 {
     let rate = GOLD_RATE.get(&ctx.act.min(3)).copied().unwrap_or(GOLD_RATE[&3]);
     let have = ctx.gold.max(0);
     _gold_curve((have + change).max(0) as f64, rate) - _gold_curve(have as f64, rate)
 }
 
-pub fn curse(name: &str) -> f64 {
+/// What a curse received costs (RANDOM_CURSE for one not in the table).
+pub(super) fn curse(name: &str) -> f64 {
     CURSE.get(name_of(name).as_str()).copied().unwrap_or(RANDOM_CURSE)
 }
 
 /// What a card adds to the deck (0 for an average one): its rating less what an average pick is worth.
-pub fn card_worth<C: CardOrName + ?Sized>(card: &C) -> f64 {
+pub(super) fn card_worth<C: CardOrName + ?Sized>(card: &C) -> f64 {
     0.5 * (deck_value(&card.as_card()) - 3.0)
 }
 
-pub fn _removal_value(card: &Value) -> f64 {
+/// What removing this card from the deck is worth: much for a curse that can go, a Strike or Defend, little for a good card.
+fn _removal_value(card: &Value) -> f64 {
     if is_curse(card) {
         let name = name_of(card);
         return if ETERNAL.contains(name.as_str()) { 0.0 } else { curse(&name) + 1.0 };
@@ -210,7 +231,7 @@ fn _dearest(ctx: &Ctx, n: i64) -> (Vec<f64>, usize) {
 }
 
 /// Removing the n cards the deck is best without (a curse first, then Strikes, then Defends).
-pub fn removals(ctx: &Ctx, n: i64) -> f64 {
+pub(super) fn removals(ctx: &Ctx, n: i64) -> f64 {
     let (worths, len) = _dearest(ctx, n);
     if len == 0 {
         return 3.5 * n as f64; // (nothing known of the deck: a Strike's worth)
@@ -219,29 +240,31 @@ pub fn removals(ctx: &Ctx, n: i64) -> f64 {
 }
 
 /// Transforming the n cards we choose: each goes (as a removal) and a random card of ours comes.
-pub fn transforms(ctx: &Ctx, n: i64) -> f64 {
+pub(super) fn transforms(ctx: &Ctx, n: i64) -> f64 {
     if ctx.deck.is_empty() {
         return 2.5 * n as f64;
     }
     base::fsum(_dearest(ctx, n).0.into_iter().map(|w| (w - 1.5).max(1.0)))
 }
 
-pub fn upgrades_left(ctx: &Ctx) -> i64 {
+/// Cards in the deck that could still be upgraded.
+fn upgrades_left(ctx: &Ctx) -> i64 {
     ctx.deck.iter().filter(|c| !is_curse(c) && !c["name"].text().ends_with('+') && !c["is_upgraded"].truthy()).count() as i64
 }
 
-pub fn random_upgrades(n: i64, ctx: &Ctx) -> f64 {
+/// Upgrading n cards at random (no more than the deck has left to upgrade).
+pub(super) fn random_upgrades(n: i64, ctx: &Ctx) -> f64 {
     let left = if ctx.deck.is_empty() { 10 } else { upgrades_left(ctx) };
     RANDOM_UPGRADE * n.min(left) as f64
 }
 
 /// Potions on a belt with room for them (the rest are mostly lost: at best one pushes out a weaker one we hold).
-pub fn potions_gained(n: i64, ctx: &Ctx, each: f64) -> f64 {
+pub(super) fn potions_gained(n: i64, ctx: &Ctx, each: f64) -> f64 {
     each * n.min(ctx.free_slots()) as f64 + 0.1 * (n - ctx.free_slots()).max(0) as f64
 }
 
 /// Card sorts in the deck: Strikes, Defends (basic), Powers, attacks, Block cards, big attacks.
-pub fn counts(ctx: &Ctx) -> IndexMap<&'static str, i64> {
+pub(super) fn counts(ctx: &Ctx) -> IndexMap<&'static str, i64> {
     let mut out = IndexMap::from([("strikes", 0), ("defends", 0), ("powers", 0), ("attacks", 0), ("blocks", 0), ("big_attacks", 0), ("basics", 0)]);
     for c in &ctx.deck {
         let (n, info) = (name_of(c), parse(c));
@@ -255,10 +278,6 @@ pub fn counts(ctx: &Ctx) -> IndexMap<&'static str, i64> {
         out["big_attacks"] += (info.total_damage() >= 10 && info.cost >= 1) as i64;
     }
     out
-}
-
-pub fn card_key<C: CardOrName + ?Sized>(card: &C) -> String {
-    _card_key(&card.as_card())
 }
 
 #[cfg(test)]
@@ -313,15 +332,13 @@ mod tests {
                 assert_eq!(is_curse(card), row["curse"].as_bool().unwrap(), "{why}");
                 assert_eq!(card_worth(card), row["worth"].as_f64().unwrap(), "{why}");
                 assert_eq!(_removal_value(card), row["removal"].as_f64().unwrap(), "{why}");
-                assert_eq!(card_key(card), row["key"].s(), "{why}");
-                checked += 5;
+                checked += 4;
             }
             for row in g["names"][game].list() {
                 let name = row[0].s();
                 assert_eq!(card_worth(name), row[1].as_f64().unwrap(), "{game} card_worth {name:?}");
                 assert_eq!(card_worth(&name.to_string()), row[1].as_f64().unwrap());
-                assert_eq!(card_key(name), row[2].s(), "{game} card_key {name:?}");
-                checked += 2;
+                checked += 1;
             }
         }
         for row in g["ctxs"].list() {

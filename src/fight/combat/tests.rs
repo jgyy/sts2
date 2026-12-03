@@ -2,18 +2,12 @@
 
 use super::testing::*;
 use super::*;
+use crate::fight::battle::testing::enemy;
 
 #[test]
 fn golden_choose_card() {
     let g = golden();
-    let cases = rows(
-        &[
-            include_str!("../../../tests/golden/combat/choose0.json"),
-            include_str!("../../../tests/golden/combat/choose1.json"),
-            include_str!("../../../tests/golden/combat/choose2.json"),
-        ],
-        "choose",
-    );
+    let cases = rows(&[include_str!("../../../tests/golden/combat/choose0.json"), include_str!("../../../tests/golden/combat/choose1.json"), include_str!("../../../tests/golden/combat/choose2.json")], "choose");
     assert!(cases.len() >= 3000, "{} cases", cases.len());
     let (mut played, mut bad) = (0, Vec::new());
     for (n, rec) in cases.iter().enumerate() {
@@ -64,7 +58,7 @@ fn golden_simulate() {
     for (n, rec) in cases.iter().enumerate() {
         let _env = g.env(&rec["env"]);
         let line = g.line(&rec["line"]).unwrap();
-        let foes: Vec<Enemy> = rec["foes"].list().iter().map(Enemy::from_json).collect();
+        let foes: Vec<Enemy> = rec["foes"].list().iter().map(enemy).collect();
         let before = foes.clone();
         let got = simulate(&line, &foes, args(&rec["kw"]));
         assert_eq!(foes, before);
@@ -110,25 +104,25 @@ fn golden_small() {
         *seen.entry(rec["f"].s().to_string()).or_default() += 1;
         match rec["f"].s() {
             "_orb_damage" => {
-                let mut foes: Vec<Enemy> = a[2].list().iter().map(Enemy::from_json).collect();
+                let mut foes: Vec<Enemy> = a[2].list().iter().map(enemy).collect();
                 let got = _orb_damage(a[0].s(), a[1].int(), &mut foes, a[3].float(), a[4].float());
                 assert_eq!(json!(got), rec["r"], "case {n}: {rec}");
-                assert_eq!(foes, m[2].list().iter().map(Enemy::from_json).collect::<Vec<_>>(), "case {n}");
+                assert_eq!(foes, m[2].list().iter().map(enemy).collect::<Vec<_>>(), "case {n}");
             }
             "_debuff" => {
-                let mut e = Enemy::from_json(&a[0]);
+                let mut e = enemy(&a[0]);
                 _debuff(&mut e, &g.cards[a[1].int() as usize], a[2].int());
-                assert_eq!(e, Enemy::from_json(&m[0]), "case {n}: {rec}");
+                assert_eq!(e, enemy(&m[0]), "case {n}: {rec}");
             }
             "_expose" => {
-                let mut e = Enemy::from_json(&a[0]);
+                let mut e = enemy(&a[0]);
                 _expose(&mut e, a[1].int());
-                assert_eq!(e, Enemy::from_json(&m[0]), "case {n}: {rec}");
+                assert_eq!(e, enemy(&m[0]), "case {n}: {rec}");
             }
             "_weaken" => {
-                let mut e = Enemy::from_json(&a[0]);
+                let mut e = enemy(&a[0]);
                 _weaken(&mut e, a[1].int());
-                assert_eq!(e, Enemy::from_json(&m[0]), "case {n}: {rec}");
+                assert_eq!(e, enemy(&m[0]), "case {n}: {rec}");
             }
             other => panic!("no function {other}"),
         }

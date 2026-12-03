@@ -11,8 +11,7 @@ use serde_json::{json, Map, Value};
 use crate::cards::{parse, CardInfo};
 
 /// The keywords a card can also carry in its text ("Exhaust.", "Ethereal. ..."): `_KEYWORD[k]` of the original.
-#[allow(non_snake_case)]
-pub fn _KEYWORD(keyword: &str) -> Option<&'static Regex> {
+fn _KEYWORD(keyword: &str) -> Option<&'static Regex> {
     // (the original's `$` also matches before a last newline: `\n?\z`)
     Some(match keyword {
         "Exhaust" => crate::re!(r"(?i)(?:^|[.!]\s*)Exhaust(?:\.|\n?\z)"),
@@ -24,37 +23,46 @@ pub fn _KEYWORD(keyword: &str) -> Option<&'static Regex> {
     })
 }
 
-#[allow(non_snake_case)]
-pub fn _DEAL() -> &'static Regex {
+/// "Deal N damage", for the number shown.
+fn _DEAL() -> &'static Regex {
     crate::re!(r"(?i)\b(deal)\s+\d+\s+damage")
 }
 
-#[allow(non_snake_case)]
-pub fn _DEAL_EQUAL() -> &'static Regex {
+/// "Deal damage equal to ...", shown as a number once it is known.
+fn _DEAL_EQUAL() -> &'static Regex {
     crate::re!(r"(?i)\bdeal\s+damage\s+equal\s+to\s+[^.]*")
 }
 
-#[allow(non_snake_case)]
-pub fn _BLOCK() -> &'static Regex {
+/// "Gain N Block", for the number shown.
+fn _BLOCK() -> &'static Regex {
     crate::re!(r"(?i)\b(gain)\s+\d+\s+block")
 }
 
+/// A card as a game's tables define it, plain and upgraded.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct CardDef {
-    pub key: String, // the tables' key, also the card's id: POMMEL_STRIKE
-    pub name: String,
-    pub r#type: String, // Attack, Skill, Power, Status, Curse
-    pub cost: i64,      // -1: X; -2: unplayable
-    pub rarity: String, // Basic, Common, Uncommon, Rare, Event, Status, Curse
-    pub targeted: bool,
-    pub text: String,
-    pub text_up: String,
-    pub cost_up: i64,
-    pub color: String, // the character whose pool it is in, or COLORLESS, STATUS, CURSE
-    pub star_cost: Option<i64>,
-    pub star_cost_up: Option<i64>,
-    pub keywords: Vec<String>, // (Slay the Spire 2 lists Exhaust, Ethereal, Retain, Innate, Sly ... apart from the text)
-    pub keywords_up: Vec<String>,
+    /// The tables' key, also the card's id: POMMEL_STRIKE.
+    pub(crate) key: String,
+    pub(crate) name: String,
+    /// Attack, Skill, Power, Status, Curse.
+    pub(crate) r#type: String,
+    /// -1: X; -2: unplayable.
+    pub(crate) cost: i64,
+    /// Basic, Common, Uncommon, Rare, Event, Status, Curse.
+    pub(crate) rarity: String,
+    /// It is played on one enemy.
+    pub(crate) targeted: bool,
+    pub(crate) text: String,
+    pub(crate) text_up: String,
+    pub(crate) cost_up: i64,
+    /// The character whose pool it is in, or COLORLESS, STATUS, CURSE.
+    pub(crate) color: String,
+    /// Slay the Spire 2's Stars it costs, if any.
+    pub(crate) star_cost: Option<i64>,
+    pub(crate) star_cost_up: Option<i64>,
+    /// Slay the Spire 2 lists Exhaust, Ethereal, Retain, Innate, Sly ... apart from the text.
+    pub(crate) keywords: Vec<String>,
+    pub(crate) keywords_up: Vec<String>,
 }
 
 /// (What tells two definitions apart nearly always; equality looks at every field.)
@@ -74,7 +82,7 @@ thread_local! {
 }
 
 /// What the card's printed text says (base numbers: the engine adds Strength and the rest itself).
-pub fn info_of(d: &CardDef, up: bool) -> Rc<CardInfo> {
+fn info_of(d: &CardDef, up: bool) -> Rc<CardInfo> {
     if let Some(info) = INFO.with(|m| m.borrow()[up as usize].get(d).cloned()) {
         return info;
     }
@@ -93,7 +101,8 @@ pub fn info_of(d: &CardDef, up: bool) -> Rc<CardInfo> {
     info
 }
 
-pub fn target_type(d: &CardDef, up: bool) -> &'static str {
+/// AnyEnemy, AllEnemies or Self, as the game's card view has it.
+fn target_type(d: &CardDef, up: bool) -> &'static str {
     if d.targeted {
         return "AnyEnemy";
     }
@@ -106,11 +115,15 @@ pub fn target_type(d: &CardDef, up: bool) -> &'static str {
 
 /// `Card.view`'s keyword arguments.
 #[derive(Clone, Debug, PartialEq)]
-pub struct ViewArgs {
-    pub index: Option<i64>,
-    pub damage: Option<i64>,
-    pub block: Option<i64>,
-    pub playable: bool,
+pub(crate) struct ViewArgs {
+    /// Its place in the list shown (the view's "index"), if it has one.
+    pub(crate) index: Option<i64>,
+    /// Damage a hit to show in the text instead of the printed number.
+    pub(crate) damage: Option<i64>,
+    /// Block to show in the text instead of the printed number.
+    pub(crate) block: Option<i64>,
+    /// It can be played now (the view's "can_play", unless the card is unplayable).
+    pub(crate) playable: bool,
 }
 
 impl Default for ViewArgs {
@@ -129,16 +142,20 @@ thread_local! {
 /// (`Card::new`, `copy`) gets its own `uid`, and `clone()` is another handle on the SAME card (the same `uid`).
 #[derive(Clone, Debug)]
 pub struct Card {
-    pub uid: u64,
-    pub d: Rc<CardDef>,
+    pub(crate) uid: u64,
+    pub(crate) d: Rc<CardDef>,
+    /// Upgraded.
     pub up: bool,
-    pub cost_fight: Option<i64>,
-    pub cost_turn: Option<i64>,
-    pub bonus: i64, // damage or Block a card has grown by this fight (Rampage, Windmill Strike, Perseverance)
-    pub retained: i64,
+    pub(crate) cost_fight: Option<i64>,
+    pub(crate) cost_turn: Option<i64>,
+    /// Damage or Block the card has grown by this fight (Rampage, Windmill Strike, Perseverance).
+    pub bonus: i64,
+    /// Turns it has been kept in the hand.
+    pub(crate) retained: i64,
 }
 
 impl Card {
+    /// A new card of `d` (`up`: upgraded), with a `uid` of its own.
     pub fn new(d: &Rc<CardDef>, up: bool) -> Card {
         let uid = UID.with(|u| {
             u.set(u.get() + 1);
@@ -147,15 +164,17 @@ impl Card {
         Card { uid, d: d.clone(), up, cost_fight: None, cost_turn: None, bonus: 0, retained: 0 }
     }
 
+    /// The card's id: POMMEL_STRIKE.
     pub fn key(&self) -> &str {
         &self.d.key
     }
 
-    pub fn r#type(&self) -> &str {
+    pub(crate) fn r#type(&self) -> &str {
         &self.d.r#type
     }
 
-    pub fn name(&self) -> String {
+    /// Its name, with "+" when upgraded.
+    pub(crate) fn name(&self) -> String {
         if self.up {
             format!("{}+", self.d.name)
         } else {
@@ -163,7 +182,7 @@ impl Card {
         }
     }
 
-    pub fn text(&self) -> &str {
+    pub(crate) fn text(&self) -> &str {
         if self.up {
             &self.d.text_up
         } else {
@@ -171,11 +190,12 @@ impl Card {
         }
     }
 
-    pub fn info(&self) -> Rc<CardInfo> {
+    /// What its text says, as the planner parses it.
+    pub(crate) fn info(&self) -> Rc<CardInfo> {
         info_of(&self.d, self.up)
     }
 
-    pub fn printed_cost(&self) -> i64 {
+    pub(crate) fn printed_cost(&self) -> i64 {
         if self.up {
             self.d.cost_up
         } else {
@@ -183,6 +203,7 @@ impl Card {
         }
     }
 
+    /// What it costs now: the printed cost, unless this turn or this fight sets another (-1: X; -2: unplayable).
     pub fn cost(&self) -> i64 {
         let base = self.printed_cost();
         if base < 0 {
@@ -192,7 +213,7 @@ impl Card {
         }
     }
 
-    pub fn star_cost(&self) -> Option<i64> {
+    pub(crate) fn star_cost(&self) -> Option<i64> {
         if self.up && self.d.star_cost_up.is_some() {
             self.d.star_cost_up
         } else {
@@ -200,7 +221,7 @@ impl Card {
         }
     }
 
-    pub fn keywords(&self) -> &[String] {
+    pub(crate) fn keywords(&self) -> &[String] {
         if self.up {
             &self.d.keywords_up
         } else {
@@ -208,11 +229,13 @@ impl Card {
         }
     }
 
-    pub fn has(&self, keyword: &str) -> bool {
+    /// It carries the keyword, listed or in its text.
+    pub(crate) fn has(&self, keyword: &str) -> bool {
         self.keywords().iter().any(|k| k == keyword) || _KEYWORD(keyword).is_some_and(|r| r.is_match(self.text()))
     }
 
-    pub fn copy(&self) -> Card {
+    /// Another card like it (a new `uid`), keeping this fight's cost and growth.
+    pub(crate) fn copy(&self) -> Card {
         let mut c = Card::new(&self.d, self.up);
         c.cost_fight = self.cost_fight;
         c.bonus = self.bonus;
@@ -220,7 +243,7 @@ impl Card {
     }
 
     /// The card as the bot's state lists it; `damage`/`block`: the numbers the game shows for this moment of the fight.
-    pub fn view(&self, args: ViewArgs) -> Value {
+    pub(crate) fn view(&self, args: ViewArgs) -> Value {
         let ViewArgs { index, damage, block, playable } = args;
         let cost = self.cost();
         let mut desc = self.text().to_string();
@@ -258,91 +281,4 @@ impl Card {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::games;
-    use crate::base::{self, JsonExt};
-
-    fn def_of(v: &Value) -> CardDef {
-        let words = |x: &Value| x.list().iter().map(|k| k.s().to_string()).collect::<Vec<_>>();
-        CardDef {
-            key: v["key"].s().into(),
-            name: v["name"].s().into(),
-            r#type: v["type"].s().into(),
-            cost: v["cost"].as_i64().unwrap(),
-            rarity: v["rarity"].s().into(),
-            targeted: v["targeted"].as_bool().unwrap(),
-            text: v["text"].s().into(),
-            text_up: v["text_up"].s().into(),
-            cost_up: v["cost_up"].as_i64().unwrap(),
-            color: v["color"].s().into(),
-            star_cost: v["star_cost"].as_i64(),
-            star_cost_up: v["star_cost_up"].as_i64(),
-            keywords: words(&v["keywords"]),
-            keywords_up: words(&v["keywords_up"]),
-        }
-    }
-
-    /// The fields of `info` that are not as `CardInfo::default()` has them (as tests/golden/cards.json keeps them).
-    fn diff(info: &CardInfo) -> Value {
-        let base = CardInfo::default().to_json();
-        Value::Object(info.to_json().as_object().unwrap().iter().filter(|(k, v)| base[k.as_str()] != **v).map(|(k, v)| (k.clone(), v.clone())).collect())
-    }
-
-    fn opt(v: &Value) -> Option<i64> {
-        v.as_i64()
-    }
-
-    /// A view against the golden file's: the whole dict as the original prints it, or the start of the SHA-1 of that text.
-    fn same(got: &Value, want: &Value, why: &str) {
-        use sha1::{Digest, Sha1};
-        let text = base::json_dumps(got);
-        match want.as_str() {
-            Some(hash) => {
-                let digest: String = Sha1::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
-                assert_eq!(&digest[..10], hash, "{why}: {text}");
-            }
-            None => assert_eq!(text, base::json_dumps(want), "{why}"),
-        }
-    }
-
-    #[test]
-    fn golden() {
-        let g: Value = serde_json::from_str(include_str!("../../tests/golden/sim_cards.json")).unwrap();
-        let mut checked = 0;
-        for case in g["cards"].list() {
-            let _game = games::playing(case["g"].s());
-            let d = Rc::new(def_of(&case["d"]));
-            let why = format!("{} {}", case["g"].s(), d.key);
-            for (n, up) in [false, true].into_iter().enumerate() {
-                let want = &case["ups"][n];
-                assert_eq!(target_type(&d, up), want["target"].s(), "{why}");
-                let info = info_of(&d, up);
-                assert!(Rc::ptr_eq(&info, &info_of(&d, up)), "{why}");
-                assert_eq!(diff(&info), want["info"], "{why} up {up}");
-                let mut c = Card::new(&d, up);
-                assert_eq!(*c.info(), *info);
-                assert_eq!(json!([c.key(), c.r#type(), c.name(), c.printed_cost(), c.cost(), c.star_cost(), c.keywords()]), want["props"], "{why}");
-                let has: Vec<bool> = ["Exhaust", "Ethereal", "Retain", "Innate", "Unplayable", "Sly", "Eternal"].iter().map(|k| c.has(k)).collect();
-                assert_eq!(json!(has), want["has"], "{why}");
-                same(&c.view(ViewArgs::default()), &want["view"], &why);
-                assert_eq!(c.view(ViewArgs::default())["description"].s(), c.text(), "{why}");
-                for v in want["views"].list() {
-                    let a = &v["args"];
-                    c.cost_fight = opt(&a[4]);
-                    c.cost_turn = opt(&a[5]);
-                    let got = c.view(ViewArgs { index: opt(&a[0]), damage: opt(&a[1]), block: opt(&a[2]), playable: a[3].as_bool().unwrap() });
-                    same(&got, &v["out"], &format!("{why} {a}"));
-                    assert_eq!(c.cost(), v["cost"].as_i64().unwrap(), "{why} {a}");
-                    checked += 1;
-                }
-                c.bonus = 3;
-                c.retained = 2;
-                let copy = c.copy();
-                assert_eq!((copy.cost_fight, copy.cost_turn, copy.bonus, copy.retained, copy.up), (c.cost_fight, None, 3, 0, up));
-                checked += 5;
-            }
-        }
-        assert!(checked > 5000, "{checked} golden cases");
-    }
-}
+mod tests;

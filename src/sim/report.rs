@@ -4,11 +4,13 @@
 use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet};
 
+use anyhow::anyhow;
 use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::base::{self, JsonExt};
 
+/// Floors a win counts for on top of the floor it ended on.
 pub const WIN_FLOORS: i64 = 15;
 
 /// A setting's value as a dict key: a number (1, 1.0 and True are one key, as in the original).
@@ -16,6 +18,7 @@ pub const WIN_FLOORS: i64 = 15;
 pub struct Num(pub f64);
 
 impl Num {
+    /// The key of a setting's value as a run file has it (a number or a truth).
     pub fn of(v: &Value) -> Num {
         Num(v.float() + 0.0) // (+ 0.0: minus zero is the key zero)
     }
@@ -31,6 +34,7 @@ impl std::hash::Hash for Num {
 
 /// The runs of one (game, character, ascension).
 pub type Key = (String, String, i64);
+/// The runs of each (game, character, ascension).
 pub type Groups<'a> = IndexMap<Key, Vec<&'a Value>>;
 /// value -> (score over the setting's average, its standard error, runs)
 pub type Values = IndexMap<Num, (f64, f64, i64)>;
@@ -39,19 +43,21 @@ pub type Effects = IndexMap<String, Values>;
 /// (score over the usual, card, picks, standard error)
 pub type CardRow = (f64, String, i64, f64);
 
-pub fn load(files: &[String]) -> Vec<Value> {
+/// Every run line of the files, in order (blank lines skipped).
+pub fn load(files: &[String]) -> anyhow::Result<Vec<Value>> {
     let mut out = Vec::new();
     for path in files {
-        let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"));
+        let text = std::fs::read_to_string(path).map_err(|e| anyhow!("cannot read {path}: {e}"))?;
         for line in text.lines() {
             if !line.trim().is_empty() {
-                out.push(serde_json::from_str(line).unwrap_or_else(|e| panic!("{path}: not JSON ({e}): {line}")));
+                out.push(serde_json::from_str(line).map_err(|e| anyhow!("{path}: not JSON ({e}): {line}"))?);
             }
         }
     }
-    out
+    Ok(out)
 }
 
+/// A run's score: the floor it ended on, plus `WIN_FLOORS` for a win.
 pub fn score(r: &Value) -> i64 {
     r["floor"].int() + if r["won"].truthy() { WIN_FLOORS } else { 0 }
 }
@@ -66,6 +72,7 @@ pub fn mean_se(xs: &[f64]) -> (f64, f64) {
     (m, (base::fsum(xs.iter().map(|x| (x - m).powf(2.0))) / 1.max(n as i64 - 1) as f64 / n as f64).sqrt())
 }
 
+/// k of n as a percentage with one decimal ("-" for none of none).
 pub fn pct(k: i64, n: i64) -> String {
     if n != 0 {
         format!("{:.1}%", 100.0 * k as f64 / n as f64)
@@ -82,6 +89,7 @@ fn strings(v: &Value) -> Vec<String> {
     v.list().iter().map(base::str_of).collect()
 }
 
+/// Each act's boss fights: "won% of fights".
 pub fn boss_record<R: Borrow<Value>>(runs: &[R]) -> Vec<String> {
     let mut cells = Vec::new();
     for act in [1, 2, 3] {
@@ -172,6 +180,7 @@ pub fn best(values: &Values) -> (Num, f64, f64) {
     (*v1, d1 - d2, (s1 * s1 + s2 * s2).sqrt())
 }
 
+/// "**" for a difference beyond 99% confidence, "*" beyond 95%, else nothing.
 pub fn mark(d: f64, se: f64) -> &'static str {
     if se != 0.0 && d.abs() > 2.58 * se {
         "**"
@@ -182,6 +191,7 @@ pub fn mark(d: f64, se: f64) -> &'static str {
     }
 }
 
+/// Each setting's values: their score over the setting's average, per character and pooled.
 pub fn settings_table(groups: &Groups, game: &str) -> Vec<String> {
     let chars: Vec<&str> = sorted_keys(groups).into_iter().filter(|k| k.0 == game).map(|k| k.1.as_str()).collect();
     let mut per: IndexMap<&str, Effects> = IndexMap::new();
@@ -209,6 +219,7 @@ pub fn settings_table(groups: &Groups, game: &str) -> Vec<String> {
     lines
 }
 
+/// Per character, the settings whose best value beats the runner-up at 95%.
 pub fn recommendations(groups: &Groups, game: &str) -> Vec<String> {
     let mut out = Vec::new();
     for key in sorted_keys(groups) {
@@ -253,13 +264,15 @@ pub fn card_table<R: Borrow<Value>>(runs: &[R], top: usize, min_picks: usize) ->
     (good, bad)
 }
 
-/// (the original's default: top 6.)
+/// Where lost runs ended: the (act, kind, enemies) of their last fight, the most common `top` (the original's default: 6).
 pub fn deaths<R: Borrow<Value>>(runs: &[R], top: usize) -> Vec<((i64, String, String), i64)> {
     let mut at: IndexMap<(i64, String, String), i64> = IndexMap::new();
     for r in runs {
         let r = r.borrow();
-        if !r["won"].truthy() && r["fights"].truthy() {
-            let last = r["fights"].list().last().expect("a fight");
+        if r["won"].truthy() {
+            continue;
+        }
+        if let Some(last) = r["fights"].list().last() {
             *at.entry((last["act"].int(), base::str_of(&last["kind"]), strings(&last["foes"]).join("+"))).or_insert(0) += 1;
         }
     }
@@ -273,11 +286,7 @@ pub fn deaths<R: Borrow<Value>>(runs: &[R], top: usize) -> Vec<((i64, String, St
 pub fn habits<R: Borrow<Value>>(runs: &[R]) -> String {
     let last_act = || base::max_of(runs.iter().map(|x| x.borrow()["act"].float())).unwrap_or(0.0);
     let won: Vec<&Value> = runs.iter().map(|r| r.borrow()).filter(|r| r["won"].truthy()).collect();
-    let lost: Vec<&Value> = runs
-        .iter()
-        .map(|r| r.borrow())
-        .filter(|r| !r["won"].truthy() && r["fights"].truthy() && r["fights"].list().last().is_some_and(|f| f["kind"] == "boss") && r["act"].float() == last_act())
-        .collect();
+    let lost: Vec<&Value> = runs.iter().map(|r| r.borrow()).filter(|r| !r["won"].truthy() && r["fights"].truthy() && r["fights"].list().last().is_some_and(|f| f["kind"] == "boss") && r["act"].float() == last_act()).collect();
     let avg = |rs: &[&Value], k: &str| -> f64 {
         let mut sum = base::Sum::new(0.0);
         for r in rs {
@@ -292,9 +301,9 @@ pub fn habits<R: Borrow<Value>>(runs: &[R]) -> String {
     ["elites", "rests", "smiths", "removals", "skips", "potions", "deck"].iter().map(|k| format!("{} {:.1} / {:.1}", k, avg(&won, k), avg(&lost, k))).collect::<Vec<_>>().join(", ")
 }
 
-/// (the original's default: min_runs 30.)
-pub fn report(files: &[String], _min_runs: usize) -> String {
-    let all = load(files);
+/// The whole report, as markdown (`_min_runs`: the original's default 30, unused).
+pub fn report(files: &[String], _min_runs: usize) -> anyhow::Result<String> {
+    let all = load(files)?;
     let errors = all.iter().filter(|r| r.has("error")).count();
     let runs: Vec<&Value> = all.iter().filter(|r| !r.has("error")).collect();
     let mut groups: Groups = IndexMap::new();
@@ -330,98 +339,12 @@ pub fn report(files: &[String], _min_runs: usize) -> String {
         let (good, bad) = card_table(rs, 10, 30);
         if !good.is_empty() {
             let cards = |rows: &[CardRow]| rows.iter().map(|(d, k, n, se)| format!("{} {:+.1}{} ({})", k, d, mark(*d, *se), n)).collect::<Vec<_>>().join(", ");
-            out.extend([
-                String::new(),
-                "Cards that went with the deepest runs (score over runs that left the same floor alive, * 95%; picks):".to_string(),
-                cards(&good),
-                String::new(),
-                "... and the shallowest:".to_string(),
-                cards(&bad),
-            ]);
+            out.extend([String::new(), "Cards that went with the deepest runs (score over runs that left the same floor alive, * 95%; picks):".to_string(), cards(&good), String::new(), "... and the shallowest:".to_string(), cards(&bad)]);
         }
         out.extend([String::new(), format!("Where runs ended: {}", deaths(rs, 6).iter().map(|((a, kind, foes), n)| format!("act {a} {kind} {foes} {n}")).collect::<Vec<_>>().join(", "))]);
     }
-    out.join("\n") + "\n"
+    Ok(out.join("\n") + "\n")
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    const RUNS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/report_runs.jsonl");
-
-    fn golden() -> Value {
-        serde_json::from_str(include_str!("../../tests/golden/report.json")).unwrap()
-    }
-
-    fn rows(rows: &[CardRow]) -> Value {
-        Value::Array(rows.iter().map(|(d, k, n, se)| json!([d, k, n, se])).collect())
-    }
-
-    fn effects_json(e: &Effects) -> Value {
-        Value::Array(e.iter().map(|(name, vals)| json!([name, vals.iter().map(|(v, (d, se, n))| json!([v.0, d, se, n])).collect::<Vec<_>>()])).collect())
-    }
-
-    #[test]
-    fn the_report_is_the_recorded() {
-        let g = golden();
-        assert_eq!(report(&[RUNS.to_string()], 30), g["report"].s());
-        // (two files: the same runs twice over)
-        assert_eq!(report(&[RUNS.to_string(), RUNS.to_string()], 30), g["report_twice"].s());
-    }
-
-    #[test]
-    fn every_table_is_the_recorded() {
-        let g = golden();
-        let all = load(&[RUNS.to_string()]);
-        let runs: Vec<&Value> = all.iter().filter(|r| !r.has("error")).collect();
-        assert_eq!(all.len() as i64, g["loaded"].int());
-        assert_eq!(Value::Array(runs.iter().map(|r| json!(score(r))).collect()), g["scores"]);
-        let mut groups: Groups = IndexMap::new();
-        for r in &runs {
-            groups.entry((r["game"].s().to_string(), r["character"].s().to_string(), r["ascension"].int())).or_default().push(r);
-        }
-        assert_eq!(groups.len(), g["groups"].list().len());
-        for (key, want) in groups.keys().zip(g["groups"].list()) {
-            let rs = &groups[key];
-            assert_eq!(json!([key.0, key.1, key.2]), want["key"]);
-            for (top, min_picks, table) in want["card_tables"].list().iter().map(|t| (t[0].int() as usize, t[1].int() as usize, &t[2])) {
-                let (good, bad) = card_table(rs, top, min_picks);
-                assert_eq!(json!([rows(&good), rows(&bad)]), *table, "{key:?} {top} {min_picks}");
-            }
-            assert_eq!(effects_json(&effects(rs)), want["effects"], "{key:?}");
-            assert_eq!(json!(boss_record(rs)), want["boss_record"]);
-            assert_eq!(json!(habits(rs)), want["habits"]);
-            assert_eq!(Value::Array(deaths(rs, 6).iter().map(|((a, k, f), n)| json!([[a, k, f], n])).collect()), want["deaths"]);
-            assert_eq!(Value::Array(deaths(rs, 2).iter().map(|((a, k, f), n)| json!([[a, k, f], n])).collect()), want["deaths2"]);
-            let (m, se) = mean_se(&rs.iter().map(|r| score(r) as f64).collect::<Vec<f64>>());
-            assert_eq!(json!([m, se]), want["mean_se"]);
-            assert_eq!(Value::Array(effects(rs).values().map(|v| { let (b, m, s) = best(v); json!([b.0, m, s]) }).collect()), want["best"]);
-        }
-        assert_eq!(effects_json(&pooled(&groups)), g["pooled"]);
-        for game in ["sts1", "sts2", "none"] {
-            assert_eq!(json!(settings_table(&groups, game)), g["settings_table"][game]);
-            assert_eq!(json!(recommendations(&groups, game)), g["recommendations"][game]);
-            assert_eq!(json!(boss_table(&groups, game)), g["boss_table"][game]);
-        }
-        let all_runs = card_table(&all[..0], 10, 30);
-        assert_eq!(all_runs, (vec![], vec![]));
-    }
-
-    #[test]
-    fn small_things_as_recorded() {
-        let g = golden();
-        for case in g["mean_se"].list() {
-            let xs: Vec<f64> = case[0].list().iter().map(|x| x.float()).collect();
-            let (m, se) = mean_se(&xs);
-            assert_eq!(json!([m, se]), case[1], "{case}");
-        }
-        for case in g["pct"].list() {
-            assert_eq!(pct(case[0].int(), case[1].int()), case[2].s(), "{case}");
-        }
-        for case in g["mark"].list() {
-            assert_eq!(mark(case[0].float(), case[1].float()), case[2].s(), "{case}");
-        }
-    }
-}
+mod tests;

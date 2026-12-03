@@ -2,6 +2,13 @@
 
 use serde_json::Value;
 
+/// A number as `{:e}` writes it, split at the `e`: the mantissa and the power of ten (text without one: the power 0).
+fn split_exp(sci: &str) -> (&str, i32) {
+    let (mant, exp) = sci.split_once('e').unwrap_or((sci, "0"));
+    let power = exp.bytes().filter(u8::is_ascii_digit).fold(0, |n, d| n * 10 + i32::from(d - b'0'));
+    (mant, if exp.starts_with('-') { -power } else { power })
+}
+
 /// `repr(x)` / `str(x)` of a float: the shortest digits that read back the same, "1.0" for whole numbers, "1e-05" and "1e+16" beyond the fixed range.
 pub fn float_repr(x: f64) -> String {
     if x.is_nan() {
@@ -14,11 +21,10 @@ pub fn float_repr(x: f64) -> String {
         return if x.is_sign_negative() { "-0.0".into() } else { "0.0".into() };
     }
     let mut sci = format!("{:e}", x.abs());
-    if sci.split_once('e').unwrap().0.len() >= 18 {
+    if split_exp(&sci).0.len() >= 18 {
         sci = format!("{:.16e}", x.abs()); // 17 digits: the nearest ones (a tie to even), as the original picks them
     }
-    let (mant, exp) = sci.split_once('e').unwrap();
-    let exp: i32 = exp.parse().unwrap();
+    let (mant, exp) = split_exp(&sci);
     let digits: String = mant.chars().filter(|c| *c != '.').collect();
     let sign = if x < 0.0 { "-" } else { "" };
     let body = if !(-4..16).contains(&exp) {
@@ -46,8 +52,7 @@ pub fn float_g(x: f64) -> String {
         return float_repr(x);
     }
     let sci = format!("{:.5e}", x);
-    let (mant, exp) = sci.split_once('e').unwrap();
-    let exp: i32 = exp.parse().unwrap();
+    let (mant, exp) = split_exp(&sci);
     let strip = |s: &str| -> String {
         if s.contains('.') {
             s.trim_end_matches('0').trim_end_matches('.').to_string()
@@ -89,8 +94,11 @@ fn json_str(s: &str, ensure_ascii: bool, out: &mut String) {
 /// How `json.dumps` is to write: the original's defaults unless changed.
 #[derive(Clone, Copy, Debug)]
 pub struct Dumps {
+    /// spaces per level, each item on a line of its own (None: all on one line)
     pub indent: Option<usize>,
+    /// the keys of every object in sorted order (else as they are)
     pub sort_keys: bool,
+    /// everything beyond ASCII written as `\uXXXX`
     pub ensure_ascii: bool,
     /// (item separator, key separator); None: the original's default for the indent
     pub separators: Option<(&'static str, &'static str)>,
@@ -103,6 +111,7 @@ impl Default for Dumps {
 }
 
 impl Dumps {
+    /// `v` as JSON text, written this way.
     pub fn dumps(&self, v: &Value) -> String {
         let (item, key) = self.separators.unwrap_or(if self.indent.is_some() { (",", ": ") } else { (", ", ": ") });
         let mut out = String::new();
@@ -121,20 +130,22 @@ impl Dumps {
         match v {
             Value::Null => out.push_str("null"),
             Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-            Value::Number(n) => {
-                if n.is_f64() {
-                    let x = n.as_f64().unwrap();
+            Value::Number(n) => match n.as_f64().filter(|_| n.is_f64()) {
+                Some(x) => {
                     out.push_str(&if x.is_nan() {
                         "NaN".to_string()
                     } else if x.is_infinite() {
-                        if x > 0.0 { "Infinity".to_string() } else { "-Infinity".to_string() }
+                        if x > 0.0 {
+                            "Infinity".to_string()
+                        } else {
+                            "-Infinity".to_string()
+                        }
                     } else {
                         float_repr(x)
                     });
-                } else {
-                    out.push_str(&n.to_string());
                 }
-            }
+                None => out.push_str(&n.to_string()),
+            },
             Value::String(s) => json_str(s, self.ensure_ascii, out),
             Value::Array(a) => {
                 if a.is_empty() {
@@ -200,8 +211,17 @@ pub fn str_of(v: &Value) -> String {
 pub fn repr_of(v: &Value) -> String {
     match v {
         Value::Null => "None".into(),
-        Value::Bool(b) => if *b { "True".into() } else { "False".into() },
-        Value::Number(n) => if n.is_f64() { float_repr(n.as_f64().unwrap()) } else { n.to_string() },
+        Value::Bool(b) => {
+            if *b {
+                "True".into()
+            } else {
+                "False".into()
+            }
+        }
+        Value::Number(n) => match n.as_f64().filter(|_| n.is_f64()) {
+            Some(x) => float_repr(x),
+            None => n.to_string(),
+        },
         Value::String(s) => str_repr(s),
         Value::Array(a) => format!("[{}]", a.iter().map(repr_of).collect::<Vec<_>>().join(", ")),
         Value::Object(m) => format!("{{{}}}", m.iter().map(|(k, x)| format!("{}: {}", str_repr(k), repr_of(x))).collect::<Vec<_>>().join(", ")),

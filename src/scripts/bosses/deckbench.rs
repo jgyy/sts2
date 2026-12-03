@@ -20,30 +20,33 @@ use crate::base::JsonExt;
 use crate::sim::bench;
 use crate::sim::content::Content;
 
-pub const DECKS: usize = 40; // (a character's newest, each)
-pub const CHARACTERS: [&str; 4] = ["IRONCLAD", "THE_SILENT", "DEFECT", "WATCHER"];
+/// The decks a character brings to the bench: its newest.
+const DECKS: usize = 40;
+/// The characters, by the model's ids.
+const CHARACTERS: [&str; 4] = ["IRONCLAD", "THE_SILENT", "DEFECT", "WATCHER"];
 /// The live boss names (CommunicationMod's ids) and the model's encounter for each.
-pub const BOSSES: [(&str, &str); 7] = [("BRONZEAUTOMATON", "BRONZE_AUTOMATON"), ("THECOLLECTOR", "THE_COLLECTOR"), ("CHAMP", "THE_CHAMP"),
-    ("AWAKENEDONE", "AWAKENED_ONE+CULTIST+CULTIST"), ("TIMEEATER", "TIME_EATER"), ("DONU", "DONU+DECA"), ("CORRUPTHEART", "CORRUPT_HEART")];
+const BOSSES: [(&str, &str); 7] =
+    [("BRONZEAUTOMATON", "BRONZE_AUTOMATON"), ("THECOLLECTOR", "THE_COLLECTOR"), ("CHAMP", "THE_CHAMP"), ("AWAKENEDONE", "AWAKENED_ONE+CULTIST+CULTIST"), ("TIMEEATER", "TIME_EATER"), ("DONU", "DONU+DECA"), ("CORRUPTHEART", "CORRUPT_HEART")];
 
 /// One deck as the live bot fought with it.
-pub struct Deck {
-    pub who: String,
-    pub boss: String,
-    pub cards: Vec<String>,
-    pub relics: Vec<String>,
-    pub hp: i64,
-    pub max_hp: i64,
-    pub won: bool,
-    pub act: i64,
+struct Deck {
+    who: String,
+    boss: String,
+    cards: Vec<String>,
+    relics: Vec<String>,
+    hp: i64,
+    max_hp: i64,
+    won: bool,
+    act: i64,
 }
 
+/// The model's id of a character the live log names ("The Silent": THE_SILENT).
 fn who_of(name: &str) -> Option<&'static str> {
     [("The Ironclad", "IRONCLAD"), ("The Silent", "THE_SILENT"), ("The Defect", "DEFECT"), ("The Watcher", "WATCHER")].iter().find(|(n, _)| *n == name).map(|(_, k)| *k)
 }
 
 /// The live boss fights of this act at Ascension 0, the newest DECKS of each character (or of `who` alone).
-pub fn decks(path: &std::path::Path, act: i64, who: Option<&str>) -> Vec<Deck> {
+fn decks(path: &std::path::Path, act: i64, who: Option<&str>) -> Vec<Deck> {
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let mut out: Vec<Deck> = text
         .lines()
@@ -74,7 +77,7 @@ pub fn decks(path: &std::path::Path, act: i64, who: Option<&str>) -> Vec<Deck> {
 }
 
 /// Fight `deck`'s boss with `cards` once on `seed`: won or not.
-pub fn fight(g: &Rc<Content>, deck: &Deck, cards: &[String], seed: i64) -> bool {
+fn fight(g: &Rc<Content>, deck: &Deck, cards: &[String], seed: i64) -> bool {
     let setup = bench::Setup { who: deck.who.clone(), cards: cards.to_vec(), relics: deck.relics.clone(), hp: deck.hp, max_hp: deck.max_hp, act: deck.act, boss: deck.boss.clone() };
     bench::fight(g, &setup, seed)
 }
@@ -92,10 +95,17 @@ fn arm(cards: &[String], change: &str) -> Vec<String> {
     out
 }
 
-pub fn main(args: Vec<String>) -> i32 {
+/// `scripts bosses/deckbench ARGS...`: 0, or 1 with the error on stderr.
+pub(crate) fn main(args: Vec<String>) -> i32 {
     let mut trials = 30;
     let mut who: Option<String> = None;
-    let act = if args.iter().any(|a| a == "act4") { 4 } else if args.iter().any(|a| a == "act3") { 3 } else { 2 };
+    let act = if args.iter().any(|a| a == "act4") {
+        4
+    } else if args.iter().any(|a| a == "act3") {
+        3
+    } else {
+        2
+    };
     let mut changes: Vec<String> = vec![String::new()];
     for a in &args {
         if let Ok(n) = a.parse::<usize>() {
@@ -106,7 +116,10 @@ pub fn main(args: Vec<String>) -> i32 {
             changes.push(a.clone());
         } else if let Some((name, value)) = a.split_once('=') {
             // a planner constant (combat.rs, battle.rs) or a setting (learn.rs) for every fight of this run
-            let value: f64 = value.parse().unwrap_or_else(|_| panic!("not a number: {a}"));
+            let Ok(value) = value.parse::<f64>() else {
+                eprintln!("not a number: {a}");
+                return 1;
+            };
             if !crate::fight::combat::set_tunable(name, value) {
                 crate::learn::set_knob(name, value);
             }

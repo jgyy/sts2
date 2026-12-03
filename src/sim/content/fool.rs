@@ -6,7 +6,7 @@
 //!   (IMPALED 3) until three more Attack hits land there or the target dies; Wrest, Uproot and Recall take it out at once.
 //! - Aim adds to the next Arrow's damage (Heavy Shot: twice) and Stretch to the next Block a card gives; the hand's texts show both.
 //! - A Wah, Cho or Ki card gives that Melody for the rest of the turn; Song Path, Motif, Lullaby and Violent Chord pay when one is new.
-//! - Sadness is Unplayable and Retained; Joy (0: gain [E], draw 1; Exhaust) is what Ecstasy and Punch of Joy turn one into.
+//! - Sadness is Unplayable and Retained; Joy (0: gain \[E\], draw 1; Exhaust) is what Ecstasy and Punch of Joy turn one into.
 //! - Not in the Fool's card pool here: Mythic Form (Tarot cards), Florescence (The Shot) and Encore, their rules not being modelled,
 //!   and Rapid Shot, which v0.114 no longer has.
 //!
@@ -26,21 +26,21 @@ use crate::sim::cards::Card;
 use crate::sim::effects::{self as fx, add, Powers};
 use crate::sim::engine::{Fight, Pile};
 
+/// The Fool's cards left out of his pool (see above).
 pub const LEFT_OUT: &[&str] = &["MYTHIC_FORM", "FLORESCENCE", "ENCORE", "RAPID_SHOT"];
-pub const IMPALE_HITS: i64 = 3;
+/// The Attack hits an Arrow standing in an enemy takes before it comes back.
+const IMPALE_HITS: i64 = 3;
 
 /// Powers of the Fool's handled here (what `_register` read as their amount is put right in [`power`]).
-pub const POWERS: &[&str] = &[
-    "SONG_PATH", "MOTIF", "LULLABY", "SERRATED_ARROWS", "HONING", "EXPLOSIVE_ARROWS", "VIOLENT_CHORD", "ARCHERY", "HIDDEN_ROOTS",
-    "ALL_IS_WELL", "YAH", "QUIVER", "ENNUI", "ECSTASY", "TUNE", "SIMPLETON",
-];
+pub const POWERS: &[&str] = &["SONG_PATH", "MOTIF", "LULLABY", "SERRATED_ARROWS", "HONING", "EXPLOSIVE_ARROWS", "VIOLENT_CHORD", "ARCHERY", "HIDDEN_ROOTS", "ALL_IS_WELL", "YAH", "QUIVER", "ENNUI", "ECSTASY", "TUNE", "SIMPLETON"];
 
+/// Whether the Fool is the one fighting.
 pub fn playing(f: &Fight) -> bool {
     f.run.character == "FOOL"
 }
 
 /// The Melodies the cards played this turn have given (the first `n` of them: all with None).
-pub fn tune(f: &Fight, n: Option<usize>) -> BTreeSet<String> {
+fn tune(f: &Fight, n: Option<usize>) -> BTreeSet<String> {
     f.turn_cards.iter().take(n.unwrap_or(usize::MAX)).flat_map(|name| melodies(name)).collect()
 }
 
@@ -59,7 +59,7 @@ pub fn free(f: &Fight) -> i64 {
 }
 
 /// Our Arrows come back out of enemy `i`; Yah!'s energy the first time a turn. Whether there were any.
-pub fn dislodge(f: &mut Fight, i: usize) -> bool {
+fn dislodge(f: &mut Fight, i: usize) -> bool {
     f.foes[i].powers.shift_remove("IMPALED");
     if arrows_in(f, i) == 0 {
         return false;
@@ -170,7 +170,8 @@ fn shoots(c: &Card) -> bool {
     c.info().shoots
 }
 
-pub fn sadden(f: &mut Fight, n: i64) {
+/// `n` Sadness into the hand (All Is Well's Block for each).
+fn sadden(f: &mut Fight, n: i64) {
     for _ in 0..n {
         f.add_new("SADNESS", 1, "hand", false);
         add(&mut f.pw, "_SAD_MADE", 1);
@@ -183,12 +184,11 @@ pub fn sadden(f: &mut Fight, n: i64) {
 /// `n` random Sadness in the hand become Joy.
 fn cheer(f: &mut Fight, n: i64) {
     for _ in 0..n {
-        let sad: Vec<u64> = f.hand.iter().filter(|h| h.key() == "SADNESS").map(|h| h.uid).collect();
+        let sad: Vec<usize> = (0..f.hand.len()).filter(|at| f.hand[*at].key() == "SADNESS").collect();
         if sad.is_empty() {
             return;
         }
-        let uid = *f.run.rng.choice(&sad);
-        let at = f.hand.iter().position(|h| h.uid == uid).expect("the Sadness is in the hand");
+        let at = *f.run.rng.choice(&sad);
         f.hand[at] = (f.game.make)("JOY", false);
     }
 }
@@ -252,8 +252,9 @@ pub fn after(f: &mut Fight, c: &mut Card, foe: Option<usize>, xs: i64, dealt: i6
         }
         let whistles: Vec<u64> = f.discard.iter().filter(|h| h.key() == "WHISTLING_ARROWS").map(|h| h.uid).collect();
         for uid in whistles {
-            let w = f.take_from(Pile::Discard, uid).expect("in the discard pile");
-            f.add_card(w, "hand");
+            if let Some(w) = f.take_from(Pile::Discard, uid) {
+                f.add_card(w, "hand");
+            }
         }
     }
     if i.dislodge {
@@ -297,8 +298,9 @@ pub fn after(f: &mut Fight, c: &mut Card, foe: Option<usize>, xs: i64, dealt: i6
             // "Exhaust ALL Sadness in your Hand. Draw 1 card for each card Exhausted."
             let sad: Vec<u64> = f.hand.iter().filter(|h| h.key() == "SADNESS").map(|h| h.uid).collect();
             for uid in &sad {
-                let h = f.take_from(Pile::Hand, *uid).expect("in the hand");
-                f.exhaust(h);
+                if let Some(h) = f.take_from(Pile::Hand, *uid) {
+                    f.exhaust(h);
+                }
             }
             f.draw_cards(sad.len() as i64);
         }
@@ -318,11 +320,11 @@ pub fn after(f: &mut Fight, c: &mut Card, foe: Option<usize>, xs: i64, dealt: i6
         }
         "WAH_KI" => {
             let pool = f.discard.clone();
-            super::sts1_cards::_pick(f, "Choose a card to put on top of your draw pile.", Pile::Discard, Some(pool), 1, Some(|f, c| f.draw.push(c)));
+            super::sts1::cards::_pick(f, "Choose a card to put on top of your draw pile.", Pile::Discard, Some(pool), 1, Some(|f, c| f.draw.push(c)));
         }
         "LOCKED_IN" => {
             let pool: Vec<Card> = f.draw.iter().filter(|h| shoots(h)).cloned().collect();
-            super::sts1_cards::_pick(f, "Choose a card to put into your hand.", Pile::Draw, Some(pool), 1, None);
+            super::sts1::cards::_pick(f, "Choose a card to put into your hand.", Pile::Draw, Some(pool), 1, None);
         }
         "BLOT_OUT_THE_SKY" => {
             let pool = (f.game.pool)(&f.run.character);
@@ -343,7 +345,7 @@ pub fn after(f: &mut Fight, c: &mut Card, foe: Option<usize>, xs: i64, dealt: i6
             let top: Vec<Card> = f.draw[f.draw.len() - n..].to_vec();
             let kept: Vec<u64> = f.pile_pick("Choose a card to add into your Hand.", &top, 1).iter().map(|k| k.uid).collect();
             for t in top {
-                let card = f.take_from(Pile::Draw, t.uid).expect("on top of the draw pile");
+                let Some(card) = f.take_from(Pile::Draw, t.uid) else { continue };
                 if kept.contains(&t.uid) {
                     f.add_card(card, "hand");
                 } else {
@@ -423,6 +425,7 @@ pub fn power(f: &mut Fight, c: &Card) {
     };
 }
 
+/// One Arrow of our own to start with.
 pub fn fight_start(f: &mut Fight) {
     f.pw.put("_ARROWS", 1);
 }
@@ -446,8 +449,9 @@ pub fn turn_start(f: &mut Fight) {
     let bounced: Vec<u64> = f.discard.iter().filter(|h| f.pw.on(&format!("_BOUNCE:{}", h.uid))).map(|h| h.uid).collect();
     for uid in bounced {
         f.pw.shift_remove(&format!("_BOUNCE:{uid}"));
-        let c = f.take_from(Pile::Discard, uid).expect("in the discard pile");
-        f.add_card(c, "hand");
+        if let Some(c) = f.take_from(Pile::Discard, uid) {
+            f.add_card(c, "hand");
+        }
     }
 }
 
@@ -481,103 +485,4 @@ pub fn view(f: &Fight, player: &mut Value, state: &mut Value) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::scripts::audit::simcards;
-    use crate::sim::content;
-
-    fn fight() -> Fight {
-        let g = content::content("sts2");
-        let mut f = simcards::fight(&g, "sts2", "FOOL");
-        f.hand.clear();
-        f.foes[0].hp = 200;
-        f.foes[0].max_hp = 200;
-        f
-    }
-
-    fn give(f: &mut Fight, key: &str) -> i64 {
-        let c = super::super::sts2::make(key, false);
-        f.hand.push(c);
-        (f.hand.len() - 1) as i64
-    }
-
-    fn eid(f: &Fight) -> String {
-        f.foes[0].eid.clone()
-    }
-
-    #[test]
-    fn a_shot_stands_in_its_target_until_three_hits_and_yah_pays_once() {
-        let _g = crate::games::playing("sts2");
-        let mut f = fight();
-        assert_eq!((f.pw.val("_ARROWS"), f.pw.val("AIM")), (1, 6), "the Song Bow's Aim");
-        f.pw.put("YAH", 1);
-        let e = eid(&f);
-        let at = give(&mut f, "FOOLISH_SHOT");
-        f.play(at, Some(&e));
-        assert_eq!((f.foes[0].hp, f.foes[0].powers.val("IMPALED"), free(&f), f.pw.val("AIM")), (200 - 21, 3, 0, 0));
-        let at = give(&mut f, "FOOLISH_SHOT");
-        let energy = f.energy;
-        f.play(at, Some(&e));
-        assert_eq!((f.foes[0].hp, f.energy), (200 - 21, energy - 1), "no Arrow free: nothing");
-        for n in [2, 1] {
-            let at = give(&mut f, "STRIKE_FOOL");
-            f.play(at, Some(&e));
-            assert_eq!(f.foes[0].powers.val("IMPALED"), n);
-        }
-        let energy = f.energy;
-        let at = give(&mut f, "STRIKE_FOOL");
-        f.play(at, Some(&e));
-        assert_eq!((free(&f), f.energy, f.pw.val("_YAH_DONE")), (1, energy - 1 + 1, 1), "the third hit: the Arrow back, Yah!'s energy");
-        let state = f.state();
-        assert_eq!((state["player"]["arrows_free"].as_i64(), state["_dislodged"].as_bool()), (Some(1), Some(true)));
-    }
-
-    #[test]
-    fn melodies_pay_once_and_count_for_the_cards_that_read_them() {
-        let _g = crate::games::playing("sts2");
-        let mut f = fight();
-        f.pw.put("SONG_PATH", 5);
-        f.pw.put("MOTIF", 1);
-        f.draw.extend((0..5).map(|_| super::super::sts2::make("DEFEND_FOOL", false)));
-        let e = eid(&f);
-        let at = give(&mut f, "CHO_FIRM");
-        let held = f.hand.len();
-        f.play(at, None);
-        assert_eq!((f.block, f.hand.len()), (5 + 5 + 5, held), "Cho Firm twice with an Arrow free, Song Path, Motif's card");
-        let at = give(&mut f, "CHO_BARBS");
-        f.play(at, None);
-        assert_eq!(f.block, 15 + 8, "Cho again: no new Melody");
-        let at = give(&mut f, "RHYTHM_STRIKE");
-        let view = &f.state()["player"]["hand"][at as usize]["description"];
-        assert!(view.as_str().unwrap().ends_with("(Hits 2 times)"), "{view}");
-        f.play(at, Some(&e));
-        assert_eq!(f.foes[0].hp, 200 - 8);
-    }
-
-    #[test]
-    fn stretch_goes_on_the_first_block_and_sadness_is_made_and_kept() {
-        let _g = crate::games::playing("sts2");
-        let mut f = fight();
-        f.pw.put("ALL_IS_WELL", 4);
-        let e = eid(&f);
-        let at = give(&mut f, "DEEP_STRETCH");
-        f.play(at, None);
-        assert!(f.state()["player"]["hand"].as_array().unwrap().is_empty() || f.pw.val("STRETCH") == 7);
-        let at = give(&mut f, "DEFEND_FOOL");
-        f.play(at, None);
-        let at = give(&mut f, "DEFEND_FOOL");
-        f.play(at, None);
-        assert_eq!(f.block, 5 + 7 + 5);
-        let at = give(&mut f, "SORROWFUL_STRIKE");
-        f.play(at, Some(&e));
-        let at = give(&mut f, "VITRIOL");
-        f.play(at, Some(&e));
-        assert_eq!((f.hand.iter().filter(|h| h.key() == "SADNESS").count(), f.pw.val("_SAD_MADE"), f.block), (3, 3, 17 + 12));
-        let at = give(&mut f, "ANGUISH");
-        let hp = f.foes[0].hp;
-        f.play(at, Some(&e));
-        assert_eq!(hp - f.foes[0].hp, 24);
-        f.player_turn_end();
-        assert_eq!(f.hand.iter().filter(|h| h.key() == "SADNESS").count(), 3, "Retained");
-    }
-}
+mod tests;

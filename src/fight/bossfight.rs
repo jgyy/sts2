@@ -8,15 +8,15 @@ use super::combat;
 use crate::base::{self, JsonExt};
 
 /// Screens the game opens in the middle of a fight (a discard, a choice): they do not end it.
-pub const _IN_FIGHT_SCREENS: [&str; 4] = ["hand_select", "card_select", "bundle_select", "overlay"];
+const _IN_FIGHT_SCREENS: [&str; 4] = ["hand_select", "card_select", "bundle_select", "overlay"];
 
 /// A screen that opens inside a fight (the first game's card choices from a potion or a card are a card reward `in_combat`).
 pub fn mid_fight(state: &Value, kind: Option<&str>) -> bool {
     kind.is_some_and(|k| _IN_FIGHT_SCREENS.contains(&k)) || (kind == Some("card_reward") && state["card_reward"]["in_combat"].truthy())
 }
 
-pub fn _base_name(entity_id: &str) -> String {
-    // (the original's `$` also stands before a last line break)
+/// An enemy's kind: its id without its place in the row (the original's `$` also stands before a last line break).
+fn _base_name(entity_id: &str) -> String {
     crate::re!(r"_\d+(\n?)$").replace(entity_id, "${1}").into_owned()
 }
 
@@ -27,30 +27,37 @@ fn _held(player: &Value, key: &str, field: &str) -> Vec<String> {
 
 /// What `BossWatch` knows of the fight it is watching (the original's `fight` dict).
 #[derive(Clone, Debug, PartialEq, Default)]
-pub struct BossFight {
+struct BossFight {
     /// (act, floor) as the run gives them
-    pub r#where: (Value, Value),
-    pub names: Vec<String>,
-    pub boss_hp0: i64,
-    pub hp0: i64,
-    pub max_hp: i64,
-    pub rounds: BTreeSet<i64>,
-    // What the bot brought to the fight, to tell later what wins them.
-    pub relics: i64,
-    pub potions: i64,
-    pub deck: i64,
-    pub boss_hp: Option<i64>,
-    pub hp: Option<i64>,
+    r#where: (Value, Value),
+    /// the kinds of enemy met in it, sorted
+    names: Vec<String>,
+    /// the enemies' HP, ours and our Max HP when it began
+    boss_hp0: i64,
+    hp0: i64,
+    max_hp: i64,
+    /// the rounds seen
+    rounds: BTreeSet<i64>,
+    /// what the bot brought to the fight, to tell later what wins them: relics, potions, cards in the piles
+    relics: i64,
+    potions: i64,
+    deck: i64,
+    /// the enemies' HP and ours when last seen (None: not seen since it began)
+    boss_hp: Option<i64>,
+    hp: Option<i64>,
 }
 
+/// Watches the states for boss fights, to log one line when each is over.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct BossWatch {
-    pub fight: Option<BossFight>,
+    /// the fight going on (None: none)
+    fight: Option<BossFight>,
     /// a log line for the fight that has just begun: what the bot holds going in
     pub brought: Option<String>,
 }
 
 impl BossWatch {
+    /// Watching nothing yet.
     pub fn new() -> Self {
         BossWatch { fight: None, brought: None }
     }
@@ -68,7 +75,8 @@ impl BossWatch {
         Some(Self::_summary(&fight, kind == Some("game_over") && !state["game_over"]["victory"].truthy()))
     }
 
-    pub fn _seen(&mut self, state: &Value) {
+    /// Take in a state of the boss fight.
+    fn _seen(&mut self, state: &Value) {
         let battle = &state["battle"];
         let player = &state["player"];
         let enemies = combat::read_enemies(state);
@@ -107,7 +115,7 @@ impl BossWatch {
             ));
             self.fight = Some(fight);
         }
-        let f = self.fight.as_mut().expect("a fight is being watched");
+        let Some(f) = self.fight.as_mut() else { return };
         f.boss_hp = Some(boss_hp);
         f.hp = Some(player["hp"].int());
         let mut names: BTreeSet<String> = f.names.iter().cloned().collect();
@@ -118,7 +126,8 @@ impl BossWatch {
         }
     }
 
-    pub fn _summary(f: &BossFight, lost: bool) -> String {
+    /// The line for a fight that is over.
+    fn _summary(f: &BossFight, lost: bool) -> String {
         let (act, floor) = &f.r#where;
         let who = f.names.join("+");
         format!(
@@ -145,8 +154,8 @@ impl BossWatch {
 pub(crate) mod testing {
     use serde_json::Value;
 
-    use crate::fight::combat::testing::{rows, Golden};
     use crate::base::JsonExt;
+    use crate::fight::combat::testing::{rows, Golden};
 
     /// `v` with every `{"@": n}` in it replaced by the n-th atom.
     pub fn unpack(v: &Value, atoms: &[Value]) -> Value {

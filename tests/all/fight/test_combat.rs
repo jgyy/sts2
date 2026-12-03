@@ -3,14 +3,14 @@ use std::sync::Arc;
 
 use serde_json::{json, Value};
 use sts2bot::cards::{deck_value, parse, CardInfo};
-use sts2bot::fight::combat::{self, Enemy, Plan, SimulateArgs};
 use sts2bot::fight::battle;
+use sts2bot::fight::combat::{self, Enemy, Plan, SimulateArgs};
 use sts2bot::learn;
 use sts2bot::run::{decks, potions};
 
 use super::{aimed, combat_state, ctx, gain, outcome, pick, pick_plan, play_turn, potion, power, read_foes, worth};
-use crate::fake_game::{card, with};
-use crate::helpers::{enemy, DEFEND, STRIKE};
+use crate::support::fake_game::{card, with};
+use crate::support::helpers::{enemy, DEFEND, STRIKE};
 
 const ICON: &str = "[defect_energy_icon.png]";
 const STAR: &str = "[star_icon.png]";
@@ -137,22 +137,14 @@ fn FIRST_MOVES() -> Vec<(&'static str, Value, First)> {
         ("attacks an enemy that is not attacking", combat_state!([DEFEND(0), STRIKE(1)], [enemy!("A_0", 60)], energy = 1), Index(1)),
         ("kills the enemy it can kill", combat_state!([STRIKE(0)], [enemy!("BIG_0", 50, attack = 5), enemy!("SMALL_0", 6, attack = 10)], energy = 1), Target("SMALL_0")),
         ("Vulnerable makes lethal reachable", combat_state!([STRIKE(0), DEFEND(1)], [enemy!("A_0", 9, attack = 30, status = [power("VULNERABLE", 2)])], energy = 1, hp = 10), Index(0)),
-        (
-            "a hit doubled on the Vulnerable: 8 * 1.5 * 2 = 24 kills it",
-            combat_state!([DISMANTLE()], [enemy!("PLAIN_0", 20, attack = 5), enemy!("VULN_0", 24, attack = 5, status = [power("VULNERABLE", 1)])], energy = 1),
-            Target("VULN_0"),
-        ),
+        ("a hit doubled on the Vulnerable: 8 * 1.5 * 2 = 24 kills it", combat_state!([DISMANTLE()], [enemy!("PLAIN_0", 20, attack = 5), enemy!("VULN_0", 24, attack = 5, status = [power("VULNERABLE", 1)])], energy = 1), Target("VULN_0")),
         ("blocks at full health when it cannot kill", combat_state!([STRIKE(0), DEFEND(1)], [enemy!("A_0", 40, attack = 10)], energy = 1), Index(1)),
         ("no energy spent on Status cards", combat_state!([card(0, "SLIMED", "Slimed", "Status", 1, "Exhaust.", "None"), STRIKE(1)], [enemy!("A_0", 40)], energy = 1), Index(1)),
         ("the Strike eats the Slippery", combat_state!([HEMO(), STRIKE(1)], [enemy!("V_0", 100, status = [power("SLIPPERY", 1)])], energy = 2), Index(1)),
         ("never HP paid for 1 damage", combat_state!([HEMO(), STRIKE(1)], [enemy!("V_0", 100, status = [power("SLIPPERY", 8)])], energy = 1), Index(1)),
         (
             "Thorns cost HP per hit",
-            combat_state!(
-                [card(0, "TWIN", "Twin Strike", "Attack", 1, "Deal 5 damage twice.", "AnyEnemy"), card(1, "BIG", "Big", "Attack", 1, "Deal 10 damage.", "AnyEnemy")],
-                [enemy!("A_0", 60, status = [power("THORNS", 5)])],
-                energy = 1
-            ),
+            combat_state!([card(0, "TWIN", "Twin Strike", "Attack", 1, "Deal 5 damage twice.", "AnyEnemy"), card(1, "BIG", "Big", "Attack", 1, "Deal 10 damage.", "AnyEnemy")], [enemy!("A_0", 60, status = [power("THORNS", 5)])], energy = 1),
             Index(1),
         ),
         (
@@ -165,21 +157,13 @@ fn FIRST_MOVES() -> Vec<(&'static str, Value, First)> {
             ),
             Index(1),
         ),
-        (
-            "an Illusion that just revives is ignored",
-            combat_state!([STRIKE(0)], [enemy!("EYE_0", 6, status = [power("ILLUSION", 1), power("MINION", 1)]), enemy!("FOGMOG_0", 50, attack = 8)], energy = 1),
-            Target("FOGMOG_0"),
-        ),
+        ("an Illusion that just revives is ignored", combat_state!([STRIKE(0)], [enemy!("EYE_0", 6, status = [power("ILLUSION", 1), power("MINION", 1)]), enemy!("FOGMOG_0", 50, attack = 8)], energy = 1), Target("FOGMOG_0")),
         (
             "the leader's death wins with minions left",
             combat_state!([STRIKE(0), DEFEND(1)], [enemy!("MINION_0", 20, attack = 30, status = [power("MINION", 1)]), enemy!("LEADER_0", 6)], energy = 1, hp = 10),
             play(json!({"card_index": 0, "target": "LEADER_0"})),
         ),
-        (
-            "races to the stun threshold: 6 damage stuns it, 5 Block would not save us",
-            combat_state!([STRIKE(0), DEFEND(1)], [enemy!("BEAST_0", 155, attack = 24, status = [power("PLOW", 150)])], energy = 1, hp = 19),
-            Index(0),
-        ),
+        ("races to the stun threshold: 6 damage stuns it, 5 Block would not save us", combat_state!([STRIKE(0), DEFEND(1)], [enemy!("BEAST_0", 155, attack = 24, status = [power("PLOW", 150)])], energy = 1, hp = 19), Index(0)),
         ("Block cards are useless while Block is locked", combat_state!([STRIKE(0), DEFEND(1)], [enemy!("A_0", 40, attack = 10)], energy = 1, status = [power("NO_BLOCK", 1)]), Index(0)),
         ("a Slow enemy gets the Skills first", combat_state!([BIG(), STRIKE(1), DEFEND(2)], [enemy!("EFFIGY_0", 120, attack = 10, status = [power("SLOW", 0)])], energy = 3), Index(2)),
         ("... and the big hit last", combat_state!([BIG(), STRIKE(1)], [enemy!("EFFIGY_0", 120, status = [power("SLOW", 0)])], energy = 2), Index(1)),
@@ -198,11 +182,7 @@ fn FIRST_MOVES() -> Vec<(&'static str, Value, First)> {
             combat_state!([card(0, "W", "Weaken", "Skill", 1, "Apply 2 Weak.", "AnyEnemy")], [enemy!("IDLE_0", 30), enemy!("HITTER_0", 60, attack = 20)], energy = 1, hp = 30),
             play(json!({"card_index": 0, "target": "HITTER_0"})),
         ),
-        (
-            "Debilitate doubles Vulnerable",
-            combat_state!([STRIKE(0), DEFEND(1)], [enemy!("A", 12, attack = 5, status = [power("VULNERABLE", 1), power("DEBILITATE", 2)])], energy = 1),
-            play(json!({"card_index": 0, "target": "A"})),
-        ),
+        ("Debilitate doubles Vulnerable", combat_state!([STRIKE(0), DEFEND(1)], [enemy!("A", 12, attack = 5, status = [power("VULNERABLE", 1), power("DEBILITATE", 2)])], energy = 1), play(json!({"card_index": 0, "target": "A"}))),
         (
             "Toxic is played: 5 saved beats 4 blocked",
             combat_state!([card(0, "TOXIC", "Toxic", "Status", 1, "At the end of your turn, if this is in your Hand, take 5 damage. Exhaust.", "Self"), DEFEND(1)], [enemy!("A", 90, attack = 4)], energy = 1),
@@ -225,16 +205,8 @@ fn FIRST_MOVES() -> Vec<(&'static str, Value, First)> {
         ),
         ("Enrage keeps the Skill back", combat_state!([ZAP(), STRIKE(1)], [enemy!("A", 100, attack = 10, status = [power("ENRAGE", 2)])], energy = 1, kind = "boss"), Index(1)),
         ("... for when it is needed", combat_state!([ZAP()], [enemy!("A", 100, attack = 10, status = [power("ENRAGE", 2)])], energy = 1, kind = "boss"), Nothing),
-        (
-            "Poison does not kill through Intangible",
-            combat_state!([DEFEND(0)], [enemy!("FYSH", 6, attack = 9, status = [power("POISON", 8), power("INTANGIBLE", 1)])], energy = 1, hp = 29),
-            play(json!({"card_index": 0})),
-        ),
-        (
-            "Poison that covers its HP stops the attack",
-            combat_state!([DEADLY(), DEFEND(1)], [enemy!("A", 9, attack = 20, status = [power("POISON", 4)])], energy = 1, hp = 30),
-            play(json!({"card_index": 0, "target": "A"})),
-        ),
+        ("Poison does not kill through Intangible", combat_state!([DEFEND(0)], [enemy!("FYSH", 6, attack = 9, status = [power("POISON", 8), power("INTANGIBLE", 1)])], energy = 1, hp = 29), play(json!({"card_index": 0}))),
+        ("Poison that covers its HP stops the attack", combat_state!([DEADLY(), DEFEND(1)], [enemy!("A", 9, attack = 20, status = [power("POISON", 4)])], energy = 1, hp = 30), play(json!({"card_index": 0, "target": "A"}))),
     ]
 }
 
@@ -312,7 +284,8 @@ fn test_an_enemy_that_grows_every_turn_is_raced() {
     assert!([0, 1].contains(&first(vec![power("RITUAL", 9)], 70))); // 9 Strength a turn: every turn it lives is dearer
     assert!([2, 3].contains(&first(vec![power("RITUAL", 9)], 14))); // ... but not into the grave
     assert_eq!(read_foes(&[sculptor(vec![power("STRENGTH", 6)])])[0].grows, 6.0);
-    assert_eq!(combat::read_enemies(&combat_state!([], [sculptor(vec![power("STRENGTH", 6)])], round_no = 4))[0].grows, 2.0); // 6 Strength in three turns
+    assert_eq!(combat::read_enemies(&combat_state!([], [sculptor(vec![power("STRENGTH", 6)])], round_no = 4))[0].grows, 2.0);
+    // 6 Strength in three turns
 }
 
 #[test]
@@ -333,7 +306,7 @@ fn test_the_enemy_that_does_most_for_its_health_is_hit_first() {
     let beetle = with(enemy!("SLUMBERING_BEETLE_0", 83), json!({"intents": [{"type": "Attack", "label": "16"}, {"type": "Buff", "label": ""}]}));
     let state = combat_state!([STRIKE(0)], [enemy!("BOWLBUG_ROCK_0", 46, attack = 15), beetle], hp = 80);
     assert_eq!(aimed(&state).as_deref(), Some("BOWLBUG_ROCK_0")); // nothing known of them: the one that dies soonest
-    // Four rounds in: the bug has hit every other turn, the beetle slept for three and now grows every turn.
+                                                                  // Four rounds in: the bug has hit every other turn, the beetle slept for three and now grows every turn.
     let mut seen = with(state, json!({"_threat": {"BOWLBUG_ROCK_0": 7.5, "SLUMBERING_BEETLE_0": 4.0}}));
     assert_eq!(aimed(&seen).as_deref(), Some("SLUMBERING_BEETLE_0"));
     assert_eq!(combat::read_enemies(&seen)[1].threat, 24.0);
@@ -412,7 +385,7 @@ fn test_a_power_other_players_win_with_is_worth_playing() {
 fn test_block_left_over_counts_once_it_stays() {
     let guard = card(0, "IMPERVIOUS", "Impervious", "Skill", 2, "Gain 30 Block. Exhaust.", "Self");
     let mut state = combat_state!([guard.clone()], [enemy!("A", 200, attack = 10)], energy = 2, hp = 40);
-    let plain = outcome(&state, &[guard.clone()]).unwrap().score;
+    let plain = outcome(&state, std::slice::from_ref(&guard)).unwrap().score;
     state["player"]["status"] = json!([power("BARRICADE", 1)]);
     assert!(outcome(&state, &[guard]).unwrap().score > plain + 15.0); // 20 Block for next turn
 }
@@ -432,11 +405,12 @@ fn test_a_heal_is_worth_the_hp_it_gives_back() {
     assert_eq!(heal.heal, 10);
     let (foe, hurt, full) = (dummy(0, 0), ctx!(hp = 20, max_hp = 60), ctx!(hp = 60, max_hp = 60));
     let none: [CardInfo; 0] = [];
-    assert!(score(&[heal.clone()], &foe, &hurt) > score(&none, &foe, &hurt) + 20.0);
-    assert!(score(&[heal.clone()], &foe, &full) < score(&none, &foe, &full) + 1.0);
+    assert!(score(std::slice::from_ref(&heal), &foe, &hurt) > score(&none, &foe, &hurt) + 20.0);
+    assert!(score(std::slice::from_ref(&heal), &foe, &full) < score(&none, &foe, &full) + 1.0);
     let foe = dummy(25, 1); // ... and it is there for the blow that comes this turn
-    assert!(score(&[heal.clone()], &foe, &hurt) < 0.0); // 30 HP against 25: hurt badly
-    assert!(score(&[heal], &foe, &hurt) > score(&none, &foe, &hurt) + 100_000.0); // ... not dead
+    assert!(score(std::slice::from_ref(&heal), &foe, &hurt) < 0.0); // 30 HP against 25: hurt badly
+    assert!(score(&[heal], &foe, &hurt) > score(&none, &foe, &hurt) + 100_000.0);
+    // ... not dead
 }
 
 #[test]
@@ -458,11 +432,8 @@ fn test_respects_energy_and_unplayable_cards() {
 #[test]
 fn test_potions_only_when_it_matters() {
     let fire = json!({"slot": 1, "id": "FIRE_POTION", "can_use_in_combat": true, "target_type": "AnyEnemy"});
-    assert_eq!(combat::potion_actions(&combat_state!([STRIKE(0)], [enemy!("A_0", 40, attack = 5)], potions = [fire.clone()]), None, None), []);
-    assert_eq!(
-        combat::potion_actions(&combat_state!([STRIKE(0)], [enemy!("A_0", 40, attack = 5)], potions = [fire], kind = "boss"), None, None),
-        [("use_potion".to_string(), json!({"slot": 1, "target": "A_0"}))]
-    );
+    assert_eq!(combat::potion_actions(&combat_state!([STRIKE(0)], [enemy!("A_0", 40, attack = 5)], potions = [&fire]), None, None), []);
+    assert_eq!(combat::potion_actions(&combat_state!([STRIKE(0)], [enemy!("A_0", 40, attack = 5)], potions = [fire], kind = "boss"), None, None), [("use_potion".to_string(), json!({"slot": 1, "target": "A_0"}))]);
 }
 
 fn FOUL() -> Value {
@@ -505,12 +476,7 @@ fn BELTS() -> Vec<(&'static str, Vec<Value>, Value, Vec<i64>)> {
         ("... nor with the boss two rooms on", FIRES(), json!({"floor": 31, "kind": "elite"}), vec![]),
         ("... unless the fight has gone wrong", FIRES()[..2].to_vec(), json!({"floor": 24, "kind": "elite", "hp": 35}), vec![0, 1]),
         ("the boss gets all of them", FIRES()[..2].to_vec(), json!({"floor": 33}), vec![0, 1]),
-        (
-            "the Test Subject's first form: our Strength lasts, its Vulnerable would not",
-            vec![VULN(), STRENGTH(1)],
-            json!({"foe": "TEST_SUBJECT_0", "foe_hp": 100, "floor": 48, "powers": [power("ADAPTABLE", 1), power("ENRAGE", 2)]}),
-            vec![1],
-        ),
+        ("the Test Subject's first form: our Strength lasts, its Vulnerable would not", vec![VULN(), STRENGTH(1)], json!({"foe": "TEST_SUBJECT_0", "foe_hp": 100, "floor": 48, "powers": [power("ADAPTABLE", 1), power("ENRAGE", 2)]}), vec![1]),
         ("... its second form", vec![VULN(), STRENGTH(1)], json!({"foe": "TEST_SUBJECT_0", "foe_hp": 100, "floor": 48, "powers": [power("ADAPTABLE", 1), power("PAINFUL_STABS", 1)]}), vec![0, 1]),
         ("... Intangible: 20 damage would take 1 HP", vec![FIRE(0)], json!({"foe": "TEST_SUBJECT_0", "floor": 3, "powers": [power("INTANGIBLE", 1)]}), vec![]),
         ("a debuff does not go into Artifact", vec![WEAK(), STRENGTH(1)], aeonglass(json!({"powers": [power("ARTIFACT", 3)]})), vec![1]),
@@ -547,13 +513,7 @@ fn test_a_belt_that_refills_every_fight_is_emptied_every_fight() {
 #[test]
 fn test_a_big_belt_keeps_three_for_the_boss_and_drinks_the_rest_on_the_way() {
     // Six slots and five held was never "full", and a Regent lost 37 HP in two fights holding all five. The two a boss needs least go on the way; near the boss none.
-    let belt = [
-        STRENGTH(0),
-        potion(1, "Swift Potion", "Draw 3 cards.", "Self"),
-        FIRE(2),
-        potion(3, "Attack Potion", "Add 1 of 3 random Attack cards into your Hand.", "Self"),
-        potion(4, "Focus Potion", "Gain 2 Focus.", "Self"),
-    ];
+    let belt = [STRENGTH(0), potion(1, "Swift Potion", "Draw 3 cards.", "Self"), FIRE(2), potion(3, "Attack Potion", "Add 1 of 3 random Attack cards into your Hand.", "Self"), potion(4, "Focus Potion", "Gain 2 Focus.", "Self")];
     let mut state = combat_state!([STRIKE(0)], [enemy!("A", 60, attack = 10)], hp = 60, max_hp = 75, potions = belt, floor = 21, max_potion_slots = 6);
     assert_eq!(sorted(slots(&combat::potion_actions(&state, None, None))), [1, 3]);
     state["run"]["floor"] = json!(30); // three floors before the boss: all five are for it
@@ -600,12 +560,13 @@ fn test_no_potion_is_poured_out_at_a_sleeping_boss() {
 #[test]
 fn test_an_energy_potion_waits_for_a_hand_that_can_spend_it() {
     let energy = potion(0, "Energy Potion", "Gain [ironclad_energy_icon.png][ironclad_energy_icon.png].", "Self");
-    let first = |hand: Vec<Value>, foe: Value| combat::actions(&combat_state!(hand, [foe], kind = "boss", potions = [energy.clone()])).remove(0);
+    let first = |hand: Vec<Value>, foe: Value| combat::actions(&combat_state!(hand, [foe], kind = "boss", potions = [&energy])).remove(0);
     assert_eq!(first(vec![STRIKE(0), STRIKE(1), DEFEND(2), DEFEND(3), DEFEND(4)], enemy!("A", 300)).0, "play_card"); // (a boss that only buffs: no use for the Defends)
     let big = card(3, "BLUDGEON", "Bludgeon", "Attack", 3, "Deal 32 damage.", "AnyEnemy");
     let drunk = ("use_potion".to_string(), json!({"slot": 0}));
     assert_eq!(first(vec![STRIKE(0), STRIKE(1), DEFEND(2), big], enemy!("A", 300)), drunk); // ... an attack three energy cannot pay for: drunk
-    assert_eq!(first((0..5).map(DEFEND).collect(), enemy!("A", 300, attack = 30)), drunk); // ... and for Block when the plan still loses HP
+    assert_eq!(first((0..5).map(DEFEND).collect(), enemy!("A", 300, attack = 30)), drunk);
+    // ... and for Block when the plan still loses HP
 }
 
 #[test]
@@ -624,7 +585,7 @@ fn test_no_potion_when_the_hand_already_ends_the_danger() {
 fn test_a_potion_waits_for_the_moment_it_does_something() {
     // (the original's defaults: line None, block 0, attack 30, discard 0.)
     fn used(drink: &Value, hand: Vec<Value>, line: Option<Vec<CardInfo>>, block: i64, attack: i64, discard: i64) -> bool {
-        let state = combat_state!(hand, [enemy!("A", 300, attack = attack)], hp = 75, max_hp = 75, block = block, kind = "boss", potions = [drink.clone()], floor = 33, discard_pile_count = discard);
+        let state = combat_state!(hand, [enemy!("A", 300, attack = attack)], hp = 75, max_hp = 75, block = block, kind = "boss", potions = [&drink], floor = 33, discard_pile_count = discard);
         !combat::potion_actions(&state, None, line.as_deref()).is_empty()
     }
     // "Triple your Block": 11 of 14 tripled nothing. It goes once the turn's Block is up and is still short.
@@ -663,7 +624,8 @@ fn test_vigor_only_helps_the_first_attack() {
     // With 8 Vigor each Strike reads "Deal 14 damage", but only the first one gets it: 14 + 6 + 6 does not kill 30 HP.
     let strike = |i: i64| card(i, "STRIKE_R", "Strike", "Attack", 1, "Deal 14 damage.", "AnyEnemy");
     let state = combat_state!([strike(0), strike(1), strike(2), DEFEND(3)], [enemy!("A", 30, attack = 30)], hp = 20, status = [power("VIGOR", 8)]);
-    assert!(outcome(&state, &state["player"]["hand"].as_array().unwrap()[..3]).unwrap().score < 0.0); // the enemy lives and we do not
+    assert!(outcome(&state, &state["player"]["hand"].as_array().unwrap()[..3]).unwrap().score < 0.0);
+    // the enemy lives and we do not
 }
 
 #[test]
@@ -724,7 +686,7 @@ fn test_orichalcum_and_regen_are_counted() {
 
 #[test]
 fn test_deck_is_read_at_the_start_of_a_fight_only() {
-    let mut bot = crate::helpers::make_bot(crate::fake_game::FakeGame::default().shared());
+    let mut bot = crate::support::helpers::make_bot(crate::support::fake_game::FakeGame::default().shared());
     let mut state = combat_state!([STRIKE(0), DEFEND(1)], [enemy!("A", 30, attack = 5)], draw_pile_count = 2, draw_pile = json!([{"name": "Bash", "cost": "2"}, {"name": "Strike", "cost": "1"}]));
     bot._combat(&state);
     assert_eq!(bot.mem.deck_size, 4);
@@ -756,7 +718,8 @@ fn test_the_stars_a_fight_starts_with_do_not_pay_for_every_cycle() {
     assert!(decks::deck_fit(&star("GAMMA_BLAST", "Gamma Blast", 3), &deck, None, 3) < -2.0);
     let genesis = card(0, "GENESIS", "Genesis", "Power", 2, &format!("At the start of your turn, gain {STAR}{STAR}."), "Self");
     deck.push(genesis);
-    assert!(decks::deck_fit(&star("GAMMA_BLAST", "Gamma Blast", 3), &deck, None, 3) > -0.1); // Genesis pays for it
+    assert!(decks::deck_fit(&star("GAMMA_BLAST", "Gamma Blast", 3), &deck, None, 3) > -0.1);
+    // Genesis pays for it
 }
 
 // OtherCharacters
@@ -806,8 +769,9 @@ fn test_evoke_takes_the_orb_channeled_first() {
     assert_eq!(parse(&card(0, "QUADCAST", "Quadcast", "Skill", 1, "Evoke your rightmost Orb 4 times.", "None")).evoke, 4);
     let (frost, glass) = (orb("FROST", 2, 5), orb("GLASS", 4, 8));
     let (foes, kw) = (read_foes(&[enemy!("A", 100, attack = 20)]), ctx!(energy = 0, hp = 19, max_hp = 100, block = 6, fight = "boss", orb_slots = 3));
-    let frost_first = score(&[dualcast.clone()], &foes, &SimulateArgs { orbs: vec![frost.clone(), glass.clone(), glass.clone()], ..kw.clone() });
-    assert!(frost_first > score(&[dualcast], &foes, &SimulateArgs { orbs: vec![glass.clone(), glass, frost], ..kw.clone() }) + 20.0); // 10 Block that keeps us alive against 16 damage
+    let frost_first = score(std::slice::from_ref(&dualcast), &foes, &SimulateArgs { orbs: vec![frost.clone(), glass.clone(), glass.clone()], ..kw.clone() });
+    assert!(frost_first > score(&[dualcast], &foes, &SimulateArgs { orbs: vec![glass.clone(), glass, frost], ..kw.clone() }) + 20.0);
+    // 10 Block that keeps us alive against 16 damage
 }
 
 #[test]
@@ -815,7 +779,7 @@ fn test_shatter_sets_off_every_orb() {
     let shatter = parse(&card(0, "SHATTER", "Shatter", "Attack", 1, "Deal 7 damage to ALL enemies. Evoke all of your Orbs twice. Exhaust.", "AllEnemies"));
     assert_eq!(shatter.evoke_all, 2);
     let (foes, kw) = (read_foes(&[enemy!("A", 200, attack = 30)]), ctx!(energy = 1, hp = 40, orb_slots = 3));
-    let loaded = score(&[shatter.clone()], &foes, &SimulateArgs { orbs: vec![orb("LIGHTNING", 3, 8), orb("FROST", 2, 5)], ..kw.clone() });
+    let loaded = score(std::slice::from_ref(&shatter), &foes, &SimulateArgs { orbs: vec![orb("LIGHTNING", 3, 8), orb("FROST", 2, 5)], ..kw.clone() });
     assert!(loaded > score(&[shatter], &foes, &kw) + 30.0); // 16 damage and 10 Block on top
 }
 
@@ -825,7 +789,7 @@ fn test_a_kill_by_orb_is_a_kill() {
     let orbs = json!([{"id": "LIGHTNING_ORB", "name": "Lightning", "passive_val": 3, "evoke_val": 8}]);
     let state = combat_state!([dualcast.clone(), DEFEND(1)], [enemy!("A", 14, attack = 30)], energy = 1, hp = 20, orbs = orbs.clone(), orb_slots = 3);
     assert_eq!(combat::choose_card(&state, None), Some(("play_card".to_string(), json!({"card_index": 0})))); // 16 kills it: no need to block
-    // Vulnerable does nothing for orbs: 17 HP is out of reach, so it blocks (and lives, on 26 HP).
+                                                                                                              // Vulnerable does nothing for orbs: 17 HP is out of reach, so it blocks (and lives, on 26 HP).
     let state = combat_state!([dualcast, DEFEND(1)], [enemy!("A", 17, attack = 30, status = [power("VULNERABLE", 2)])], energy = 1, hp = 26, orbs = orbs, orb_slots = 3);
     assert_eq!(combat::choose_card(&state, None), Some(("play_card".to_string(), json!({"card_index": 1}))));
 }
@@ -875,9 +839,9 @@ fn test_strength_given_up_for_good_is_counted() {
     assert_eq!(flex.strength, 2); // (given back at the end of the turn is not a price paid)
     let (foes, kw) = (read_foes(&[enemy!("A", 300)]), ctx!(hp = 70, fight = "boss"));
     let none: [CardInfo; 0] = [];
-    let (nothing, first) = (score(&none, &foes, &kw), score(&[info.clone()], &foes, &kw));
+    let (nothing, first) = (score(&none, &foes, &kw), score(std::slice::from_ref(&info), &foes, &kw));
     assert!(first > nothing); // an energy every turn of a boss fight is worth 2 Strength
-    assert!(score(&[info.clone()], &foes, &SimulateArgs { friends: 1, ..kw.clone() }) < nothing); // ... a second one is not
+    assert!(score(std::slice::from_ref(&info), &foes, &SimulateArgs { friends: 1, ..kw.clone() }) < nothing); // ... a second one is not
     assert!(score(&[info.clone(), parse(&friendship(1))], &foes, &kw) < first);
     let strike = parse(&STRIKE(2)); // in the same line the Strength is gone for the attacks after it
     assert!(score(&[info, strike.clone()], &foes, &kw) - first < score(&[strike], &foes, &kw) - nothing);
@@ -889,7 +853,7 @@ fn test_strength_taken_off_an_enemy_for_good_is_for_the_one_that_hits_often() {
     assert_eq!((info.strength, info.enemy_strength_loss, info.enemy_strength_lasts), (-2, 2, true));
     assert!(!parse(&card(0, "PIERCING_WAIL", "Piercing Wail", "Skill", 1, "ALL enemies lose 6 Strength this turn. Exhaust.", "None")).enemy_strength_lasts);
     let kw = ctx!(hp = 70, block = 30, fight = "boss"); // (behind Block: only what lasts is being weighed)
-    let against = |attack: &str| gain(&[info.clone()], &read_foes(&[enemy!("A", 300, attack = attack)]), &kw);
+    let against = |attack: &str| gain(std::slice::from_ref(&info), &read_foes(&[enemy!("A", 300, attack = attack)]), &kw);
     assert!(against("8x3") > 0.0); // 6 off every such turn for our 2 Strength
     assert!(against("20") < 0.0); // 2 off a single hit is not worth them
     assert!(against("8x3") > against("20"));
@@ -907,7 +871,7 @@ fn test_stars_pay_for_star_cards() {
 #[test]
 fn test_more_stars_are_worth_little_once_plenty_are_held() {
     let venerate = card(0, "VENERATE", "Venerate", "Skill", 1, &format!("Gain {STAR}{STAR}."), "Self");
-    let held = |stars: i64| worth(&combat_state!([venerate.clone()], [enemy!("A", 60, attack = 0)], energy = 1, stars = stars), &[venerate.clone()]);
+    let held = |stars: i64| worth(&combat_state!([venerate.clone()], [enemy!("A", 60, attack = 0)], energy = 1, stars = stars), std::slice::from_ref(&venerate));
     assert!(held(0) > 4.0);
     assert!(held(12) < 1.0);
 }

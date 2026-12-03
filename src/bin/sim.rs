@@ -1,3 +1,7 @@
+//! `sim`: model runs of either game played by the bot's own code (`sim run|trace|report|prior ...`, read in
+//! `sts2bot::sim::cli`).
+#![deny(missing_docs)]
+
 fn main() {
     // Output cut short by `| head` ends the program quietly.
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };

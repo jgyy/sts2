@@ -57,7 +57,7 @@ Slay the Spire    <-- CommunicationMod (stdin/stdout) --> sts2bot relay <-- HTTP
 
 ## Setup (Slay the Spire 2)
 
-Needs Linux, Rust (cargo, 1.80 or newer), git, the .NET SDK and the game from Steam.
+Needs Linux, Rust (rustup picks the toolchain pinned in `rust-toolchain.toml`), git, the .NET SDK and the game from Steam.
 
 ```sh
 cargo build --release               # builds target/release/sts2bot (the bot), sim (model runs) and scripts (analysis)
@@ -69,7 +69,9 @@ target/release/sts2bot --runs 1 -v  # one run, logging every action
 ```
 
 The commands below are written `sts2bot`, `sim` and `scripts`: the binaries in `target/release/` (put that directory
-on your `PATH`, or run them as `cargo run --release --bin sim -- ...`).
+on your `PATH`), or through cargo: `cargo run --release -- <options>` for the bot, `cargo run --release --bin sim -- run ...`
+and `cargo run --release --bin scripts -- NAME ...`. Each takes `--help`; a long option may be shortened to any start
+that names only one (`--asc 0`).
 
 With mods enabled the game uses a separate save profile (a fresh one has only the first character). Stop with
 Ctrl+C; the game saves the run and the bot resumes it next time.
@@ -111,7 +113,7 @@ Subscribe to ModTheSpire, BaseMod and CommunicationMod on the Workshop first (or
 or `--launch-cmd`). Characters are `IRONCLAD`, `THE_SILENT`, `DEFECT`, `WATCHER`; each plays at its highest unlocked
 ascension (read from the save's `preferences/`, `STS1_PREFS_DIR` for another).
 
-- The bot's own ModTheSpire mod turns Fast Mode on, runs the clock `--sts1-time-scale` times faster (default 8) and
+- The bot's own ModTheSpire mod turns Fast Mode on, runs the clock `--sts1-time-scale` times faster (default 16) and
   adds what CommunicationMod leaves out: live card numbers, the Watcher's stance, the act 4 keys.
 - The card ratings and crowd tables are Slay the Spire 2's, so here cards are judged from their text and corrected
   by `learn.rs`. Logs and learning live in `~/.local/state/sts2bot/sts1/`.
@@ -152,15 +154,18 @@ is charged to 90% (`both::BATTERY_LOW`, `BATTERY_HIGH`).
 | `--game` | `sts2` | `sts2`, `sts1` or `both` |
 | `--character` | `auto` | `auto`/`random` (lowest ascension first), a character id, or `cycle` |
 | `--first CHARACTER` | - | with `auto`: this character until its own epochs are earned |
+| `--ascension LEVEL` | climb | only the standard game at this ascension (or the highest unlocked below it), characters taking turns |
 | `--runs N` | forever | stop after N runs (per game with `both`) |
 | `--no-tuning` | off | always play the default settings (each game's best in the model runs, `learn.GAME_DEFAULTS`) |
 | `--no-launch` | off | never start or kill the game |
 | `--launch-cmd` | the game binary, else `steam -applaunch 2868840` | how to start the game |
 | `--fast-mode` | `instant` | animation speed (`instant`, `fast`, `normal`, `keep`) |
-| `--time-scale` / `--sts1-time-scale` | `3` / `8` | how much faster the game clock runs (`1`: leave it) |
+| `--time-scale` / `--sts1-time-scale` | `16` / `16` | how much faster the game clock runs (`1`: leave it) |
+| `--render-fps FPS` | the screen's refresh rate | frames Slay the Spire 2 draws a second (`0`: every frame) |
 | `--full-graphics` | off | keep the normal window and graphics (default: maximised, no AA, uncapped fps) |
 | `--small-window` / `--windowed` | off | a 960x540 window / a maximised window instead of full screen |
 | `--stuck-timeout` | `300` | seconds without change before the game is restarted |
+| `--poll` | `0.08` | seconds between state polls when there is nothing to do |
 | `--host`, `--port` | `127.0.0.1`, `15526` (`15527` for sts1) | where the mod or relay listens |
 | `--log-dir` | `~/.local/state/sts2bot` (`sts1/` below it) | logs and what is learned |
 | `-v` | off | log every action (the analysis scripts need it) |
@@ -169,6 +174,9 @@ is charged to 90% (`both::BATTERY_LOW`, `BATTERY_HIGH`).
 
 `bot.log` (rotated at 20 MB), `runs.jsonl` (one line per run: character, result, floor, relics, deck, picks, settings),
 `fights.jsonl` (every fight: deck, enemies, rounds, HP before and after), `card_stats.json`, `tuning.json`.
+
+Run them as `scripts NAME [ARGS...]` (`scripts --help` lists them); a name may be written `audit_coverage` for
+`audit/coverage`. Everything after the name is the script's own.
 
 | Script | Shows |
 |---|---|
@@ -202,14 +210,25 @@ were. Results and limits: [docs/strategy/simulation.md](docs/strategy/simulation
 
 ## Development
 
+The checks a change must pass (warnings fail them: no source file denies warnings itself, so a newer compiler's new
+lints do not break the build):
+
 ```sh
-cargo test                    # against fake games: the bot loop, the StS1 relay, the planner, the model runs
-cargo test --release -- --ignored   # the long ones: hundreds more seeded model runs
-sim trace                     # unchanged hashes = unchanged decisions
+cargo fmt --check                              # layout (rustfmt.toml)
+cargo clippy --all-targets -- -D warnings      # lints, warnings as errors
+cargo test                                     # against fake games: the bot loop, the StS1 relay, the planner, the model runs
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps # every public item documented, no broken links
 ```
 
-`tests/all/test_size.rs` keeps source files under 2000 lines, directories under 20 files and `tests/golden/` under
-100 MB in all (53 MB on 2026-11-28).
+More:
+
+```sh
+cargo test --release -- --ignored   # the long ones: hundreds more seeded model runs
+sim trace                           # unchanged hashes = unchanged decisions
+```
+
+`tests/all/test_size.rs` keeps source files at 1,000 lines or fewer, directories at 10 files or fewer and `tests/golden/`
+under 100 MB in all (53 MB on 2026-11-28).
 
 `tests/golden/` holds recorded answers (card readings, planner choices, whole bot sessions, the decisions of seeded
 model runs): the tests replay them and compare exactly. After a change that is meant to alter decisions, write the

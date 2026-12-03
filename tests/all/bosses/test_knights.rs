@@ -1,13 +1,13 @@
 //! The act 3 knights: the Magi Knight, whose 35 comes on round 5, is brought down first (battle.KNOWN_THREAT).
 
 use serde_json::{json, Value};
+use sts2bot::base::JsonExt;
 use sts2bot::cards::parse;
 use sts2bot::fight::{combat, triggers};
-use sts2bot::base::JsonExt;
 
-use crate::fake_game::{card, with};
 use crate::fight::{aimed, combat_state, power};
-use crate::helpers::{enemy, DEFEND, STRIKE};
+use crate::support::fake_game::{card, with};
+use crate::support::helpers::{enemy, DEFEND, STRIKE};
 
 fn VULN() -> Value {
     json!([power("VULNERABLE", 2)])
@@ -96,5 +96,6 @@ fn test_under_hex_a_strike_is_played_rather_than_left_to_be_exhausted() {
     );
     assert_eq!(combat::choose_card(&state, None).unwrap().1, json!({"card_index": 1, "target": "MAGI_KNIGHT_0"}));
     let _kept = triggers::ETHEREAL_KEEP.set(0.0);
-    assert_eq!(combat::choose_card(&state, None).unwrap().1, json!({"card_index": 0})); // (what it did)
+    assert_eq!(combat::choose_card(&state, None).unwrap().1, json!({"card_index": 0}));
+    // (what it did)
 }

@@ -5,12 +5,13 @@ pub mod num;
 pub mod random;
 pub mod re;
 pub mod text;
+pub mod tunable;
 pub mod value;
 
 pub use num::*;
 pub use random::Random;
 pub use text::*;
-pub use value::JsonExt;
+pub use value::{to_json, JsonExt};
 
 /// A struct and its `Default`, each field's default beside it: `pub hits: i64 = 1,` (no `= ...`: the type's own default).
 #[macro_export]

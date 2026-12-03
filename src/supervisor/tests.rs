@@ -2,10 +2,18 @@
 //! both sides) and sequences.json (whole `Supervisor.run`s in a scripted world: every program run or started, every
 //! sleep, every request to the game and every line logged).
 
+use std::cell::RefCell;
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use serde_json::{json, Value};
+
 use super::testing::*;
 use super::*;
+use crate::base::{self, JsonExt};
 use crate::bot::{BotArgs, Stuck};
-use crate::client::GameUnavailable;
+use crate::client::{Game, GameUnavailable};
 
 const GOLDEN: &str = include_str!("../../tests/golden/supervisor/supervisor.json");
 const SEQUENCES: &str = include_str!("../../tests/golden/supervisor/sequences.json");
@@ -28,7 +36,7 @@ fn shlex_as_the_record_has_it() {
         assert_eq!(json!(shlex_quote(s)), case["quote"], "{s:?}");
         let split = match shlex_split(s) {
             Ok(words) => json!(words),
-            Err(e) => json!({"error": e}),
+            Err(e) => json!({"error": e.to_string()}),
         };
         assert_eq!(split, case["split"], "{s:?}");
     }
@@ -114,7 +122,7 @@ fn the_mod_is_rebuilt_as_recorded() {
             s.set_run(move |argv, timeout| {
                 seen.borrow_mut().push(json!([argv, timeout.map(|t| t as i64)]));
                 match run["raise"].as_str() {
-                    Some(text) => Err(text.to_string()),
+                    Some(text) => Err(anyhow::anyhow!(text.to_string())),
                     None => Ok(Completed { returncode: run["returncode"].as_i64().unwrap(), stdout: run["stdout"].as_str().unwrap().to_string(), stderr: run["stderr"].as_str().unwrap().to_string() }),
                 }
             });
@@ -131,7 +139,7 @@ fn a_running_process_is_told_from_a_zombie() {
     for case in golden("process_running") {
         let stdout = case["stdout"].as_str().unwrap().to_string();
         let _p = patch(|s| s.set_run(move |_, _| Ok(Completed { stdout: stdout.clone(), ..Default::default() })));
-        assert_eq!(json!(_process_running("x")), case["want"], "{case}");
+        assert_eq!(json!(_process_running("x").unwrap()), case["want"], "{case}");
     }
 }
 
@@ -483,7 +491,7 @@ impl Scripted {
                     "bash" => {
                         let r = next(&mut w.rebuilds).unwrap_or(json!({"returncode": 0}));
                         if let Some(text) = r["raise"].as_str() {
-                            return Err(text.to_string());
+                            return Err(anyhow::anyhow!(text.to_string()));
                         }
                         if let Some(fingerprint) = r["fingerprint"].as_str() {
                             w.fingerprint = Some(fingerprint.to_string());

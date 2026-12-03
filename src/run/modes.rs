@@ -12,31 +12,43 @@ use serde_json::Value;
 use crate::base::{self, JsonExt};
 use crate::run::strategy::_who;
 
-pub const MODES: [&str; 2] = ["blitz", "standard"]; // they take turns (this order breaks ties between modes never played)
-pub const LAST_MODE: &str = "dread"; // played once neither of them has anything left (user, 2026-11-28)
-pub const BLITZ_TOP: i64 = 5; // the highest Blitz ascension the game has
-pub const STANDARD_TOP: i64 = 10; // Slay the Spire 2's highest standard ascension
-const KEPT: usize = 40; // runs the rotations look back over (strategy's own RECENT_RUNS)
+/// The modes that take turns (this order breaks ties between modes never played).
+const MODES: [&str; 2] = ["blitz", "standard"];
+/// Played once neither of them has anything left (user, 2026-11-28).
+const LAST_MODE: &str = "dread";
+/// The highest Blitz ascension the game has.
+const BLITZ_TOP: i64 = 5;
+/// Slay the Spire 2's highest standard ascension.
+const STANDARD_TOP: i64 = 10;
+/// Runs the rotations look back over (strategy's own RECENT_RUNS).
+const KEPT: usize = 40;
 
 /// The mode of a run record, of a state's `run`, or of a character select screen ("standard" when it does not say).
-pub fn of(v: &Value) -> &str {
+pub(crate) fn of(v: &Value) -> &str {
     v["mode"].as_str().unwrap_or("standard")
 }
 
-pub fn standard(v: &Value) -> bool {
+/// A standard run (not Blitz, not Dread).
+pub(crate) fn standard(v: &Value) -> bool {
     of(v) == "standard"
 }
 
 /// What the rotation knows: what was played lately and won, from runs.jsonl and the game's profile.
 #[derive(Clone, Debug, Default)]
 pub struct Record {
-    pub played: Vec<String>,                  // the modes of the last runs, oldest first
-    pub recent: HashMap<String, Vec<String>>, // blitz, dread -> the characters of their last runs
-    pub won: HashMap<(String, String), i64>,  // (mode, character) -> the highest ascension won
-    pub max_blitz: i64,                       // the Blitz ascension unlocked (the profile's)
-    pub dread_wins: HashMap<String, i64>,     // character -> Dread wins the game has on record
+    /// The modes of the last runs, oldest first.
+    played: Vec<String>,
+    /// Blitz, Dread -> the characters of their last runs.
+    pub(crate) recent: HashMap<String, Vec<String>>,
+    /// (mode, character) -> the highest ascension won.
+    won: HashMap<(String, String), i64>,
+    /// The Blitz ascension unlocked (the profile's).
+    max_blitz: i64,
+    /// Character -> Dread wins the game has on record.
+    dread_wins: HashMap<String, i64>,
 }
 
+/// `item` at the end of `list`, keeping the last KEPT.
 fn keep(list: &mut Vec<String>, item: String) {
     list.push(item);
     if list.len() > KEPT {
@@ -46,7 +58,7 @@ fn keep(list: &mut Vec<String>, item: String) {
 
 impl Record {
     /// A finished run (a line of runs.jsonl).
-    pub fn note(&mut self, run: &Value) {
+    pub(crate) fn note(&mut self, run: &Value) {
         let (mode, who) = (of(run).to_string(), _who(&run["character"].text()));
         keep(&mut self.played, mode.clone());
         if mode != "standard" {
@@ -59,7 +71,7 @@ impl Record {
     }
 
     /// What the game's profile says of the modes (nothing, from a game without them).
-    pub fn profile(&mut self, profile: &Value) {
+    pub(crate) fn profile(&mut self, profile: &Value) {
         if profile["max_blitz_ascension"].is_number() {
             self.max_blitz = profile["max_blitz_ascension"].int();
         }
@@ -68,12 +80,13 @@ impl Record {
         }
     }
 
+    /// The highest ascension a character has won in a mode (None: never won).
     fn won_at(&self, mode: &str, who: &str) -> Option<i64> {
         self.won.get(&(mode.to_string(), who.to_string())).copied()
     }
 
     /// How far a character is in a mode, for the rotation (lowest first). `unlocked`: its standard ascension.
-    pub fn level(&self, mode: &str, character: &str, unlocked: i64) -> i64 {
+    pub(crate) fn level(&self, mode: &str, character: &str, unlocked: i64) -> i64 {
         let who = _who(character);
         match mode {
             "blitz" => self.won_at(mode, &who).map_or(0, |a| a + 1),
@@ -97,18 +110,13 @@ impl Record {
     /// The mode for the next run: Blitz only while every character is at standard A10 and Blitz is not yet at A5; else of
     /// Blitz and standard with something left to win the one played longest ago; Dread when neither has anything.
     /// (`offered`: the menu's options, in lower case.)
-    pub fn next(&self, offered: &[String], max_ascension: &IndexMap<String, i64>) -> &'static str {
+    pub(crate) fn next(&self, offered: &[String], max_ascension: &IndexMap<String, i64>) -> &'static str {
         let open = |m: &&str| offered.iter().any(|o| o == m) && self.open(m, max_ascension);
         let climbed = !max_ascension.is_empty() && max_ascension.values().all(|top| *top >= STANDARD_TOP);
         if climbed && self.max_blitz < BLITZ_TOP && offered.iter().any(|o| o == "blitz") {
             return "blitz";
         }
-        MODES
-            .into_iter()
-            .filter(open)
-            .min_by_key(|m| self.played.iter().rposition(|p| p == m).map_or(0, |i| i + 1))
-            .or_else(|| Some(LAST_MODE).filter(open))
-            .unwrap_or("standard")
+        MODES.into_iter().filter(open).min_by_key(|m| self.played.iter().rposition(|p| p == m).map_or(0, |i| i + 1)).or_else(|| Some(LAST_MODE).filter(open)).unwrap_or("standard")
     }
 }
 
@@ -118,12 +126,14 @@ impl Record {
 /// Live runs at A3+ agreed where they could: crowd 0 33% past the act 1 boss (60 runs) against 26% at 0.6 (145).
 pub const BLITZ_KNOBS: [(&str, f64); 4] = [("crowd", 0.0), ("model_lean", 2.0), ("block_want", 1.5), ("pickiness", -1.0)];
 
-pub fn blitz_knobs() -> IndexMap<String, f64> {
+/// BLITZ_KNOBS as a table of settings.
+pub(crate) fn blitz_knobs() -> IndexMap<String, f64> {
     BLITZ_KNOBS.iter().map(|(k, v)| (k.to_string(), *v)).collect()
 }
 
 // ------------------------------------------------------------- the Blitz shop
-pub const CURSE_COST: f64 = 4.0; // what the curse of a cursed entry takes off it
+/// What the curse of a cursed entry takes off it.
+const CURSE_COST: f64 = 4.0;
 
 /// What a Blitz shop entry is worth: three free picks of six, a cursed one adding a curse to the deck (TwoRelics,
 /// TwoMoreChoices, Glam, CardRewardOfEachRarity, UpgradedRareCardReward and FullHealAndMaxHp always are). `free`: empty
@@ -133,7 +143,7 @@ pub const CURSE_COST: f64 = 4.0; // what the curse of a cursed entry takes off i
 /// points a share of HP missing less 8.5 (+6.5 at a quarter, +30 at two thirds; it was 3.0 + 14 a share); two relics with
 /// a curse no more than one without; rare cards no more than common ones. Enchantments and Glam were played as upgrades,
 /// other characters' cards as colorless ones.
-pub fn blitz_worth(item: &Value, deck: &[Value], hp: i64, max_hp: i64, free: i64) -> f64 {
+pub(crate) fn blitz_worth(item: &Value, deck: &[Value], hp: i64, max_hp: i64, free: i64) -> f64 {
     let cursed_deck = deck.iter().any(|c| base::str_of(&c["type"]) == "Curse");
     let missing = 1.0 - hp as f64 / max_hp.max(1) as f64;
     let worth = match item["blitz_type"].as_str().unwrap_or("") {

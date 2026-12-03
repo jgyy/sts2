@@ -1,25 +1,27 @@
 //! What the model fights share: drawing, the combat state the planner reads, its turn, NAME=VALUE patches, the arms table.
 //!
 //! Where the Rust differs in shape from scripts/modelfight.rs:
-//! - A fight's result, a row of a table, a deck: [`Datum`], a the original value that prints as the original printed it.
-//! - `print` is [`out!`]: to stdout, or into the text a test is capturing ([`capture`]).
-//! - `with patch(arm): body` is [`under`]: the settings are per thread, so the body runs on a thread of its own, which
+//! - A fight's result, a row of a table, a deck: `Datum`, a the original value that prints as the original printed it.
+//! - `print` is `out!`: to stdout, or into the text a test is capturing (`capture`).
+//! - `with patch(arm): body` is `under`: the settings are per thread, so the body runs on a thread of its own, which
 //!   starts from the constants as written and ends with them. (No script patches inside a patch but for what `patched` adds.)
 //! - `turn` was a generator; here it is one step of it (the planner's next play) and each fight writes the loop out.
 //! - the original had two bindings of the constants combat.rs imported from battle.rs (`battle.RAGE_COST`, `combat.RAGE_COST`):
-//!   patching one changed only what that module read. Here there is one constant, so [`set_battle`] and [`set_combat`] set it
+//!   patching one changed only what that module read. Here there is one constant, so `set_battle` and `set_combat` set it
 //!   only when the module named is the one that reads it, and say so (on stderr) when they change nothing, as the original did silently.
 
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
+use anyhow::{anyhow, Result};
 use serde_json::{json, Map, Value};
 
-use crate::fight::fool::sadness;
-use crate::fight::{battle, closing, combat, triggers};
-use crate::logging;
 use crate::base::{self, JsonExt, Random};
+use crate::fight::bosses::closing;
+use crate::fight::fool::sadness;
+use crate::fight::{battle, combat, triggers};
+use crate::logging;
 use crate::{learn, Action};
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -30,10 +32,10 @@ thread_local! {
 }
 
 /// A line of output: to stdout, or to the text being captured on this thread.
-pub fn emit(line: String) {
+pub(crate) fn emit(line: String) {
     match SINK.with(|s| s.borrow().clone()) {
         Some(sink) => {
-            let mut text = sink.lock().unwrap();
+            let mut text = sink.lock().unwrap_or_else(PoisonError::into_inner);
             text.push_str(&line);
             text.push('\n');
         }
@@ -50,22 +52,23 @@ macro_rules! out {
 pub(crate) use out;
 
 /// What `f` prints (on this thread and on those it starts with [`under`] and [`on_all_cores`]), beside what it returns.
-pub fn capture<T>(f: impl FnOnce() -> T) -> (T, String) {
+#[cfg(test)]
+pub(crate) fn capture<T>(f: impl FnOnce() -> T) -> (T, String) {
     let sink = Arc::new(Mutex::new(String::new()));
     let before = SINK.with(|s| s.replace(Some(sink.clone())));
     let result = f();
     SINK.with(|s| *s.borrow_mut() = before);
-    let text = sink.lock().unwrap().clone();
+    let text = sink.lock().unwrap_or_else(PoisonError::into_inner).clone();
     (result, text)
 }
 
 /// `logging.disable(logging.CRITICAL)`, on this thread.
-pub fn quiet() {
+pub(crate) fn quiet() {
     logging::disable(Some(logging::Level::Critical));
 }
 
 /// A script's `main`: what went wrong (the original's exception) on stderr and 1, else 0.
-pub fn exit_code(result: Result<(), String>) -> i32 {
+pub(crate) fn exit_code(result: Result<()>) -> i32 {
     match result {
         Ok(()) => 0,
         Err(error) => {
@@ -76,17 +79,17 @@ pub fn exit_code(result: Result<(), String>) -> i32 {
 }
 
 /// `int(text)` of a command line argument.
-pub fn int(text: &str) -> Result<i64, String> {
-    text.trim().parse().map_err(|_| format!("ValueError: invalid literal for int() with base 10: {}", base::str_repr(text)))
+pub(crate) fn int(text: &str) -> Result<i64> {
+    text.trim().parse().map_err(|_| anyhow!("ValueError: invalid literal for int() with base 10: {}", base::str_repr(text)))
 }
 
 /// `float(text)` of a command line argument.
-pub fn float(text: &str) -> Result<f64, String> {
+pub(crate) fn float(text: &str) -> Result<f64> {
     let t = text.trim();
     if t.is_empty() || t.contains('_') {
-        return Err(format!("ValueError: could not convert string to float: {}", base::str_repr(text)));
+        return Err(anyhow!("ValueError: could not convert string to float: {}", base::str_repr(text)));
     }
-    t.parse().map_err(|_| format!("ValueError: could not convert string to float: {}", base::str_repr(text)))
+    t.parse().map_err(|_| anyhow!("ValueError: could not convert string to float: {}", base::str_repr(text)))
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -94,7 +97,7 @@ pub fn float(text: &str) -> Result<f64, String> {
 
 /// A the original value a script returns, tallies or prints: `repr` and `str` are the original's.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Datum {
+pub(crate) enum Datum {
     None,
     Bool(bool),
     Int(i64),
@@ -107,19 +110,27 @@ pub enum Datum {
 }
 
 impl Datum {
-    pub fn str(s: &str) -> Datum {
+    /// A string.
+    pub(crate) fn str(s: &str) -> Datum {
         Datum::Str(s.to_string())
     }
 
     /// A tuple of ints (a deck as the scripts write it).
-    pub fn ints(items: &[i64]) -> Datum {
+    pub(crate) fn ints(items: &[i64]) -> Datum {
         Datum::Tuple(items.iter().map(|n| Datum::Int(*n)).collect())
     }
 
-    pub fn repr(&self) -> String {
+    /// `repr(x)`, as the original printed it.
+    pub(crate) fn repr(&self) -> String {
         match self {
             Datum::None => "None".into(),
-            Datum::Bool(b) => if *b { "True".into() } else { "False".into() },
+            Datum::Bool(b) => {
+                if *b {
+                    "True".into()
+                } else {
+                    "False".into()
+                }
+            }
             Datum::Int(n) => n.to_string(),
             Datum::Float(x) => base::float_repr(*x),
             Datum::Str(s) => base::str_repr(s),
@@ -130,15 +141,8 @@ impl Datum {
         }
     }
 
-    /// `str(x)`: a string as it is, anything else its repr.
-    pub fn text(&self) -> String {
-        match self {
-            Datum::Str(s) => s.clone(),
-            other => other.repr(),
-        }
-    }
-
-    pub fn truthy(&self) -> bool {
+    /// `bool(x)`.
+    pub(crate) fn truthy(&self) -> bool {
         match self {
             Datum::None => false,
             Datum::Bool(b) => *b,
@@ -151,7 +155,7 @@ impl Datum {
     }
 
     /// An int (a bool as 0 or 1).
-    pub fn int(&self) -> i64 {
+    pub(crate) fn int(&self) -> i64 {
         match self {
             Datum::Bool(b) => *b as i64,
             Datum::Int(n) => *n,
@@ -159,14 +163,16 @@ impl Datum {
         }
     }
 
-    pub fn float(&self) -> f64 {
+    /// A float (an int or a bool as one).
+    pub(crate) fn float(&self) -> f64 {
         match self {
             Datum::Float(x) => *x,
             other => other.int() as f64,
         }
     }
 
-    pub fn as_str(&self) -> &str {
+    /// The text of a string (anything else: a TypeError).
+    pub(crate) fn as_str(&self) -> &str {
         match self {
             Datum::Str(s) => s,
             other => panic!("TypeError: not a str: {}", other.repr()),
@@ -174,7 +180,7 @@ impl Datum {
     }
 
     /// `x[i]` of a tuple or a list.
-    pub fn at(&self, i: usize) -> &Datum {
+    pub(crate) fn at(&self, i: usize) -> &Datum {
         match self {
             Datum::Tuple(items) | Datum::List(items) => &items[i],
             other => panic!("TypeError: not a sequence: {}", other.repr()),
@@ -182,7 +188,7 @@ impl Datum {
     }
 
     /// `x[:keep]` of a tuple (None: all of it).
-    pub fn head(&self, keep: Option<usize>) -> Datum {
+    fn head(&self, keep: Option<usize>) -> Datum {
         match (self, keep) {
             (Datum::Tuple(items), Some(n)) => Datum::Tuple(items[..n.min(items.len())].to_vec()),
             _ => self.clone(),
@@ -190,7 +196,7 @@ impl Datum {
     }
 
     /// `d[key]` of a dict.
-    pub fn get(&self, key: &Datum) -> Option<&Datum> {
+    pub(crate) fn get(&self, key: &Datum) -> Option<&Datum> {
         match self {
             Datum::Dict(items) => items.iter().find(|(k, _)| k == key).map(|(_, v)| v),
             _ => None,
@@ -199,7 +205,7 @@ impl Datum {
 }
 
 /// `collections.Counter(keys)`: how often each key came, in the order they first did.
-pub fn counter(keys: impl IntoIterator<Item = Datum>) -> Datum {
+pub(crate) fn counter(keys: impl IntoIterator<Item = Datum>) -> Datum {
     let mut rows: Vec<(Datum, Datum)> = Vec::new();
     for key in keys {
         match rows.iter_mut().find(|(k, _)| *k == key) {
@@ -214,20 +220,20 @@ pub fn counter(keys: impl IntoIterator<Item = Datum>) -> Datum {
 // The fight's pieces
 
 /// (id, name, type, cost, text, target) of a card.
-pub type Face = (String, String, String, i64, String, String);
+pub(crate) type Face = (String, String, String, i64, String, String);
 
 /// A [`Face`] from its parts.
-pub fn face(id: &str, name: &str, ctype: &str, cost: i64, text: &str, target: &str) -> Face {
+pub(crate) fn face(id: &str, name: &str, ctype: &str, cost: i64, text: &str, target: &str) -> Face {
     (id.to_string(), name.to_string(), ctype.to_string(), cost, text.to_string(), target.to_string())
 }
 
 /// `{"can_play": False, "unplayable_reason": "HasUnplayableKeyword"}`
-pub fn UNPLAYABLE() -> Vec<(&'static str, Value)> {
+pub(crate) fn UNPLAYABLE() -> Vec<(&'static str, Value)> {
     vec![("can_play", json!(false)), ("unplayable_reason", json!("HasUnplayableKeyword"))]
 }
 
 /// tests/fake_game.rs's `card`: a card as the game lists it in the hand (`extra`: more keys, or other values for these).
-pub fn card(index: i64, cid: &str, name: &str, ctype: &str, cost: &str, desc: &str, target: &str, extra: &[(&str, Value)]) -> Value {
+fn card(index: i64, cid: &str, name: &str, ctype: &str, cost: &str, desc: &str, target: &str, extra: &[(&str, Value)]) -> Value {
     let mut c = Map::new();
     c.insert("index".into(), json!(index));
     c.insert("id".into(), json!(cid));
@@ -247,19 +253,19 @@ pub fn card(index: i64, cid: &str, name: &str, ctype: &str, cost: &str, desc: &s
 }
 
 /// `card(i, *face, **extra)`.
-pub fn card_of(index: i64, f: &Face, extra: &[(&str, Value)]) -> Value {
+pub(crate) fn card_of(index: i64, f: &Face, extra: &[(&str, Value)]) -> Value {
     card(index, &f.0, &f.1, &f.2, &f.3.to_string(), &f.4, &f.5, extra)
 }
 
-/// A deck of counts[i] cards of kinds[i], shuffled.
-pub fn shuffled(rng: &mut Random, kinds: &str, counts: &[i64]) -> Vec<char> {
+/// A deck of `counts[i]` cards of `kinds[i]`, shuffled.
+pub(crate) fn shuffled(rng: &mut Random, kinds: &str, counts: &[i64]) -> Vec<char> {
     let mut deck: Vec<char> = kinds.chars().zip(counts).flat_map(|(k, n)| (0..*n).map(move |_| k)).collect();
     rng.shuffle(&mut deck);
     deck
 }
 
 /// Draw a hand, shuffling the discard pile into the (emptied) draw pile when it runs out. (the original's default size: 5.)
-pub fn deal(draw: &mut Vec<char>, disc: &mut Vec<char>, rng: &mut Random, size: i64) -> Vec<char> {
+pub(crate) fn deal(draw: &mut Vec<char>, disc: &mut Vec<char>, rng: &mut Random, size: i64) -> Vec<char> {
     let mut hand = Vec::new();
     for _ in 0..size {
         if draw.is_empty() {
@@ -274,7 +280,7 @@ pub fn deal(draw: &mut Vec<char>, disc: &mut Vec<char>, rng: &mut Random, size: 
 }
 
 /// The hand as the game lists it; `face(kind)` is (id, name, type, cost, text, target) for a card kind. (the original's default `dead`: "F".)
-pub fn hand_cards(hand: &[char], face: &dyn Fn(char) -> Face, dead: &str, extra: &[(&str, Value)]) -> Vec<Value> {
+pub(crate) fn hand_cards(hand: &[char], face: &dyn Fn(char) -> Face, dead: &str, extra: &[(&str, Value)]) -> Vec<Value> {
     hand.iter()
         .enumerate()
         .map(|(i, c)| {
@@ -286,7 +292,7 @@ pub fn hand_cards(hand: &[char], face: &dyn Fn(char) -> Face, dead: &str, extra:
 }
 
 /// `pile(kinds)` for game_state, from `face` as in hand_cards.
-pub fn piles<'a>(face: &'a dyn Fn(char) -> Face) -> impl Fn(&[char]) -> Vec<Value> + 'a {
+pub(crate) fn piles<'a>(face: &'a dyn Fn(char) -> Face) -> impl Fn(&[char]) -> Vec<Value> + 'a {
     move |cs: &[char]| {
         cs.iter()
             .map(|c| {
@@ -299,18 +305,18 @@ pub fn piles<'a>(face: &'a dyn Fn(char) -> Face) -> impl Fn(&[char]) -> Vec<Valu
 
 /// The keyword arguments of [`game_state`].
 #[derive(Clone, Debug, Default)]
-pub struct GameStateArgs {
-    pub hp: i64,
-    pub maxhp: i64,
-    pub block: i64,
-    pub energy: i64,
-    pub status: Vec<Value>,
+pub(crate) struct GameStateArgs {
+    pub(crate) hp: i64,
+    pub(crate) maxhp: i64,
+    pub(crate) block: i64,
+    pub(crate) energy: i64,
+    pub(crate) status: Vec<Value>,
     /// `**extra`: more keys of the state
-    pub extra: Vec<(&'static str, Value)>,
+    pub(crate) extra: Vec<(&'static str, Value)>,
 }
 
 /// The combat state the bot reads; `pile(kinds)` lists a pile's cards.
-pub fn game_state(kind: &str, run: Value, r: i64, enemies: Vec<Value>, cards: Vec<Value>, pile: &dyn Fn(&[char]) -> Vec<Value>, draw: &[char], disc: &[char], args: GameStateArgs) -> Value {
+pub(crate) fn game_state(kind: &str, run: Value, r: i64, enemies: Vec<Value>, cards: Vec<Value>, pile: &dyn Fn(&[char]) -> Vec<Value>, draw: &[char], disc: &[char], args: GameStateArgs) -> Value {
     let mut state = json!({
         "state_type": kind, "run": run,
         "battle": {"round": r, "turn": "player", "is_play_phase": true, "enemies": enemies},
@@ -324,85 +330,80 @@ pub fn game_state(kind: &str, run: Value, r: i64, enemies: Vec<Value>, cards: Ve
 }
 
 /// Powers as the game lists them, from (id, amount) pairs; those at 0 are left out.
-pub fn status(powers: &[(&str, i64)]) -> Vec<Value> {
+pub(crate) fn status(powers: &[(&str, i64)]) -> Vec<Value> {
     powers.iter().filter(|(_, n)| *n != 0).map(|(p, n)| json!({"id": p, "amount": n})).collect()
 }
 
 /// An attack intent, labelled as the game does. (the original's default `hits`: 1.)
-pub fn attack(d: i64, hits: i64) -> Value {
+pub(crate) fn attack(d: i64, hits: i64) -> Value {
     json!({"type": "Attack", "label": if hits > 1 { format!("{d}x{hits}") } else { d.to_string() }})
 }
 
 /// The planner's next play of a turn, (index, card kind, action), or None when it ends the turn.
 /// (the original's `turn` went on until then, until `done()` or for `most` plays, 12 by default: the fights write that loop out.)
-pub fn turn(state: &Value, hand: &[char]) -> Option<(usize, char, Action)> {
+pub(crate) fn turn(state: &Value, hand: &[char]) -> Option<(usize, char, Action)> {
     let act = combat::choose_card(state, None)?;
     let i = act.1["card_index"].int() as usize;
     Some((i, hand[i], act))
 }
 
 /// d damage to an enemy, through its Block first.
-pub fn hit(hp: &mut i64, block: &mut i64, d: i64) {
+pub(crate) fn hit(hp: &mut i64, block: &mut i64, d: i64) {
     let soak = d.min(*block);
     *block -= soak;
     *hp = 0.max(*hp - (d - soak));
 }
 
 /// (our Block left, damage through it) when d damage meets it.
-pub fn through(block: i64, d: i64) -> (i64, i64) {
+pub(crate) fn through(block: i64, d: i64) -> (i64, i64) {
     let soak = block.min(d);
     (block - soak, d - soak)
 }
 
 /// `act[1].get("target")`: the enemy the planner named, if it named one.
-pub fn aimed(act: &Action) -> Option<&str> {
+pub(crate) fn aimed(act: &Action) -> Option<&str> {
     act.1["target"].as_str()
 }
 
 /// `print`'s text of `act[1].get("target")`.
-pub fn aimed_text(act: &Action) -> String {
+pub(crate) fn aimed_text(act: &Action) -> String {
     aimed(act).map(str::to_string).unwrap_or_else(|| "None".to_string())
 }
 
-/// The enemy a planned card is aimed at, or the first one alive when it named none (or a dead one). `foes`: (id, HP) of each, in order.
-pub fn target(act: &Action, foes: &[(&str, i64)]) -> String {
-    if let Some(t) = aimed(act) {
-        let hp = foes.iter().find(|(id, _)| *id == t).unwrap_or_else(|| panic!("KeyError: {}", base::str_repr(t))).1;
-        if hp > 0 {
-            return t.to_string();
-        }
-    }
-    foes.iter().find(|(_, hp)| *hp > 0).expect("StopIteration").0.to_string()
+/// Which of `foes` ((id, HP) of each, in order) a planned card is aimed at: the one it named while alive, else the first one
+/// alive; None when all are dead.
+pub(crate) fn target(act: &Action, foes: &[(&str, i64)]) -> Option<usize> {
+    foes.iter().position(|(id, hp)| aimed(act) == Some(*id) && *hp > 0).or_else(|| foes.iter().position(|(_, hp)| *hp > 0))
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // NAME=VALUE
 
 /// The constants combat.rs imported from battle.rs by name ...
-pub const COMBAT_IMPORTS: [&str; 9] = ["BEYOND_REACH", "ENERGY_DRAIN", "LETHAL_PENALTY", "RAGE_BLOCK", "RAGE_COST", "REATTACH_REACH", "SLIP_WORTH", "WIN_BONUS", "THREAT_FLOOR"];
+const COMBAT_IMPORTS: [&str; 9] = ["BEYOND_REACH", "ENERGY_DRAIN", "LETHAL_PENALTY", "RAGE_BLOCK", "RAGE_COST", "REATTACH_REACH", "SLIP_WORTH", "WIN_BONUS", "THREAT_FLOOR"];
 /// ... and those of them the planner (combat.rs) reads. (ENERGY_DRAIN is read by both modules: a patch of either sets it for both.)
-pub const COMBAT_READS: [&str; 4] = ["ENERGY_DRAIN", "LETHAL_PENALTY", "RAGE_COST", "WIN_BONUS"];
+const COMBAT_READS: [&str; 4] = ["ENERGY_DRAIN", "LETHAL_PENALTY", "RAGE_COST", "WIN_BONUS"];
 /// ... and those battle.rs never reads itself: `battle.NAME = value` changed nothing in the original.
-pub const BATTLE_READS_NOT: [&str; 3] = ["LETHAL_PENALTY", "RAGE_COST", "WIN_BONUS"];
+const BATTLE_READS_NOT: [&str; 3] = ["LETHAL_PENALTY", "RAGE_COST", "WIN_BONUS"];
 
 fn nothing(name: &str, module: &str, why: &str) {
     eprintln!("note: {name} set on {module} changes nothing, as in the original ({why})");
 }
 
 /// `hasattr(battle, name)`, of its constants.
-pub fn in_battle(name: &str) -> bool {
+pub(crate) fn in_battle(name: &str) -> bool {
     battle::TUNABLES.contains(&name)
 }
 
 /// `hasattr(combat, name)`, of its constants (its own and those it imported from battle.rs).
-pub fn in_combat(name: &str) -> bool {
+pub(crate) fn in_combat(name: &str) -> bool {
     combat::TUNABLES.contains(&name) || COMBAT_IMPORTS.contains(&name)
 }
 
 /// `battle.NAME = value` on this thread from now on: what battle.rs reads changes, not what only the planner reads.
-pub fn set_battle(name: &str, value: f64) -> Result<(), String> {
+pub(crate) fn set_battle(name: &str, value: f64) -> Result<()> {
     if !in_battle(name) {
-        return Err(format!("{name} is not a constant of battle.rs that can be set by name"));
+        return Err(anyhow!("{name} is not a constant of battle.rs that can be set by name"));
     }
     if BATTLE_READS_NOT.contains(&name) {
         nothing(name, "battle", "only the planner reads it, by combat's own name for it");
@@ -413,7 +414,7 @@ pub fn set_battle(name: &str, value: f64) -> Result<(), String> {
 }
 
 /// `combat.NAME = value` on this thread from now on: what the planner (combat.rs) reads changes, not what battle.rs reads.
-pub fn set_combat(name: &str, value: f64) -> Result<(), String> {
+pub(crate) fn set_combat(name: &str, value: f64) -> Result<()> {
     if combat::TUNABLES.contains(&name) {
         combat::set_tunable(name, value);
     } else if COMBAT_READS.contains(&name) {
@@ -421,21 +422,21 @@ pub fn set_combat(name: &str, value: f64) -> Result<(), String> {
     } else if in_battle(name) {
         nothing(name, "combat", "battle reads it, by its own name for it");
     } else {
-        return Err(format!("{name} is not a constant of combat.rs that can be set by name"));
+        return Err(anyhow!("{name} is not a constant of combat.rs that can be set by name"));
     }
     Ok(())
 }
 
 /// demonfight.rs's `setattr(closing if hasattr(closing, k) else combat, k, v)`.
-pub fn set_closing_or_combat(name: &str, value: f64) -> Result<(), String> {
+pub(crate) fn set_closing_or_combat(name: &str, value: f64) -> Result<()> {
     if closing::set_tunable(name, value) {
         return Ok(());
     }
-    set_combat(name, value).map_err(|_| format!("{name} is not a constant of closing.rs or combat.rs that can be set by name"))
+    set_combat(name, value).map_err(|_| anyhow!("{name} is not a constant of closing.rs or combat.rs that can be set by name"))
 }
 
 /// Set one constant of battle.rs, combat.rs or triggers.rs (NAME=VALUE on the command line) on this thread from now on.
-pub fn setting(name: &str, value: f64) -> Result<(), String> {
+pub(crate) fn setting(name: &str, value: f64) -> Result<()> {
     if in_battle(name) {
         set_battle(name, value)
     } else if in_combat(name) {
@@ -443,12 +444,12 @@ pub fn setting(name: &str, value: f64) -> Result<(), String> {
     } else if triggers::set_tunable(name, value) {
         Ok(())
     } else {
-        Err(format!("{name} is not a constant of battle.rs, combat.rs or triggers.rs that can be set by name"))
+        Err(anyhow!("{name} is not a constant of battle.rs, combat.rs or triggers.rs that can be set by name"))
     }
 }
 
 /// A constant as `setting`, or a setting of learn.rs's knobs (K.name=VALUE).
-pub fn knob_setting(name: &str, value: f64) -> Result<(), String> {
+pub(crate) fn knob_setting(name: &str, value: f64) -> Result<()> {
     match name.strip_prefix("K.") {
         Some(knob) => {
             learn::set_knob(knob, value);
@@ -459,17 +460,17 @@ pub fn knob_setting(name: &str, value: f64) -> Result<(), String> {
 }
 
 /// S.NAME=VALUE: a constant of fight/fool/sadness.rs.
-pub fn set_sadness(name: &str, value: f64) -> Result<(), String> {
+pub(crate) fn set_sadness(name: &str, value: f64) -> Result<()> {
     if sadness::set_tunable(name, value) {
         Ok(())
     } else {
-        Err(format!("{name} is not a constant of fight/fool/sadness.rs that can be set by name"))
+        Err(anyhow!("{name} is not a constant of fight/fool/sadness.rs that can be set by name"))
     }
 }
 
 /// Every NAME=VALUE of an arm ("+" between them) set on this thread, on debuff_worth 2.0 (the live sampler plays 2.0 and 3.0).
 /// (the original's default `setting`: knob_setting. To have them for a while only: `under(|| patched(arm, &knob_setting), || ...)`.)
-pub fn patched(arm: &str, setting: &dyn Fn(&str, f64) -> Result<(), String>) -> Result<(), String> {
+pub(crate) fn patched(arm: &str, setting: &dyn Fn(&str, f64) -> Result<()>) -> Result<()> {
     let mut settings = Vec::new();
     for p in arm.split('+').filter(|p| p.contains('=')) {
         let parts: Vec<&str> = p.split('=').collect();
@@ -483,11 +484,11 @@ pub fn patched(arm: &str, setting: &dyn Fn(&str, f64) -> Result<(), String>) -> 
 }
 
 /// `name, value = part.split("=")`.
-pub fn name_value(part: &str) -> Result<(&str, &str), String> {
+pub(crate) fn name_value(part: &str) -> Result<(&str, &str)> {
     let parts: Vec<&str> = part.split('=').collect();
     match parts[..] {
         [name, value] => Ok((name, value)),
-        _ => Err(format!("ValueError: NAME=VALUE expected, not {}", base::str_repr(part))),
+        _ => Err(anyhow!("ValueError: NAME=VALUE expected, not {}", base::str_repr(part))),
     }
 }
 
@@ -499,7 +500,7 @@ const STACK: usize = 256 << 20;
 /// `with patch: body`: `body` under the settings `patch` makes, on a thread of its own, so that they end with it.
 /// The thread starts from the constants, tables and knobs as written (not from this thread's), prints where this one does,
 /// and logs nothing.
-pub fn under<R: Send>(patch: impl FnOnce() -> Result<(), String> + Send, body: impl FnOnce() -> R + Send) -> Result<R, String> {
+pub(crate) fn under<R: Send>(patch: impl FnOnce() -> Result<()> + Send, body: impl FnOnce() -> R + Send) -> Result<R> {
     let sink = SINK.with(|s| s.borrow().clone());
     std::thread::scope(|scope| {
         let worker = std::thread::Builder::new().stack_size(STACK).spawn_scoped(scope, move || {
@@ -507,8 +508,8 @@ pub fn under<R: Send>(patch: impl FnOnce() -> Result<(), String> + Send, body: i
             quiet();
             patch()?;
             Ok(body())
-        });
-        match worker.expect("a thread for the fight").join() {
+        })?;
+        match worker.join() {
             Ok(result) => result,
             Err(panic) => std::panic::resume_unwind(panic),
         }
@@ -518,58 +519,56 @@ pub fn under<R: Send>(patch: impl FnOnce() -> Result<(), String> + Send, body: i
 /// `pool.map(job, jobs)` on at most `most` threads (the original's default: 12), `setup` first in each of them: the settings are
 /// per thread, so whatever a job needs set (constants, tables, knobs) it sets itself or `setup` does. The threads print
 /// where this one does and log nothing.
-pub fn on_all_cores<J: Sync, R: Send>(setup: &(dyn Fn() + Sync), job: &(dyn Fn(&J) -> R + Sync), jobs: &[J], most: usize) -> Vec<R> {
+pub(crate) fn on_all_cores<J: Sync, R: Send>(setup: &(dyn Fn() + Sync), job: &(dyn Fn(&J) -> R + Sync), jobs: &[J], most: usize) -> Result<Vec<R>> {
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2);
     let workers = most.min(cores).min(jobs.len()).max(1);
     let next = AtomicUsize::new(0);
-    let results: Vec<Mutex<Option<R>>> = jobs.iter().map(|_| Mutex::new(None)).collect();
     let sink = SINK.with(|s| s.borrow().clone());
-    std::thread::scope(|scope| {
-        let handles: Vec<_> = (0..workers)
-            .map(|_| {
-                let sink = sink.clone();
-                let (next, results) = (&next, &results);
-                std::thread::Builder::new()
-                    .stack_size(STACK)
-                    .spawn_scoped(scope, move || {
-                        SINK.with(|s| *s.borrow_mut() = sink);
-                        quiet();
-                        setup();
-                        loop {
-                            let i = next.fetch_add(1, Ordering::SeqCst);
-                            if i >= jobs.len() {
-                                break;
-                            }
-                            let result = job(&jobs[i]);
-                            *results[i].lock().unwrap() = Some(result);
-                        }
-                    })
-                    .expect("a thread for the jobs")
-            })
-            .collect();
+    let mut done: Vec<(usize, R)> = std::thread::scope(|scope| -> Result<_> {
+        let mut handles = Vec::new();
+        for _ in 0..workers {
+            let (sink, next) = (sink.clone(), &next);
+            handles.push(std::thread::Builder::new().stack_size(STACK).spawn_scoped(scope, move || {
+                SINK.with(|s| *s.borrow_mut() = sink);
+                quiet();
+                setup();
+                let mut done = Vec::new();
+                loop {
+                    let i = next.fetch_add(1, Ordering::SeqCst);
+                    if i >= jobs.len() {
+                        return done;
+                    }
+                    done.push((i, job(&jobs[i])));
+                }
+            })?);
+        }
+        let mut done = Vec::new();
         for handle in handles {
-            if let Err(panic) = handle.join() {
-                std::panic::resume_unwind(panic);
+            match handle.join() {
+                Ok(part) => done.extend(part),
+                Err(panic) => std::panic::resume_unwind(panic),
             }
         }
-    });
-    results.into_iter().map(|r| r.into_inner().unwrap().expect("every job done")).collect()
+        Ok(done)
+    })?;
+    done.sort_by_key(|(i, _)| *i);
+    Ok(done.into_iter().map(|(_, result)| result).collect())
 }
 
 /// The `setup` of scripts that need none.
-pub fn no_setup() {}
+pub(crate) fn no_setup() {}
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Tables
 
 /// n fights of a deck, a seed for each: every arm plays the same shuffles.
-pub fn played<S: ?Sized>(fight: impl Fn(&S, &mut Random) -> Datum, spec: &S, n: i64, seed: i64) -> Vec<Datum> {
+pub(crate) fn played<S: ?Sized>(fight: impl Fn(&S, &mut Random) -> Datum, spec: &S, n: i64, seed: i64) -> Vec<Datum> {
     quiet();
     (0..n).map(|j| fight(spec, &mut Random::new((seed * 10007 + j) as i128))).collect()
 }
 
 /// `sum(items) / n`, the items ints, bools or floats as the original adds them.
-pub fn mean_of<'a>(items: impl IntoIterator<Item = &'a Datum>, n: usize) -> f64 {
+pub(crate) fn mean_of<'a>(items: impl IntoIterator<Item = &'a Datum>, n: usize) -> f64 {
     let mut total = base::Sum::new(0.0);
     for x in items {
         match x {
@@ -580,12 +579,13 @@ pub fn mean_of<'a>(items: impl IntoIterator<Item = &'a Datum>, n: usize) -> f64 
     total.get() / n as f64
 }
 
-pub fn mean(rows: &[Datum], i: usize) -> f64 {
+/// The mean of column i of the rows.
+pub(crate) fn mean(rows: &[Datum], i: usize) -> f64 {
     mean_of(rows.iter().map(|r| r.at(i)), rows.len())
 }
 
 /// The rows' tallies of what died first (column i), added up and sorted.
-pub fn firsts(rows: &[Datum], i: usize) -> Datum {
+pub(crate) fn firsts(rows: &[Datum], i: usize) -> Datum {
     let mut total: Vec<(String, i64)> = Vec::new();
     for o in rows {
         let Datum::Dict(tally) = o.at(i) else { panic!("TypeError: not a Counter: {}", o.at(i).repr()) };
@@ -602,21 +602,21 @@ pub fn firsts(rows: &[Datum], i: usize) -> Datum {
 }
 
 /// What `run(arm, deck, fights, seed)` gives: a row of the table (its first two columns the arm and the deck).
-pub type Run<'a> = &'a (dyn Fn(&str, &[i64], i64, i64) -> Result<Datum, String> + Sync);
+type Run<'a> = &'a (dyn Fn(&str, &[i64], i64, i64) -> Result<Datum> + Sync);
 
 /// `[FIGHTS] [ARM ...]`: run(arm, deck, FIGHTS, 900 + its place) for every arm and deck: (the results, [(arm, its rows)]).
-pub fn table(args: &[String], run: Run, decks: &[Vec<i64>], arms: &[&str]) -> Result<(Vec<Datum>, Vec<(String, Vec<Datum>)>), String> {
+pub(crate) fn table(args: &[String], run: Run, decks: &[Vec<i64>], arms: &[&str]) -> Result<(Vec<Datum>, Vec<(String, Vec<Datum>)>)> {
     let n = if !args.is_empty() { int(&args[0])? } else { 100 };
     let arms: Vec<String> = if args.len() > 1 { args[1..].to_vec() } else { arms.iter().map(|a| a.to_string()).collect() };
     let jobs: Vec<(String, Vec<i64>, i64, i64)> = arms.iter().flat_map(|arm| decks.iter().enumerate().map(move |(i, dk)| (arm.clone(), dk.clone(), n, 900 + i as i64))).collect();
-    let out = on_all_cores(&no_setup, &|(arm, dk, n, seed): &(String, Vec<i64>, i64, i64)| run(arm, dk, *n, *seed), &jobs, 12);
+    let out = on_all_cores(&no_setup, &|(arm, dk, n, seed): &(String, Vec<i64>, i64, i64)| run(arm, dk, *n, *seed), &jobs, 12)?;
     let out: Vec<Datum> = out.into_iter().collect::<Result<_, _>>()?;
     let by_arm = arms.iter().map(|arm| (arm.clone(), out.iter().filter(|o| o.at(0).as_str() == arm).cloned().collect())).collect();
     Ok((out, by_arm))
 }
 
-/// `trace [SEED] [DECK] [ARM]`: (seed, deck, arm), by default 1, decks[1] and "on". (`args`: the command line with `trace` first.)
-pub fn trace_args(args: &[String], decks: &[Vec<i64>]) -> Result<(i64, Vec<i64>, String), String> {
+/// `trace [SEED] [DECK] [ARM]`: (seed, deck, arm), by default 1, `decks[1]` and "on". (`args`: the command line with `trace` first.)
+pub(crate) fn trace_args(args: &[String], decks: &[Vec<i64>]) -> Result<(i64, Vec<i64>, String)> {
     let a = &args[1..];
     let seed = if !a.is_empty() { int(&a[0])? } else { 1 };
     let deck = if a.len() > 1 { index(decks, int(&a[1])?)?.clone() } else { decks[1].clone() };
@@ -624,17 +624,17 @@ pub fn trace_args(args: &[String], decks: &[Vec<i64>]) -> Result<(i64, Vec<i64>,
 }
 
 /// `items[i]` as the original indexes (from the end when negative).
-pub fn index<T>(items: &[T], i: i64) -> Result<&T, String> {
+pub(crate) fn index<T>(items: &[T], i: i64) -> Result<&T> {
     let at = if i < 0 { i + items.len() as i64 } else { i };
     if at < 0 || at >= items.len() as i64 {
-        return Err("IndexError: list index out of range".to_string());
+        return Err(anyhow!("IndexError: list index out of range"));
     }
     Ok(&items[at as usize])
 }
 
-/// (seed, {arm: fight[:keep]}) for the 200 fights of deck i, every arm on the same shuffles: `fight(arm, rng)` plays one
+/// (seed, `{arm: fight[:keep]}`) for the 200 fights of deck i, every arm on the same shuffles: `fight(arm, rng)` plays one
 /// under the arm's patches (with [`under`]).
-pub fn flips(i: i64, arms: &[String], keep: Option<usize>, fight: &dyn Fn(&str, &mut Random) -> Result<Datum, String>) -> Result<Vec<(i64, Datum)>, String> {
+pub(crate) fn flips(i: i64, arms: &[String], keep: Option<usize>, fight: &dyn Fn(&str, &mut Random) -> Result<Datum>) -> Result<Vec<(i64, Datum)>> {
     let mut out = Vec::new();
     for j in 0..200 {
         let seed = (900 + i) * 10007 + j;
@@ -652,14 +652,14 @@ pub fn flips(i: i64, arms: &[String], keep: Option<usize>, fight: &dyn Fn(&str, 
 }
 
 /// `len({v[0] for v in res.values()}) > 1`: the arms did not all end the same way.
-pub fn differ(res: &Datum) -> bool {
+pub(crate) fn differ(res: &Datum) -> bool {
     let Datum::Dict(rows) = res else { return false };
     rows.iter().any(|(_, v)| v.at(0).int() != rows[0].1.at(0).int())
 }
 
 /// The text a script printed, against the original's (tests).
 #[cfg(test)]
-pub fn golden(main: fn(Vec<String>) -> i32, args: &[&str], expected: &str) {
+pub(crate) fn golden(main: fn(Vec<String>) -> i32, args: &[&str], expected: &str) {
     let (code, text) = capture(|| main(args.iter().map(|a| a.to_string()).collect()));
     assert_eq!(code, 0, "{args:?}");
     if text != expected {
@@ -673,7 +673,7 @@ pub fn golden(main: fn(Vec<String>) -> i32, args: &[&str], expected: &str) {
 
 /// The part of a golden file under `$ name ARGS` (up to the next `$ ` line).
 #[cfg(test)]
-pub fn section<'a>(file: &'a str, command: &str) -> &'a str {
+pub(crate) fn section<'a>(file: &'a str, command: &str) -> &'a str {
     let head = format!("$ {command}\n");
     let start = file.find(&head).unwrap_or_else(|| panic!("no {command:?} in the golden file")) + head.len();
     let rest = &file[start..];
@@ -726,6 +726,7 @@ mod tests {
                 &[1, 2, 3, 4, 5],
                 3,
             )
+            .unwrap()
         });
         assert_eq!(out, vec![2, 4, 6, 8, 10]);
         assert_eq!(text, "job\n".repeat(5));

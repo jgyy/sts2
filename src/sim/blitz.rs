@@ -14,16 +14,17 @@ use crate::sim::cards::Card;
 use crate::sim::content::{common, sts2::CARD_ODDS};
 use crate::sim::run::{view_at, Run};
 
-pub const ROOMS: [&str; 7] = ["Monster", "Monster", "Shop", "Elite", "Treasure", "RestSite", "Boss"];
+/// An act's rooms after its Ancient, in order.
+const ROOMS: [&str; 7] = ["Monster", "Monster", "Shop", "Elite", "Treasure", "RestSite", "Boss"];
 
 /// The shop's entries and how often each was on the shelf (live, 11-28/29: 958 entries in 160 fresh shops).
 #[rustfmt::skip]
-pub const OFFERS: [(&str, f64); 20] = [("Potions", 71.0), ("EnchantedCardReward", 70.0), ("RandomUpgrades", 66.0), ("CardRewards", 66.0), ("UpgradedCardReward", 65.0),
+const OFFERS: [(&str, f64); 20] = [("Potions", 71.0), ("EnchantedCardReward", 70.0), ("RandomUpgrades", 66.0), ("CardRewards", 66.0), ("UpgradedCardReward", 65.0),
     ("CardTransform", 63.0), ("CardEnchant", 63.0), ("CardRemoval", 62.0), ("Relic", 60.0), ("CardUpgrade", 59.0), ("ColorlessCardReward", 54.0), ("UpgradedRareCard", 42.0),
     ("TwoMoreChoices", 38.0), ("RareCardReward", 38.0), ("Glam", 31.0), ("TwoRelics", 29.0), ("PrismaticCardReward", 26.0), ("CardRewardOfEachRarity", 24.0),
     ("FullHealAndMaxHp", 23.0), ("UpgradedRareCardReward", 16.0)];
 /// Entries that always add a curse to the deck (live: 6 kinds in 1,152 entries, none of the others ever).
-pub const CURSED: [&str; 6] = ["TwoRelics", "TwoMoreChoices", "Glam", "CardRewardOfEachRarity", "UpgradedRareCardReward", "FullHealAndMaxHp"];
+const CURSED: [&str; 6] = ["TwoRelics", "TwoMoreChoices", "Glam", "CardRewardOfEachRarity", "UpgradedRareCardReward", "FullHealAndMaxHp"];
 
 /// The standard ascension whose monsters a Blitz level meets.
 pub fn foe_asc(level: i64) -> i64 {
@@ -34,6 +35,7 @@ pub fn foe_asc(level: i64) -> i64 {
     }
 }
 
+/// The run's start at its Blitz level: less HP from A1, two potion slots from A2, Ascender's Bane from A5.
 pub fn setup(run: &mut Run) {
     if run.asc >= 1 {
         run.hp = run.max_hp * 4 / 5;
@@ -73,6 +75,7 @@ pub fn act(run: &mut Run) -> bool {
     true
 }
 
+/// The treasure room: two relics.
 pub fn treasure(run: &mut Run) {
     for _ in 0..2 {
         let rid = (run.game.random_relic)(run, true);
@@ -80,6 +83,8 @@ pub fn treasure(run: &mut Run) {
     }
 }
 
+/// The shop: six entries drawn by how often each is on the shelf, three of them taken for free as the bot chooses
+/// (Two More Choices gives one more pick).
 pub fn shop(run: &mut Run) {
     run.log_add("shops", 1);
     let mut pool = OFFERS.to_vec();
@@ -151,9 +156,9 @@ fn take(run: &mut Run, kind: &str) {
         "CardRewardOfEachRarity" => {
             let mut offered = Vec::new();
             for rarity in ["Common", "Uncommon", "Rare"] {
-                let like: Vec<_> = own.iter().filter(|d| d.rarity == rarity).collect();
+                let like: Vec<_> = own.iter().filter(|d| d.rarity == rarity).cloned().collect();
                 if !like.is_empty() {
-                    offered.push(Card::new(*run.rng.choice(&like), false));
+                    offered.push(Card::new(run.rng.choice(&like), false));
                 }
             }
             run.card_reward(offered, true);

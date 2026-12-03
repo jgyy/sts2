@@ -1,14 +1,13 @@
 //! No source file grows past the cap: a file that long is several files. And no directory of sources holds more
 //! files than the cap: past that, the rest go in a new directory.
 //! And the recorded answers in `tests/golden/` stay under 100 MB in all: past that, a recording is cut down or dropped.
-//! (the original version capped files at 1000 lines of up to 250 columns and directories at 10 files; Rust's lines are
-//! shorter and its module tree wider; the caps are the user's of 2026-11-28: 1,500 lines a file, 15 files a directory.)
+//! (the caps are the user's of 2026-12-03: 1,000 lines a file, 10 files a directory; 1,500 and 15 from 2026-11-28.)
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const MAX_LINES: usize = 1500;
-const MAX_FILES: usize = 15; // a directory's files, subdirectories not counted
+const MAX_LINES: usize = 1000;
+const MAX_FILES: usize = 10; // a directory's files, subdirectories not counted
 const MAX_GOLDEN_BYTES: u64 = 100_000_000; // tests/golden/ as a whole, every file in it (user rule, 2026-11-28)
 const SKIP: [&str; 5] = [".git", ".build", ".claude", "target", "golden"]; // generated, recorded, or not ours
 
@@ -89,11 +88,7 @@ fn test_the_golden_directory_stays_under_its_cap() {
     let total = bytes_under(&golden);
     assert!(total > 0, "tests/golden is empty or missing");
     // (the largest first, to say where to cut)
-    let mut parts: Vec<(u64, String)> = fs::read_dir(&golden)
-        .unwrap()
-        .flatten()
-        .map(|e| (if e.path().is_dir() { bytes_under(&e.path()) } else { e.metadata().map_or(0, |m| m.len()) }, e.file_name().to_string_lossy().into_owned()))
-        .collect();
+    let mut parts: Vec<(u64, String)> = fs::read_dir(&golden).unwrap().flatten().map(|e| (if e.path().is_dir() { bytes_under(&e.path()) } else { e.metadata().map_or(0, |m| m.len()) }, e.file_name().to_string_lossy().into_owned())).collect();
     parts.sort_by(|a, b| b.cmp(a));
     parts.truncate(5);
     assert!(total <= MAX_GOLDEN_BYTES, "tests/golden holds {total} bytes (cap {MAX_GOLDEN_BYTES}): cut a recording down; the largest: {parts:?}");

@@ -7,47 +7,52 @@ use serde_json::{json, Value};
 
 pub mod sts1;
 pub mod sts2;
-pub mod value;
+mod value;
 
 use self::sts1 as rules_sts1;
 use self::sts2 as rules_sts2;
 pub use self::value::Ctx;
+use self::value::RELIC;
+use crate::base::{self, fmax, fmin, strip, JsonExt};
 use crate::cards::{deck_value, is_basic, is_known as _known_card};
 use crate::games::uses_sts2_tables;
 use crate::logging::{Level, Logger};
-use crate::base::{self, fmax, fmin, strip, JsonExt};
 use crate::run::potions::boss_worth;
 use crate::run::relics;
 use crate::run::relicworth::{energy_lean, id_of as relic_id, worth as relic_worth};
 use crate::run::strategy::Memory;
-pub use crate::Action;
+use crate::Action;
 
 static LOG: Logger = Logger::new("sts2bot.strategy");
-pub const _RELIC_WORD: &str = r"\brelics?\b";
+/// The pattern of a relic gained.
+const _RELIC_WORD: &str = r"\brelics?\b";
+/// What the good things an option's text names are worth: (pattern, points), unless the text gives them up.
 #[rustfmt::skip]
-pub const _GOOD: [(&str, f64); 10] = [
+const _GOOD: [(&str, f64); 10] = [
     (_RELIC_WORD, 6.0), (r"\bremove\b", 4.0), (r"\bupgrade\b", 4.0), (r"\btransform\b", 2.0), (r"\bpotions?\b", 1.5), (r"\bcards?\b", 1.0), (r"\benchant\b", 3.0),
     (r"draw \d+ additional cards?", 5.0), (r"energy_icon", 5.0), (r"\bgreater rewards\b", 6.0), // (more draw: every turn of the run; Punch Off: relic, card, potion)
 ];
-// (The Lantern Key's fight costs about 27 HP and leaves an unplayable card; Foul Potions hit us as hard as the enemy.)
+/// What a bad thing an option's text names costs: (pattern, points). (The Lantern Key's fight costs about 27 HP and leaves an
+/// unplayable card; Foul Potions hit us as hard as the enemy.)
 #[rustfmt::skip]
-pub const _BAD: [(&str, f64); 8] = [
+const _BAD: [(&str, f64); 8] = [
     (r"\bfoul potions?\b", 1.0), (r"\bfight to obtain the key\b", 6.0), (r"\bcurse\b", 6.0), (r"\bfight\b", 2.0), (r"draw \d+ fewer cards?", 4.0), (r"\bdowngrade\b", 2.0), (r"\bsacrifice\b", 5.0),
     (r"\bcan no longer heal\b", 14.0), // (the first game's Mind Bloom "I am Awake": rated 7-12 and always taken in act 3; 2026-11-25 a Watcher met the boss on 10/79 HP)
 ];
-pub const EVENT_FIGHT_HP: [(&str, f64); 1] = [(r"\bfight them\b", 32.0)]; // HP an option that starts a fight costs, priced as "Lose N HP" is (Punch Off's constructs)
-/// (doubles every draw pile and dilutes the good cards)
-pub fn _DUPLICATE_DECK() -> &'static regex::Regex {
+/// HP an option that starts a fight costs, priced as "Lose N HP" is (Punch Off's constructs).
+const EVENT_FIGHT_HP: [(&str, f64); 1] = [(r"\bfight them\b", 32.0)];
+/// A copy of the whole deck: doubles every draw pile and dilutes the good cards.
+fn _DUPLICATE_DECK() -> &'static regex::Regex {
     crate::re!(r"duplicate (?:your|the) (?:whole )?deck")
 }
 /// What something bad received costs (a relic is 6): little for a card drawn once a fight, much for one that hurts or stays (two relics too).
 #[rustfmt::skip]
-pub static _CURSES: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| IndexMap::from([
+static _CURSES: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| IndexMap::from([
     ("clumsy", 1.5), ("guilty", 1.5), ("poor sleep", 2.0), ("folly", 2.5), ("spore mind", 2.5), ("injury", 3.0), ("debt", 4.0), ("decay", 4.5), ("doubt", 4.5), ("shame", 4.5), ("greed", 5.0), ("curse of the bell", 5.0), ("regret", 5.0), ("writhe", 5.0),
     ("normality", 8.0), ("enthralled", 8.0), ("bad luck", 10.0), ("royal poison", 9.0), ("sword of stone", -0.5),
 ]));
-/// (the first game writes "Become Cursed - Regret." and, in Mind Bloom, "Cursed - 2 Normality.")
-pub fn _CURSE_GAIN() -> &'static regex::Regex {
+/// A curse received, named in group 1 (the first game writes "Become Cursed - Regret." and, in Mind Bloom, "Cursed - 2 Normality.").
+fn _CURSE_GAIN() -> &'static regex::Regex {
     crate::re!(&format!(
         "{}{}{}",
         r"\b(?:receive|obtain|add|gain|become cursed|cursed -)(?:\b|\s)[^.]*?\b(",
@@ -56,11 +61,12 @@ pub fn _CURSE_GAIN() -> &'static regex::Regex {
     ))
 }
 /// The run ended in all but name ("Lose ALL of your Gold" is not: it is the gold held, priced in the per-event rules).
-pub fn _RUINOUS() -> &'static fancy_regex::Regex {
+fn _RUINOUS() -> &'static fancy_regex::Regex {
     crate::fre!(r"(?i)\blose (?:all|everything)\b(?![^.]*\bgold\b)|\bset your max hp\b|\bmax hp (to|becomes) \d\b")
 }
+/// Curses and Status cards by name (upper case, letters only).
 #[rustfmt::skip]
-pub const _JUNK_NAMES: [&str; 19] = ["CLUMSY", "GUILTY", "NORMALITY", "BADLUCK", "REGRET", "POORSLEEP", "INJURY", "WOUND", "DAZED", "SOOT", "SLIMED", "INFECTION", "ENTHRALLED", "DOUBT", "SHAME", "DECAY",
+const _JUNK_NAMES: [&str; 19] = ["CLUMSY", "GUILTY", "NORMALITY", "BADLUCK", "REGRET", "POORSLEEP", "INJURY", "WOUND", "DAZED", "SOOT", "SLIMED", "INFECTION", "ENTHRALLED", "DOUBT", "SHAME", "DECAY",
     "PARASITE", "PAIN", "WRITHE"];
 /// What the Ancients' relics (the event opening each act) are worth on the scale of the scores below; relics.rs moves each by its runs.
 #[rustfmt::skip]
@@ -82,10 +88,12 @@ pub static _ANCIENT: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| In
     // things the bot cannot make use of
     ("WINGED_BOOTS", 4.0), ("PAELS_WING", 4.0), ("MEAT_CLEAVER", 3.5), ("PAELS_EYE", 3.0), ("DISTINGUISHED_CAPE", 3.0),
 ]));
-pub const RELIC: f64 = 6.0; // what a relic counts for in an event (_GOOD)
-pub const ACT3_HP: f64 = 1.6; // how much more a point of HP given up in an event costs in act 3 (the last boss is won from full HP)
-pub const FIGHT_DEATH_LOW: f64 = 0.22; // chance an ordinary fight ends the run, entered under half HP / from half up
-pub const FIGHT_DEATH_HIGH: f64 = 0.005;
+/// How much more a point of HP given up in an event costs in act 3 (the last boss is won from full HP).
+pub const ACT3_HP: f64 = 1.6;
+/// Chance an ordinary fight ends the run, entered under half HP.
+const FIGHT_DEATH_LOW: f64 = 0.22;
+/// ... and from half HP up.
+const FIGHT_DEATH_HIGH: f64 = 0.005;
 
 /// Chance of getting through `fights` more ordinary fights from `hp`: a reward that comes after them needs that.
 pub fn _lives_through(fights: i64, hp: i64, max_hp: i64) -> f64 {
@@ -96,19 +104,20 @@ pub fn _lives_through(fights: i64, hp: i64, max_hp: i64) -> f64 {
 /// The first game's Secret Portal ("IMMEDIATELY travel to the boss"): the rest of act 3 (its rest sites, rewards, the keys still
 /// missing) for the boss now. Taken on a 0.5-0.5 tie at 39-42 HP three times (2026-11-25), each a lost boss; the last boss is
 /// won from (nearly) full HP only (strategy.boss_odds).
-pub fn TO_BOSS() -> &'static regex::Regex {
+fn TO_BOSS() -> &'static regex::Regex {
     crate::re!(r"(?i)\btravel to the boss\b")
 }
-pub const TO_BOSS_HP: f64 = 0.9;
-pub const TO_BOSS_PRICE: f64 = 4.0;
+/// Under this share of Max HP the Secret Portal is priced down by TO_BOSS_PRICE (and while keys are still wanted).
+const TO_BOSS_HP: f64 = 0.9;
+/// See TO_BOSS_HP.
+const TO_BOSS_PRICE: f64 = 4.0;
 
 /// `_GOOD`'s patterns compiled: (the pattern, the same after "lose", "pay" or "give" in its sentence).
-static GOOD_RE: LazyLock<Vec<(regex::Regex, regex::Regex)>> = LazyLock::new(|| {
-    let compile = |p: &str| regex::Regex::new(p).expect("regex");
-    _GOOD.iter().map(|(pat, _)| (compile(pat), compile(&format!("(?:lose|pay|give)[^.]*{pat}")))).collect()
-});
-static BAD_RE: LazyLock<Vec<regex::Regex>> = LazyLock::new(|| _BAD.iter().map(|(pat, _)| regex::Regex::new(pat).expect("regex")).collect());
-static FIGHT_RE: LazyLock<Vec<regex::Regex>> = LazyLock::new(|| EVENT_FIGHT_HP.iter().map(|(pat, _)| regex::Regex::new(pat).expect("regex")).collect());
+static GOOD_RE: LazyLock<Vec<(regex::Regex, regex::Regex)>> = LazyLock::new(|| _GOOD.iter().map(|(pat, _)| (base::re::compile(pat), base::re::compile(&format!("(?:lose|pay|give)[^.]*{pat}")))).collect());
+/// `_BAD`'s patterns compiled.
+static BAD_RE: LazyLock<Vec<regex::Regex>> = LazyLock::new(|| _BAD.iter().map(|(pat, _)| base::re::compile(pat)).collect());
+/// `EVENT_FIGHT_HP`'s patterns compiled.
+static FIGHT_RE: LazyLock<Vec<regex::Regex>> = LazyLock::new(|| EVENT_FIGHT_HP.iter().map(|(pat, _)| base::re::compile(pat)).collect());
 
 /// `int(digits)` of a number a pattern found (one too long for an i64, never seen, reads as a very large one).
 fn int(digits: &str) -> i64 {
@@ -118,15 +127,24 @@ fn int(digits: &str) -> i64 {
 /// The keyword arguments of [`_event_option_value`], with the original's defaults (`potions`, `held`, `deck`: None when not given).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct EventOptionValueArgs<'a> {
+    /// HP this event has taken already: from 5 each further loss costs more.
     pub bled: i64,
+    /// The act (from 3 HP and gold are priced as late in the run).
     pub act: Option<i64>,
+    /// Our potions: one handed over is priced by its worth at a boss.
     pub potions: Option<&'a [Value]>,
+    /// Our relics: one handed over is priced by what it does.
     pub held: Option<&'a [Value]>,
+    /// Our deck, for what relics do in it.
     pub deck: Option<&'a [Value]>,
+    /// Energy a turn, for the Ancients' energy and draw relics.
     pub energy: Option<i64>,
+    /// The first game's keys are still wanted (the Secret Portal skips the rest of act 3).
     pub keys_wanted: bool,
 }
 
+/// The generic scorer: what an event option is worth by its text (a relic 6, an upgrade or a removal 4), against what it costs
+/// in HP, gold, Max HP, curses, potions and relics given up; -1000 or less for one that ends the run.
 pub fn _event_option_value(opt: &Value, hp: i64, max_hp: i64, args: EventOptionValueArgs) -> f64 {
     let EventOptionValueArgs { bled, act, potions, held, deck, energy, keys_wanted } = args;
     let late = act.is_some_and(|a| a >= 3);
@@ -186,8 +204,7 @@ pub fn _event_option_value(opt: &Value, hp: i64, max_hp: i64, args: EventOptionV
     }
     // "Obtain the Sword of Stone", "Receive the Spoils Map": a relic by name (each judged on its own: "Receive Bad Luck" is not one).
     if !opt["relic_name"].truthy() && !text.contains("relic") {
-        for gain in crate::fre!(r"\b(?:obtain|receive) (?:the )?(?!a\b|an\b|\d)[a-z][a-z' ]*").find_iter(&text) {
-            let gain = gain.expect("regex");
+        for gain in crate::fre!(r"\b(?:obtain|receive) (?:the )?(?!a\b|an\b|\d)[a-z][a-z' ]*").find_iter(&text).flatten() {
             if !_CURSE_GAIN().is_match(gain.as_str()) {
                 score += 5.0;
                 break;
@@ -212,12 +229,11 @@ pub fn _event_option_value(opt: &Value, hp: i64, max_hp: i64, args: EventOptionV
     let ours: Vec<String> = held.unwrap_or(&[]).iter().map(|r| base::str_of(&r["id"])).collect();
     let deck_known = deck.unwrap_or(&[]);
     // (the original's `$`: the end of the text, or just before a newline that ends it.)
-    for gone in crate::fre!(r"\b(?:give|trade|lose) ([a-z][a-z' -]*?)(?= for |[.:]|\n?\z)").captures_iter(&text) {
-        let gone = gone.expect("regex");
+    for gone in crate::fre!(r"\b(?:give|trade|lose) ([a-z][a-z' -]*?)(?= for |[.:]|\n?\z)").captures_iter(&text).flatten() {
         let given = relic_id(gone.get(1).map_or("", |g| g.as_str()));
         if ours.contains(&given) {
             score -= RELIC + relic_worth(&given, deck_known, act, hp, max_hp);
-            if let Some(m) = crate::fre!(r"\btrade [a-z' -]+? for ([a-z][a-z' -]*?)(?=[.:]|\n?\z)").captures(&text).expect("regex") {
+            if let Ok(Some(m)) = crate::fre!(r"\btrade [a-z' -]+? for ([a-z][a-z' -]*?)(?=[.:]|\n?\z)").captures(&text) {
                 score += RELIC + relic_worth(&relic_id(m.get(1).map_or("", |g| g.as_str())), deck_known, act, hp, max_hp);
             }
             break;
@@ -235,7 +251,7 @@ pub fn _event_option_value(opt: &Value, hp: i64, max_hp: i64, args: EventOptionV
             score -= w;
         }
     }
-    if _RUINOUS().is_match(&text).expect("regex") {
+    if _RUINOUS().is_match(&text).unwrap_or(false) {
         score -= 1000.0;
     }
     if let Some(m) = crate::re!(r"\.\s*(.+?) is removed from your deck").captures(&text) {
@@ -281,7 +297,7 @@ pub fn _event_option_value(opt: &Value, hp: i64, max_hp: i64, args: EventOptionV
 /// Events whose way out costs HP however late it is taken (the first game's Knowing Skull: 6 HP to leave, and every purchase
 /// keeps us in the room): that HP is spent already, so only the purchases are priced. Priced like the rest, leaving always looked
 /// a little worse than one more purchase (2026-11-25: 47 -> 1 and 66 -> 5 HP in one visit).
-pub static PAID_EXIT: LazyLock<IndexMap<&'static str, &'static str>> = LazyLock::new(|| IndexMap::from([("KNOWING_SKULL", "How do I leave?")]));
+static PAID_EXIT: LazyLock<IndexMap<&'static str, &'static str>> = LazyLock::new(|| IndexMap::from([("KNOWING_SKULL", "How do I leave?")]));
 
 /// `int(x or default)`.
 fn int_or(v: &Value, default: i64) -> i64 {
@@ -334,6 +350,7 @@ pub fn rule_value(event_id: &str, opt: &Value, ctx: &Ctx) -> Option<f64> {
     }
 }
 
+/// An event: the option each event's own rule (or the generic scorer) values most first, a way out (`is_proceed`) before all.
 pub fn event(state: &Value, mem: &mut Memory) -> Vec<Action> {
     let ev = &state["event"];
     if ev["in_dialogue"].truthy() {
@@ -367,15 +384,7 @@ pub fn event(state: &Value, mem: &mut Memory) -> Vec<Action> {
         Value::String(s) => Some(s.chars().count()),
         _ => None,
     };
-    let args = EventOptionValueArgs {
-        bled,
-        act: as_int(act),
-        potions: Some(player["potions"].list()),
-        held: Some(player["relics"].list()),
-        deck: Some(&mem.deck),
-        energy: Some(mem.max_energy),
-        keys_wanted: keys_held.is_some_and(|n| n < 3),
-    };
+    let args = EventOptionValueArgs { bled, act: as_int(act), potions: Some(player["potions"].list()), held: Some(player["relics"].list()), deck: Some(&mem.deck), energy: Some(mem.max_energy), keys_wanted: keys_held.is_some_and(|n| n < 3) };
     let priced = |o: &Value| _event_option_value(o, hp, max_hp, args);
     let ctx = context(state, mem, bled);
 
@@ -482,13 +491,8 @@ pub(crate) mod tests {
         for case in g["event"].list() {
             let case = resolve(case, pool);
             let _world = world(&case["game"], &case["knobs"], &case["table"]);
-            let mut mem = Memory {
-                event_id: case["mem"]["event_id"].s().into(),
-                event_hp0: case["mem"]["event_hp0"].as_i64().unwrap(),
-                deck: case["mem"]["deck"].list().to_vec(),
-                max_energy: case["mem"]["max_energy"].as_i64().unwrap(),
-                ..Memory::default()
-            };
+            let mut mem =
+                Memory { event_id: case["mem"]["event_id"].s().into(), event_hp0: case["mem"]["event_hp0"].as_i64().unwrap(), deck: case["mem"]["deck"].list().to_vec(), max_energy: case["mem"]["max_energy"].as_i64().unwrap(), ..Memory::default() };
             let got = event(&case["state"], &mut mem);
             let got: Vec<Value> = got.into_iter().map(|(action, params)| json!([action, params])).collect();
             assert_eq!(json!(got), case["out"], "event {}", case["state"]);

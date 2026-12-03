@@ -218,7 +218,7 @@ scripts audit/simcards sts2                                                     
   Ironclad's Immolate and the Silent's Masterful Stab to +3.0, Bloodletting +0.1 → -3.0, Hologram +1.4 → -1.4 and
   Worship +0.7 → -1.9. The old table's own rule stands: correct it again when the model or the bot's card play changes.
 
-- **Two act 3 monsters of Slay the Spire 2 were harder in the model than in the game** (`src/sim/content/sts2_foes.rs`).
+- **Two act 3 monsters of Slay the Spire 2 were harder in the model than in the game** (`src/sim/content/sts2/foes.rs`).
   The Owl Magistrate's Soar ("Receives 50% less attack damage until it lands", Spire Codex) lasted the rest of the
   fight once Judicial Flight had raised it; it now ends with Verdict, the swoop that follows. A new Axebot that
   replaces a killed one (Stock) kept the old one's Strength (Boot Up gives 3 a time) and debuffs; it now starts
@@ -588,7 +588,7 @@ the combat planner (`src/fight/combat.rs`), the map, reward, shop, rest-site, ev
 
 | Part | First game | Slay the Spire 2 |
 |---|---|---|
-| Cards | every card's text from `src/games/sts1/text/`, costs and rarities from `src/sim/content/sts1_cards.rs` | 638 cards of v0.111.1 (Spire Codex), keywords included; the Fool's as v0.114.0 has them (the mod's wiki) |
+| Cards | every card's text from `src/games/sts1/text/`, costs and rarities from `src/sim/content/sts1.rs` | 638 cards of v0.111.1 (Spire Codex), keywords included; the Fool's as v0.114.0 has them (the mod's wiki) |
 | Effects | what the planner's parser reads, plus handlers for ~150 cards whose text says more (conditions, piles, powers) | the same, and Powers read from their own text ("At the start of your turn, ...", "Whenever you play ...") |
 | Enemies | ~60 monsters, elites and bosses written from the game's rules, Ascension 0 numbers | 115 monsters with their move state machines (spire-mentor) and A8/A9 numbers, their powers acted out |
 | Run | 3 acts (no act 4), Neow, map rules, unknown-room odds, rewards, shops, rest sites, boss relics; ascension rules (A6: start at 90% HP, A5: heal 75% after a boss) | 3 acts, Ancients (heal and a relic choice), the same, boss rewards without relics; the A1-A10 rules (more elites, 80% Ancient heal, less gold, 2 potion slots, Ascender's Bane, dearer removal, half the rares and upgrades, then the monsters' A8-A9 numbers and two act 3 bosses) |

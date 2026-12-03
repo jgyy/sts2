@@ -2,7 +2,7 @@
 //! the bot met and chose in its logs). A rule returns an option's score on the generic scorer's scale (a relic 6, an upgrade 4),
 //! or None to leave it to that scorer; `COVERED` names every event and what was checked of those left to it.
 //!
-//! The shape (the same for sts2.rs): a rule is a plain function `fn(opt: &Value, ctx: &Ctx) -> Option<f64>` ([`Rule`]), named
+//! The shape (the same for sts2.rs): a rule is a plain function `fn(opt: &Value, ctx: &Ctx) -> Option<f64>` (`Rule`), named
 //! as in the original; `RULES` maps an event's id to its rule (an `IndexMap` in the original's row order); `value(event_id, opt, ctx)`
 //! looks the rule up and calls it. (the original's `events.rule_value` catches any exception of a rule and gives None: these rules
 //! raise nothing on options and decks made of JSON objects; only a number too long for an i64 in a text would panic, in
@@ -14,30 +14,30 @@ use std::sync::LazyLock;
 use indexmap::IndexMap;
 use serde_json::{json, Value};
 
-use super::value::{
-    card_worth, curse, gold, heal, hp_cost, is_curse, max_hp_gain, max_hp_loss, name_of, num, potions_gained, random_upgrades, removals, transforms, Ctx, CARD_REWARD,
-    ETERNAL, POTION, RELIC, UPGRADE,
-};
+use super::value::{card_worth, curse, gold, heal, hp_cost, is_curse, max_hp_gain, max_hp_loss, name_of, num, potions_gained, random_upgrades, removals, transforms, Ctx, CARD_REWARD, ETERNAL, POTION, RELIC, UPGRADE};
 use crate::base::{self, fmax, fmin, strip, JsonExt};
 use crate::run::relicworth::{id_of as relic_id, worth as relic_worth};
 
-pub const BASE: f64 = 0.5;
-pub const RUN: f64 = 25.0; // what the rest of the run is worth, in these points: a fight that may end it is priced by its chance of doing so
+/// An option's worth before what it gives and costs (as the generic scorer).
+const BASE: f64 = 0.5;
+/// What the rest of the run is worth, in these points: a fight that may end it is priced by its chance of doing so.
+const RUN: f64 = 25.0;
 
 /// An event's rule: the option's score, or None to leave it to the generic scorer.
-pub type Rule = fn(&Value, &Ctx) -> Option<f64>;
+pub(super) type Rule = fn(&Value, &Ctx) -> Option<f64>;
 
-pub fn _text(opt: &Value) -> (String, String) {
+/// An option's (title, lowercase and trimmed; description).
+pub(super) fn _text(opt: &Value) -> (String, String) {
     (strip(&opt["title"].text()).to_lowercase(), opt["description"].text())
 }
 
 /// A fight an event starts: the HP it is expected to cost (a share of Max HP).
-pub fn _fight(share: f64, ctx: &Ctx) -> f64 {
+fn _fight(share: f64, ctx: &Ctx) -> f64 {
     hp_cost(base::round(share * ctx.max_hp as f64), ctx)
 }
 
 /// What losing the card an option names costs (a Strike or a curse gone is a gain).
-pub fn _lost_card(text: &str, ctx: &Ctx) -> f64 {
+fn _lost_card(text: &str, ctx: &Ctx) -> f64 {
     let Some(m) = crate::re!(r"(?i)lose ([a-z' +.-]+?)(?:\.|\n?\z)").captures(text) else { return 0.0 };
     let named = m.get(1).map_or("", |g| g.as_str());
     let wanted = name_of(named);
@@ -55,7 +55,7 @@ pub fn _lost_card(text: &str, ctx: &Ctx) -> f64 {
     0.8 * fmax(0.0, card_worth(&card) * 2.0 + 3.0 - 2.0)
 }
 
-pub fn back_to_basics(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn back_to_basics(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // Elegance won 33 times in 33, at 5.5 against 4.5: upgrading every Strike and Defend is eight upgrades in an early deck.
     let (title, _) = _text(opt);
     if title == "elegance" {
@@ -75,7 +75,7 @@ pub fn back_to_basics(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn beggar(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn beggar(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "offer gold" {
         return Some(BASE + removals(ctx, 1) + gold(-num(r"(\d+) gold", &text, 75), ctx));
@@ -83,7 +83,7 @@ pub fn beggar(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn big_fish(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn big_fish(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "banana" {
         return Some(BASE + heal(num(r"heal (\d+)", &text, 0), ctx));
@@ -97,7 +97,7 @@ pub fn big_fish(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn colosseum(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn colosseum(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // VICTORY: two elites at once (Taskmaster and Gremlin Nob) for two relics, gold and a card; for most decks the end of the run.
     let (title, _) = _text(opt);
     if title == "victory" {
@@ -112,7 +112,7 @@ pub fn colosseum(opt: &Value, ctx: &Ctx) -> Option<f64> {
 
 /// Read on (1, 2, 3 HP) and take the book (10 HP: Necronomicon, Enchiridion or Nilry's Codex), or stop for 3. What has been
 /// paid is gone: each page is priced by what is still to come.
-pub fn cursed_tome(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn cursed_tome(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     let book = RELIC + 1.0;
     if title == "read" {
@@ -136,7 +136,7 @@ pub fn cursed_tome(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn dead_adventurer(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn dead_adventurer(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // Three searches hold 30 Gold, a relic and nothing; each may bring the elite back (its rewards come with its fight).
     let (title, text) = _text(opt);
     if title == "search" || title == "continue" {
@@ -147,7 +147,7 @@ pub fn dead_adventurer(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn designer(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn designer(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     let low = text.to_lowercase();
     let price = gold(-num(r"lose (\d+) gold", &text, 0), ctx);
@@ -166,7 +166,7 @@ pub fn designer(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn drug_dealer(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn drug_dealer(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, _) = _text(opt);
     if title == "ingest mutagens" {
         return Some(BASE + RELIC - 2.0); // Mutagenic Strength: 3 Strength for the first turn of each fight
@@ -180,7 +180,7 @@ pub fn drug_dealer(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn duplicator(opt: &Value, _ctx: &Ctx) -> Option<f64> {
+fn duplicator(opt: &Value, _ctx: &Ctx) -> Option<f64> {
     let (title, _) = _text(opt);
     if title == "pray" {
         Some(BASE + 2.0) // (the best card, twice)
@@ -189,7 +189,7 @@ pub fn duplicator(opt: &Value, _ctx: &Ctx) -> Option<f64> {
     }
 }
 
-pub fn facetrader(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn facetrader(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "touch" {
         return Some(BASE + gold(num(r"gain (\d+) gold", &text, 0), ctx) - hp_cost(num(r"lose (\d+) hp", &text, 0), ctx));
@@ -200,7 +200,7 @@ pub fn facetrader(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn falling(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn falling(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // Each option loses the card it names (one of each type at random): all three were 0.5 and the first went, whatever it was.
     let (title, text) = _text(opt);
     if title == "land" || title == "channel" || title == "strike" {
@@ -209,7 +209,7 @@ pub fn falling(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn forgotten_altar(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn forgotten_altar(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title.starts_with("offer") {
         return Some(BASE + RELIC - 3.0 + 1.0); // Bloody Idol for the Golden Idol
@@ -223,7 +223,7 @@ pub fn forgotten_altar(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn fountain_of_cleansing(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn fountain_of_cleansing(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, _) = _text(opt);
     if title == "drink" {
         return Some(BASE + base::fsum(ctx.deck.iter().filter(|c| is_curse(c) && !ETERNAL.contains(name_of(*c).as_str())).map(|c| curse(&name_of(c)) + 1.0)));
@@ -231,7 +231,7 @@ pub fn fountain_of_cleansing(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn golden_shrine(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn golden_shrine(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "pray" || title == "desecrate" {
         return Some(BASE + gold(num(r"gain (\d+) gold", &text, 0), ctx) - (if text.to_lowercase().contains("regret") { curse("regret") } else { 0.0 }));
@@ -239,7 +239,7 @@ pub fn golden_shrine(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn golden_wing(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn golden_wing(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "pray" {
         return Some(BASE + removals(ctx, 1) - hp_cost(num(r"lose (\d+) hp", &text, 0), ctx));
@@ -251,7 +251,7 @@ pub fn golden_wing(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn lab(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn lab(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, _) = _text(opt);
     if title == "search" {
         Some(BASE + potions_gained(3, ctx, POTION))
@@ -260,7 +260,7 @@ pub fn lab(opt: &Value, ctx: &Ctx) -> Option<f64> {
     }
 }
 
-pub fn liars_game(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn liars_game(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "agree" {
         return Some(BASE + gold(num(r"gain (\d+) gold", &text, 0), ctx) - curse("doubt"));
@@ -272,7 +272,7 @@ pub fn liars_game(opt: &Value, ctx: &Ctx) -> Option<f64> {
     }
 }
 
-pub fn living_wall(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn living_wall(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, _) = _text(opt);
     if title == "forget" {
         return Some(BASE + removals(ctx, 1));
@@ -286,19 +286,20 @@ pub fn living_wall(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn masked_bandits(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn masked_bandits(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // "Lose ALL of your Gold" was read as the end of the run (-999.5): it is the gold we hold, and their fight can cost a third of our HP.
     let (title, _) = _text(opt);
     if title == "pay" {
         return Some(BASE + gold(-ctx.gold, ctx));
     }
     if title == "fight!" {
-        return Some(BASE + RELIC - 4.0 + CARD_REWARD + gold(30, ctx) - _fight(0.3, ctx)); // (Red Mask, gold, a card)
+        return Some(BASE + RELIC - 4.0 + CARD_REWARD + gold(30, ctx) - _fight(0.3, ctx));
+        // (Red Mask, gold, a card)
     }
     None
 }
 
-pub fn mushrooms(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn mushrooms(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "stomp" {
         return Some(BASE + RELIC - 3.0 + CARD_REWARD - _fight(0.15, ctx)); // (three Fungi Beasts, Odd Mushroom)
@@ -309,7 +310,7 @@ pub fn mushrooms(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn mysterious_sphere(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn mysterious_sphere(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, _) = _text(opt);
     if title == "open sphere" {
         return Some(BASE + RELIC + 2.0 + CARD_REWARD - _fight(0.4, ctx)); // (two Orb Walkers for a Rare relic: one alone costs a fifth of Max HP)
@@ -319,7 +320,7 @@ pub fn mysterious_sphere(opt: &Value, ctx: &Ctx) -> Option<f64> {
 
 /// Neow's blessings, by what each does (both the small four after a short run and the full set): a random boss relic
 /// for the starter one is the strongest start there is for most decks; three fights of 1-HP enemies cost nothing.
-pub fn neow_event(opt: &Value, _ctx: &Ctx) -> Option<f64> {
+fn neow_event(opt: &Value, _ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     let low = format!("{title} {text}").to_lowercase();
     if low.contains("boss relic") && low.contains("starting relic") {
@@ -331,10 +332,11 @@ pub fn neow_event(opt: &Value, _ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn nest(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn nest(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "stay in line" {
-        return Some(BASE + 1.5 - hp_cost(num(r"lose (\d+) hp", &text, 0), ctx)); // Ritual Dagger: 15 damage, more for each kill
+        return Some(BASE + 1.5 - hp_cost(num(r"lose (\d+) hp", &text, 0), ctx));
+        // Ritual Dagger: 15 damage, more for each kill
     }
     if title == "smash and grab" {
         return Some(BASE + gold(num(r"obtain (\d+) gold", &text, 0), ctx));
@@ -342,7 +344,7 @@ pub fn nest(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn note_for_yourself(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn note_for_yourself(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // The card stored for the next run leaves this deck: the worst one (strategy.card_select takes "store" worst-first).
     let (title, text) = _text(opt);
     if title == "take and give" {
@@ -360,7 +362,7 @@ pub fn note_for_yourself(opt: &Value, ctx: &Ctx) -> Option<f64> {
     }
 }
 
-pub fn n_loth(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn n_loth(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // N'loth's Gift (three times the Rare cards) for one of our relics: given 7 times in 7 at 0.5 each, Pure Water and Cauldron among them.
     let (title, _) = _text(opt);
     if title.starts_with("offer") {
@@ -374,7 +376,7 @@ pub fn n_loth(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn purifier(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn purifier(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, _) = _text(opt);
     if title == "pray" {
         Some(BASE + removals(ctx, 1))
@@ -383,7 +385,7 @@ pub fn purifier(opt: &Value, ctx: &Ctx) -> Option<f64> {
     }
 }
 
-pub fn scrap_ooze(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn scrap_ooze(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // Each reach costs a little more HP for a better chance at a relic: priced on its own, not as one more bite of a bleeding event.
     let (title, text) = _text(opt);
     if title == "reach inside" || title == "deeper" {
@@ -393,7 +395,7 @@ pub fn scrap_ooze(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn sensory_stone(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn sensory_stone(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "recall" {
         return Some(BASE + 0.9 * num(r"add (\d+) colorless", &text, 1) as f64 - hp_cost(num(r"lose (\d+) hp", &text, 0), ctx));
@@ -401,7 +403,7 @@ pub fn sensory_stone(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn shining_light(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn shining_light(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "enter" {
         return Some(BASE + random_upgrades(2, ctx) - hp_cost(num(r"lose (\d+) hp", &text, 0), ctx));
@@ -409,7 +411,7 @@ pub fn shining_light(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn the_cleric(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn the_cleric(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     let price = gold(-num(r"(\d+) gold", &text, 0), ctx);
     if title == "heal" {
@@ -421,7 +423,7 @@ pub fn the_cleric(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn the_joust(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn the_joust(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "murderer" || title == "owner" {
         let (bet, win) = (num(r"bet (\d+)", &text, 50), num(r"win (\d+)", &text, 100));
@@ -431,7 +433,7 @@ pub fn the_joust(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn the_library(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn the_library(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // A card of our choosing from twenty: the best a reward can be (it lost to a heal of a few HP at 1.5).
     let (title, text) = _text(opt);
     if title == "read" {
@@ -443,7 +445,7 @@ pub fn the_library(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn the_mausoleum(opt: &Value, _ctx: &Ctx) -> Option<f64> {
+fn the_mausoleum(opt: &Value, _ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "open coffin" {
         return Some(BASE + RELIC - num(r"(\d+)%", &text, 50) as f64 / 100.0 * curse("writhe"));
@@ -451,23 +453,24 @@ pub fn the_mausoleum(opt: &Value, _ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn the_moai_head(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn the_moai_head(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "jump inside" {
         return Some(BASE + heal(ctx.max_hp, ctx) - max_hp_loss(num(r"lose (\d+) max hp", &text, 0), ctx));
     }
     if title.starts_with("offer") {
-        return Some(BASE + gold(num(r"gain (\d+) gold", &text, 333), ctx) - 2.0); // (the Golden Idol's quarter more of the gold still to come goes with it)
+        return Some(BASE + gold(num(r"gain (\d+) gold", &text, 333), ctx) - 2.0);
+        // (the Golden Idol's quarter more of the gold still to come goes with it)
     }
     None
 }
 
-pub fn the_woman_in_blue(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn the_woman_in_blue(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // Three potions for 40 Gold beat one for 20 with room on the belt: all three were 4.0 and one was bought every time.
     let (title, text) = _text(opt);
     if let Some(m) = crate::re!(r"^buy (\d+) potions?").captures(&title) {
         let digits = m.get(1).map_or("", |g| g.as_str());
-        let n: i64 = digits.parse().unwrap_or_else(|_| panic!("invalid literal for int() with base 10: {}", base::str_repr(digits)));
+        let n: i64 = digits.parse().ok()?; // (the original's int() raising: its rule_value gives None)
         return Some(BASE + potions_gained(n, ctx, POTION) + gold(-num(r"(\d+) gold", &text, 0), ctx));
     }
     if title == "leave" {
@@ -476,7 +479,7 @@ pub fn the_woman_in_blue(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn thinking_with_puddles(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn thinking_with_puddles(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "gooped" {
         return Some(BASE - 3.5); // (a Rare card of ours)
@@ -487,7 +490,7 @@ pub fn thinking_with_puddles(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn tomb_of_lord_red_mask(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn tomb_of_lord_red_mask(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title.starts_with("offer") {
         return Some(BASE + RELIC + 0.5 + gold(-ctx.gold, ctx)); // Red Mask for all our gold (-993.5 before: "Lose all Gold" was ruin)
@@ -498,7 +501,7 @@ pub fn tomb_of_lord_red_mask(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn transmorgrifier(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn transmorgrifier(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, _) = _text(opt);
     if title == "pray" {
         Some(BASE + transforms(ctx, 1))
@@ -507,7 +510,7 @@ pub fn transmorgrifier(opt: &Value, ctx: &Ctx) -> Option<f64> {
     }
 }
 
-pub fn upgrade_shrine(opt: &Value, _ctx: &Ctx) -> Option<f64> {
+fn upgrade_shrine(opt: &Value, _ctx: &Ctx) -> Option<f64> {
     let (title, _) = _text(opt);
     if title == "pray" {
         Some(BASE + UPGRADE)
@@ -516,7 +519,7 @@ pub fn upgrade_shrine(opt: &Value, _ctx: &Ctx) -> Option<f64> {
     }
 }
 
-pub fn we_meet_again(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn we_meet_again(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "give card" {
         return Some(BASE + RELIC - _lost_card(&text, ctx));
@@ -534,10 +537,11 @@ pub fn we_meet_again(opt: &Value, ctx: &Ctx) -> Option<f64> {
     }
 }
 
-pub fn winding_halls(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn winding_halls(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "embrace madness" {
-        return Some(BASE + 2.0 * 0.8 - hp_cost(num(r"lose (\d+) hp", &text, 0), ctx)); // (Madness: a card of the hand free)
+        return Some(BASE + 2.0 * 0.8 - hp_cost(num(r"lose (\d+) hp", &text, 0), ctx));
+        // (Madness: a card of the hand free)
     }
     if title == "retrace your steps" {
         return Some(BASE - max_hp_loss(num(r"lose (\d+) max hp", &text, 0), ctx));
@@ -548,7 +552,7 @@ pub fn winding_halls(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn world_of_goop(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn world_of_goop(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "gather gold" {
         return Some(BASE + gold(num(r"gain (\d+) gold", &text, 0), ctx) - hp_cost(num(r"lose (\d+) hp", &text, 0), ctx));
@@ -559,7 +563,7 @@ pub fn world_of_goop(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn addict(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn addict(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "offer gold" {
         return Some(BASE + RELIC + gold(-num(r"(\d+) gold", &text, 85), ctx));
@@ -570,8 +574,9 @@ pub fn addict(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
+/// Event id -> its rule.
 #[rustfmt::skip]
-pub static RULES: LazyLock<IndexMap<&'static str, Rule>> = LazyLock::new(|| {
+static RULES: LazyLock<IndexMap<&'static str, Rule>> = LazyLock::new(|| {
     let rows: Vec<(&'static str, Rule)> = vec![
         ("ADDICT", addict), ("BACK_TO_BASICS", back_to_basics), ("BEGGAR", beggar), ("BIG_FISH", big_fish), ("COLOSSEUM", colosseum), ("CURSED_TOME", cursed_tome),
         ("DEAD_ADVENTURER", dead_adventurer), ("DESIGNER", designer), ("DRUG_DEALER", drug_dealer), ("DUPLICATOR", duplicator), ("FACETRADER", facetrader), ("FALLING", falling),
@@ -585,31 +590,38 @@ pub static RULES: LazyLock<IndexMap<&'static str, Rule>> = LazyLock::new(|| {
     ];
     rows.into_iter().collect()
 });
+/// Events left to the generic scorer, and what was checked of each.
 #[rustfmt::skip]
-pub static GENERIC_CHECKED: LazyLock<IndexMap<&'static str, &'static str>> = LazyLock::new(|| IndexMap::from([
+static GENERIC_CHECKED: LazyLock<IndexMap<&'static str, &'static str>> = LazyLock::new(|| IndexMap::from([
     ("ACCURSED_BLACKSMITH", "an upgrade against Warped Tongs and Pain (edit 217)"), ("BONFIRE_ELEMENTALS", "the offer is the card select's, worst first"),
     ("GHOSTS", "half our Max HP for five Apparitions: refused (the planner does not price our Intangible)"), ("GOLDEN_IDOL", "the idol, then the least of three traps"),
     ("KNOWING_SKULL", "PAID_EXIT (edit 228)"), ("MATCH_AND_KEEP", "a memory game the option scores cannot play: first option"), ("MINDBLOOM", "edit 239"),
     ("SECRETPORTAL", "TO_BOSS (edit 237)"), ("SPIRE_HEART", "act 4's door"), ("VAMPIRES", "a third of our Max HP for Bites: refused"), ("WHEEL_OF_CHANGE", "one option"),
     ("PROCEED_SCREEN", "not an event"),
 ]));
-/// (A set in the original: only asked whether an event is in it.)
+/// Every event with a rule or with a note in GENERIC_CHECKED (a set in the original: only asked whether an event is in it).
 pub static COVERED: LazyLock<BTreeSet<&'static str>> = LazyLock::new(|| RULES.keys().chain(GENERIC_CHECKED.keys()).copied().collect());
 
 /// Match and Keep (user, 2026-11-28: find the pairs, not the two cards top left). The options are the face-down cards,
 /// named once seen, else `cardN`; `first`: the card face up while we pick the second. A pair taken goes into the deck, so a
 /// curse's pair is never completed. Returns the options in order of preference.
-pub fn match_pick(titles: &[&str], first: Option<&str>) -> Vec<usize> {
+pub(super) fn match_pick(titles: &[&str], first: Option<&str>) -> Vec<usize> {
     let key = |t: &str| t.chars().filter(char::is_ascii_alphabetic).collect::<String>().to_uppercase();
     let unseen = |t: &str| t.to_lowercase().strip_prefix("card").is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
     let curse = |t: &str| super::_JUNK_NAMES.contains(&key(t).as_str()); // (the game deals ordinary curses only: all listed)
     let second = first.is_some() || titles.len() % 2 == 1; // (a matched pair leaves two fewer: odd means one is face up)
     let rank = |i: usize| -> u8 {
         let t = titles[i];
-        let pairs = first.map_or(false, |f| key(f) == key(t));
+        let pairs = first.is_some_and(|f| key(f) == key(t));
         if second && first.is_some_and(curse) {
             // anything but its partner: a seen card of another name is sure not to be it
-            return if pairs { 3 } else if unseen(t) { 1 } else { 0 };
+            return if pairs {
+                3
+            } else if unseen(t) {
+                1
+            } else {
+                0
+            };
         }
         if pairs {
             return 0;
@@ -630,7 +642,8 @@ pub fn match_pick(titles: &[&str], first: Option<&str>) -> Vec<usize> {
     order
 }
 
-pub fn value(event_id: &str, opt: &Value, ctx: &Ctx) -> Option<f64> {
+/// The rule of `event_id` for this option, or None (no rule, or the rule leaves it to the generic scorer).
+pub(super) fn value(event_id: &str, opt: &Value, ctx: &Ctx) -> Option<f64> {
     let rule = RULES.get(event_id)?;
     rule(opt, ctx)
 }
@@ -646,10 +659,11 @@ mod tests {
         assert_eq!(match_pick(&["card0", "Zap", "card2", "Zap"], None)[0], 1);
         assert_eq!(match_pick(&["Zap", "card1", "Bash", "card3"], None)[0], 1);
         assert_eq!(match_pick(&["Writhe", "card1", "Writhe", "card3"], None)[0], 1); // a curse's pair is left alone
-        // second pick (an odd number face down): the partner of the card face up, else a new one
+                                                                                     // second pick (an odd number face down): the partner of the card face up, else a new one
         assert_eq!(match_pick(&["card0", "Bash", "Zap"], Some("Zap"))[0], 2);
         assert_eq!(match_pick(&["Bash", "card1", "Zap"], Some("Defragment"))[0], 1);
-        assert_eq!(match_pick(&["card0", "Writhe", "Bash"], Some("Writhe"))[0], 2); // not the curse's partner, for sure
+        assert_eq!(match_pick(&["card0", "Writhe", "Bash"], Some("Writhe"))[0], 2);
+        // not the curse's partner, for sure
     }
 
     fn ctx_of(v: &Value, cards: &[Value]) -> Ctx {

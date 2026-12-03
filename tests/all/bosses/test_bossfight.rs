@@ -19,10 +19,7 @@ fn test_won_fight_reports_boss_and_player_hp() {
     let mut watch = BossWatch::new();
     assert_eq!(watch.update(&boss_state(&[("VANTOM", 170)], 1, 70, 17), Some("boss")), None);
     assert_eq!(watch.update(&boss_state(&[("VANTOM", 60)], 2, 50, 17), Some("boss")), None);
-    assert_eq!(
-        shown(&mut watch, "rewards", 17).as_deref(),
-        Some("boss fight over: act 1 floor 17 VANTOM won; boss hp 170 -> 60; player hp 70 -> 50/80; rounds 2; brought relics 0, potions 0, deck 0")
-    );
+    assert_eq!(shown(&mut watch, "rewards", 17).as_deref(), Some("boss fight over: act 1 floor 17 VANTOM won; boss hp 170 -> 60; player hp 70 -> 50/80; rounds 2; brought relics 0, potions 0, deck 0"));
 }
 
 #[test]

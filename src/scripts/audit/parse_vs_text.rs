@@ -9,16 +9,17 @@
 
 use std::collections::HashSet;
 
+use anyhow::{anyhow, Context, Result};
 use serde_json::Value;
 
+use crate::base::{self, JsonExt};
+use crate::cards::{self, CardInfo};
 use crate::scripts::fightlog::{read_text, state_home, upto};
 use crate::scripts::modelfight::{exit_code, out};
-use crate::cards::{self, CardInfo};
-use crate::base::{self, JsonExt};
 
 type Check = (&'static str, &'static str, fn(&CardInfo) -> i64);
 
-pub const CHECKS: [Check; 8] = [
+const CHECKS: [Check; 8] = [
     ("damage", r"(?i)deal\s+(\d+)\s+damage", |i| if i.damage != 0 { i.damage } else { i.total_damage() }),
     ("block", r"(?i)gain\s+(\d+)\s+block", |i| i.block),
     ("weak", r"(?i)apply\s+(\d+)\s+weak", |i| i.weak),
@@ -29,12 +30,12 @@ pub const CHECKS: [Check; 8] = [
     ("strength", r"(?i)gain\s+(\d+)\s+strength", |i| i.strength),
 ];
 
-fn script() -> Result<(), String> {
+fn script() -> Result<()> {
     let path = state_home().join("wiki.json").to_string_lossy().into_owned();
-    let wiki: Value = serde_json::from_str(&read_text(&path)?).map_err(|e| format!("json.decoder.JSONDecodeError: {e}"))?;
-    let mut wiki: Vec<(&String, &Value)> = wiki["cards"].as_object().ok_or("KeyError: 'cards'")?.iter().collect();
+    let wiki: Value = serde_json::from_str(&read_text(&path)?).map_err(|e| anyhow!("json.decoder.JSONDecodeError: {e}"))?;
+    let mut wiki: Vec<(&String, &Value)> = wiki["cards"].as_object().context("KeyError: 'cards'")?.iter().collect();
     wiki.sort_by(|a, b| a.0.cmp(b.0));
-    let kind = |v: &Value| v["type"].as_str().map(str::to_string).ok_or("TypeError: unsupported format string passed to NoneType.__format__");
+    let kind = |v: &Value| v["type"].as_str().map(str::to_string).context("TypeError: unsupported format string passed to NoneType.__format__");
     out!("-- named in the text, read as 0");
     let mut seen: HashSet<(&String, &str)> = HashSet::new();
     for (cid, v) in &wiki {
@@ -59,15 +60,16 @@ fn script() -> Result<(), String> {
     Ok(())
 }
 
-pub fn main(_args: Vec<String>) -> i32 {
+/// `scripts audit/parse_vs_text ARGS...`: 0, or 1 with the error on stderr.
+pub(crate) fn main(_args: Vec<String>) -> i32 {
     exit_code(script())
 }
 
 #[cfg(test)]
 mod tests {
+    use super::main;
     use crate::scripts::fightlog::tests::state;
     use crate::scripts::modelfight::golden;
-    use super::main;
 
     #[test]
     fn as_recorded() {

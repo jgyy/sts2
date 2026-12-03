@@ -4,15 +4,15 @@
 use std::rc::Rc;
 
 use serde_json::{json, Value};
+use sts2bot::base::JsonExt;
 use sts2bot::cards::parse;
 use sts2bot::fight::{battle, combat, triggers};
 use sts2bot::games::sts1::screens::Screens;
-use sts2bot::base::JsonExt;
 use sts2bot::run::potions;
 
 use super::helpers::sts1_case;
-use crate::fake_game::with;
-use crate::helpers::{combat_state, combat_state_kw, enemy, DEFEND, STRIKE};
+use crate::support::fake_game::with;
+use crate::support::helpers::{combat_state, combat_state_kw, enemy, DEFEND, STRIKE};
 
 /// An intent: (kind, damage as shown, hits).
 type Move = (&'static str, i64, i64);
@@ -93,7 +93,8 @@ fn test_every_card_played_costs_its_beat_once_block_is_gone() {
     let (strike, defend) = (parse(&state["player"]["hand"][0]), parse(&state["player"]["hand"][1]));
     assert_eq!(combat::simulate(&[&strike], &foes, &ctx).unwrap().lost, 2);
     assert_eq!(combat::simulate(&[&defend, &strike], &foes, &ctx).unwrap().lost, 0); // (5 Block takes both beats)
-    assert_eq!(combat::simulate(&[&strike, &defend], &foes, &ctx).unwrap().lost, 2); // (the first beat comes before any Block)
+    assert_eq!(combat::simulate(&[&strike, &defend], &foes, &ctx).unwrap().lost, 2);
+    // (the first beat comes before any Block)
 }
 
 #[test]
@@ -255,8 +256,10 @@ fn test_lightning_orbs_do_not_hide_a_blow() {
 fn test_a_fungi_beast_poisoned_to_death_makes_the_next_blow_half_again() {
     let _case = sts1_case();
     let mut s = Screens::new();
-    let beast = |hp: i64, poison: i64| json!({"id": "FungiBeast", "name": "Fungi Beast", "current_hp": hp, "max_hp": 24, "block": 0, "intent": "BUFF",
-                                               "powers": [{"id": "Spore Cloud", "amount": 2}, {"id": "Poison", "amount": poison}]});
+    let beast = |hp: i64, poison: i64| {
+        json!({"id": "FungiBeast", "name": "Fungi Beast", "current_hp": hp, "max_hp": 24, "block": 0, "intent": "BUFF",
+                                               "powers": [{"id": "Spore Cloud", "amount": 2}, {"id": "Poison", "amount": poison}]})
+    };
     let worm = json!({"id": "JawWorm", "name": "Jaw Worm", "current_hp": 40, "max_hp": 40, "block": 0, "powers": [], "intent": "ATTACK", "move_adjusted_damage": 10, "move_hits": 1});
     let mut loss = |poison: i64, on: bool| {
         s.raw = Rc::new(json!({"in_game": true, "available_commands": ["end"], "game_state": {
@@ -377,5 +380,6 @@ fn test_a_corpse_slug_killed_stuns_the_rest() {
         (plan.lost, plan.line.unwrap_or_default().first().map(|c| c.r#type.clone()))
     };
     let attack = Some("Attack".to_string());
-    assert_eq!((lost(true), lost(false)), ((Some(0), attack.clone()), (Some(14), attack))); // (off: the other's blow still counted)
+    assert_eq!((lost(true), lost(false)), ((Some(0), attack.clone()), (Some(14), attack)));
+    // (off: the other's blow still counted)
 }

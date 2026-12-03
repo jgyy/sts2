@@ -13,37 +13,40 @@
 //! from the whole deck, so a position is the round, our HP and the Demon's: `solve` works out perfect play exactly, and each
 //! of the planner's turns is priced by the chance of winning it gave away.
 //!
-//! (The tables numpy held are [`Grid`]s, filled by the same operations in the same order. What the scripts in demon/ put
-//! in place of this module's `rules` is [`set_rules`], per thread; their kinds of deck are the `hit_fn`, `pd`, `pc` and
-//! `pm` of [`Deck`].)
+//! (The tables numpy held are `Grid`s, filled by the same operations in the same order. What the scripts in demon/ put
+//! in place of this module's `rules` is `set_rules`, per thread; their kinds of deck are the `hit_fn`, `pd`, `pc` and
+//! `pm` of `Deck`.)
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use anyhow::Result;
 use indexmap::IndexMap;
 use serde_json::{json, Value};
 
-use super::modelfight::{exit_code, face, float, game_state, hand_cards, index, int, on_all_cores, out, piles, quiet, set_closing_or_combat, status, turn, under, Face, GameStateArgs, Datum};
+use super::modelfight::{exit_code, face, float, game_state, hand_cards, index, int, on_all_cores, out, piles, quiet, set_closing_or_combat, status, turn, under, Datum, Face, GameStateArgs};
 use crate::base::{self, floordiv, fsum, max_of, sort_by_key, trunc, Random};
 
-pub const BOSS: i64 = 379;
-pub const ROUNDS: i64 = 24;
+/// The Demon's HP (and Max HP).
+pub(crate) const BOSS: i64 = 379;
+/// The rounds a fight lasts at most: a fight not won by then is lost.
+const ROUNDS: i64 = 24;
 /// Strike, two-cost attack, free attack, Defend, dead card, Power (1 energy: 3 Strength for the rest of the fight)
-pub const KINDS: &str = "AHZBFP";
+pub(crate) const KINDS: &str = "AHZBFP";
 /// Strength a Power gives: that much more on every attack card
-pub const GAIN: i64 = 3;
+const GAIN: i64 = 3;
 
 /// The keyword arguments of `Deck::new`.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DeckArgs {
-    pub da: i64,
-    pub db: i64,
-    pub dz: i64,
-    pub maxhp: i64,
-    pub energy: i64,
-    pub pe: i64,
-    pub ps: i64,
+pub(crate) struct DeckArgs {
+    pub(crate) da: i64,
+    pub(crate) db: i64,
+    pub(crate) dz: i64,
+    pub(crate) maxhp: i64,
+    pub(crate) energy: i64,
+    pub(crate) pe: i64,
+    pub(crate) ps: i64,
 }
 
 impl Default for DeckArgs {
@@ -52,61 +55,49 @@ impl Default for DeckArgs {
     }
 }
 
+/// A deck as the model draws from it: cards by kind, what each does, and the character's HP and energy.
 #[derive(Clone, Debug)]
-pub struct Deck {
+pub(crate) struct Deck {
     /// cards of each kind, in KINDS' order
-    pub counts: [i64; 6],
-    pub da: i64,
-    pub db: i64,
-    pub dz: i64,
-    pub dh: i64,
-    pub maxhp: i64,
-    pub energy: i64,
-    pub powers: i64,
+    pub(crate) counts: [i64; 6],
+    pub(crate) da: i64,
+    pub(crate) db: i64,
+    pub(crate) dz: i64,
+    pub(crate) dh: i64,
+    pub(crate) maxhp: i64,
+    pub(crate) energy: i64,
+    pub(crate) powers: i64,
     /// a Power in play: `ps` Strength on every attack card (Inflame: 3), `pe` energy a turn (Demesne: 1)
-    pub pe: i64,
-    pub ps: i64,
+    pub(crate) pe: i64,
+    pub(crate) ps: i64,
     /// demon/scaling.rs's Deck2: damage a turn per Power in play, the Power's cost, and attacks times (1 + pm) per Power in play
-    pub pd: i64,
-    pub pc: i64,
-    pub pm: f64,
+    pub(crate) pd: i64,
+    pub(crate) pc: i64,
+    pub(crate) pm: f64,
     /// a subclass's `hit` (demon/ancients.rs, demon/scaling.rs), in place of [`Deck::_hit`]
-    pub hit_fn: Option<fn(&Deck, char, i64) -> i64>,
+    pub(crate) hit_fn: Option<fn(&Deck, char, i64) -> i64>,
 }
 
 impl Deck {
-    pub fn new(counts: [i64; 6], args: DeckArgs) -> Deck {
-        Deck {
-            counts,
-            da: args.da,
-            db: args.db,
-            dz: args.dz,
-            dh: trunc(2.2 * args.da as f64),
-            maxhp: args.maxhp,
-            energy: args.energy,
-            powers: counts[5],
-            pe: args.pe,
-            ps: args.ps,
-            pd: 0,
-            pc: 1,
-            pm: 0.0,
-            hit_fn: None,
-        }
+    /// `Deck(counts, **kw)`: a two-cost attack deals 2.2 Strikes; Powers deal nothing a turn and cost 1, `hit` is this module's.
+    pub(crate) fn new(counts: [i64; 6], args: DeckArgs) -> Deck {
+        Deck { counts, da: args.da, db: args.db, dz: args.dz, dh: trunc(2.2 * args.da as f64), maxhp: args.maxhp, energy: args.energy, powers: counts[5], pe: args.pe, ps: args.ps, pd: 0, pc: 1, pm: 0.0, hit_fn: None }
     }
 
     /// Energy a turn starts with, `s` Powers in play. (the original's default `drain`: 0.)
-    pub fn turn_energy(&self, s: i64, drain: i64) -> i64 {
+    fn turn_energy(&self, s: i64, drain: i64) -> i64 {
         self.energy - drain + self.pe * s
     }
 
     /// The chance of each kind in a draw, with `s` Powers already in play (they have left the deck).
-    pub fn weights(&self, s: i64) -> Vec<f64> {
+    pub(crate) fn weights(&self, s: i64) -> Vec<f64> {
         let left: Vec<i64> = KINDS.chars().zip(self.counts).map(|(k, n)| n - if k == 'P' { s } else { 0 }).collect();
         let total: i64 = left.iter().sum();
         left.iter().map(|n| *n as f64 / total as f64).collect()
     }
 
-    pub fn hit(&self, kind: char, s: i64) -> i64 {
+    /// The damage an attack card of `kind` ('A', 'H' or 'Z') deals with `s` Powers in play.
+    pub(crate) fn hit(&self, kind: char, s: i64) -> i64 {
         match self.hit_fn {
             Some(hit) => hit(self, kind, s),
             None => self._hit(kind, s),
@@ -114,7 +105,7 @@ impl Deck {
     }
 
     /// `Deck.hit` itself, whatever a subclass has in its place.
-    pub fn _hit(&self, kind: char, s: i64) -> i64 {
+    pub(crate) fn _hit(&self, kind: char, s: i64) -> i64 {
         let base = match kind {
             'A' => self.da,
             'H' => self.dh,
@@ -125,35 +116,28 @@ impl Deck {
     }
 
     /// `repr(deck)`.
-    pub fn repr(&self) -> String {
+    pub(crate) fn repr(&self) -> String {
         let power = if self.pe != 0 { format!(" P=+{}E{:+}S", self.pe, self.ps) } else { String::new() };
-        format!(
-            "{} hit {} block {} hp {} energy {}{power}",
-            KINDS.chars().zip(self.counts).map(|(k, n)| format!("{k}{n}")).collect::<String>(),
-            self.da,
-            self.db,
-            self.maxhp,
-            self.energy
-        )
+        format!("{} hit {} block {} hp {} energy {}{power}", KINDS.chars().zip(self.counts).map(|(k, n)| format!("{k}{n}")).collect::<String>(), self.da, self.db, self.maxhp, self.energy)
     }
 }
 
 /// For each of the three offers, whether the burn was taken.
-pub type Burns = (bool, bool, bool);
+pub(crate) type Burns = (bool, bool, bool);
 
 /// A round's rules (the original's dict).
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
-pub struct Rules {
-    pub kind: i64,
-    pub inc: i64,
-    pub hits: i64,
-    pub per: i64,
-    pub strength: i64,
-    pub heal: i64,
-    pub burn: i64,
-    pub draw: i64,
-    pub limit: i64,
-    pub drain: i64,
+pub(crate) struct Rules {
+    pub(crate) kind: i64,
+    pub(crate) inc: i64,
+    pub(crate) hits: i64,
+    pub(crate) per: i64,
+    pub(crate) strength: i64,
+    pub(crate) heal: i64,
+    pub(crate) burn: i64,
+    pub(crate) draw: i64,
+    pub(crate) limit: i64,
+    pub(crate) drain: i64,
 }
 
 thread_local! {
@@ -161,13 +145,13 @@ thread_local! {
 }
 
 /// `demonfight.rules = rules`: other rules on this thread from now on (None: this module's own, `_rules`).
-pub fn set_rules(rules: Option<fn(i64, Burns) -> Rules>) {
+pub(crate) fn set_rules(rules: Option<fn(i64, Burns) -> Rules>) {
     RULES.with(|r| r.set(rules));
 }
 
 /// Round `r` under the afflictions taken (`burns`: for each of the three offers, whether the burn was taken).
 /// (Or what a script of demon/ has put in its place on this thread: `set_rules`.)
-pub fn rules(r: i64, burns: Burns) -> Rules {
+fn rules(r: i64, burns: Burns) -> Rules {
     match RULES.with(|h| h.get()) {
         Some(other) => other(r, burns),
         None => _rules(r, burns),
@@ -175,7 +159,7 @@ pub fn rules(r: i64, burns: Burns) -> Rules {
 }
 
 /// `rules` itself, whatever stands in for it.
-pub fn _rules(r: i64, burns: Burns) -> Rules {
+pub(crate) fn _rules(r: i64, burns: Burns) -> Rules {
     let (s, kind) = (2 * floordiv(r - 1, 4), (r - 1) % 4);
     let (inc, hits) = ([0, 17 + s, 3 * (8 + s), 11 + s][kind as usize], [0, 1, 3, 1][kind as usize]);
     let burn = (if burns.0 && r >= 2 { 6 } else { 0 }) + (if burns.1 && r >= 6 { 7 } else { 0 }) + (if burns.2 && r >= 10 { 8 } else { 0 });
@@ -198,7 +182,7 @@ fn factorial(n: i64) -> i64 {
 }
 
 /// Every hand of `n` cards as counts by kind, with its chance (`s` Powers in play). (the original's default `s`: 0.)
-pub fn hands(deck: &Deck, n: i64, s: i64) -> Vec<([i64; 6], f64)> {
+pub(crate) fn hands(deck: &Deck, n: i64, s: i64) -> Vec<([i64; 6], f64)> {
     fn each(at: usize, left: i64, combo: &mut [i64; 6], n: i64, weights: &[f64], out: &mut Vec<([i64; 6], f64)>) {
         // (`itertools.product(range(n + 1), repeat=6)` in its order, the combos that do not add up to n left out)
         if at == 5 {
@@ -228,7 +212,7 @@ pub fn hands(deck: &Deck, n: i64, s: i64) -> Vec<([i64; 6], f64)> {
 /// (A Power played counts for the attacks of later turns, not of this one: the order within a turn is left out.)
 /// (demon/scaling.rs's `plays` is this one too: a Power costs the deck's `pc` and every Power in play deals its `pd`,
 /// 1 and 0 in any other deck. The plays come in no particular order, as out of the original's set: nothing depends on it.)
-pub fn plays(deck: &Deck, hand: &[i64; 6], energy: i64, limit: i64, s: i64) -> Vec<(i64, i64, i64)> {
+pub(crate) fn plays(deck: &Deck, hand: &[i64; 6], energy: i64, limit: i64, s: i64) -> Vec<(i64, i64, i64)> {
     let [a, h, z, b, _f, pw] = *hand;
     let mut seen: HashSet<(i64, i64, i64)> = HashSet::new();
     let mut order = Vec::new();
@@ -256,36 +240,38 @@ pub fn plays(deck: &Deck, hand: &[i64; 6], energy: i64, limit: i64, s: i64) -> V
 
 /// A table by (our HP, the enemy's HP): numpy's two-dimensional array of floats.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Grid {
-    pub rows: usize,
-    pub cols: usize,
-    pub data: Vec<f64>,
+pub(crate) struct Grid {
+    pub(crate) rows: usize,
+    pub(crate) cols: usize,
+    pub(crate) data: Vec<f64>,
 }
 
 impl Grid {
     /// `np.full((rows, cols), value)`.
-    pub fn full(rows: usize, cols: usize, value: f64) -> Grid {
+    pub(crate) fn full(rows: usize, cols: usize, value: f64) -> Grid {
         Grid { rows, cols, data: vec![value; rows * cols] }
     }
 
     /// `float(V[row, col])`.
-    pub fn at(&self, row: i64, col: i64) -> f64 {
+    pub(crate) fn at(&self, row: i64, col: i64) -> f64 {
         let (row, col) = (if row < 0 { row + self.rows as i64 } else { row }, if col < 0 { col + self.cols as i64 } else { col });
         assert!(row >= 0 && (row as usize) < self.rows && col >= 0 && (col as usize) < self.cols, "IndexError: index out of bounds");
         self.data[row as usize * self.cols + col as usize]
     }
 
-    pub fn row(&self, row: usize) -> &[f64] {
+    /// `V[row]`: the chances at one HP of ours, by the enemy's HP.
+    pub(crate) fn row(&self, row: usize) -> &[f64] {
         &self.data[row * self.cols..(row + 1) * self.cols]
     }
 
-    pub fn row_mut(&mut self, row: usize) -> &mut [f64] {
+    /// `V[row]`, to be written.
+    pub(crate) fn row_mut(&mut self, row: usize) -> &mut [f64] {
         &mut self.data[row * self.cols..(row + 1) * self.cols]
     }
 }
 
 /// The best of the plays' tables so far (`best = cache[key] if best is None else np.maximum(best, cache[key])`).
-pub fn better(best: Option<Vec<f64>>, other: &Grid) -> Option<Vec<f64>> {
+pub(crate) fn better(best: Option<Vec<f64>>, other: &Grid) -> Option<Vec<f64>> {
     Some(match best {
         None => other.data.clone(),
         Some(mut best) => {
@@ -300,7 +286,7 @@ pub fn better(best: Option<Vec<f64>>, other: &Grid) -> Option<Vec<f64>> {
 }
 
 /// Chance of winning once a turn has dealt `dmg` and cost us `lost`, for every (our HP, the Demon's HP) before it.
-pub fn after(V: &Grid, dmg: i64, lost: i64, heal: i64) -> Grid {
+fn after(V: &Grid, dmg: i64, lost: i64, heal: i64) -> Grid {
     let (hp, b) = (V.rows as i64, V.cols as i64);
     let mut out = Grid::full(V.rows, V.cols, 0.0);
     let src: Vec<usize> = (0..b).map(|col| BOSS.min(col - dmg + heal).clamp(0, b - 1) as usize).collect();
@@ -326,10 +312,10 @@ pub fn after(V: &Grid, dmg: i64, lost: i64, heal: i64) -> Grid {
 }
 
 /// `V[r][Powers in play]`: a [`Grid`] by (our HP, the Demon's HP).
-pub type Solved = Vec<Vec<Rc<Grid>>>;
+type Solved = Vec<Vec<Rc<Grid>>>;
 
 /// V[r][Powers in play][our HP, the Demon's HP]: the chance that perfect play wins from the start of round r.
-pub fn solve(deck: &Deck, burns: Burns) -> Solved {
+pub(crate) fn solve(deck: &Deck, burns: Burns) -> Solved {
     let mut V: Solved = vec![Vec::new(); ROUNDS as usize + 2];
     V[ROUNDS as usize + 1] = (0..=deck.powers).map(|_| Rc::new(Grid::full(deck.maxhp as usize + 1, BOSS as usize + 1, 0.0))).collect();
     for r in (1..=ROUNDS).rev() {
@@ -346,7 +332,8 @@ pub fn solve(deck: &Deck, burns: Burns) -> Solved {
                     let then = cache.entry(key).or_insert_with(|| Rc::new(after(&V[r as usize + 1][(s + n) as usize], dmg, lost, rl.heal)));
                     best = better(best, then);
                 }
-                let best = best.expect("TypeError: unsupported operand type(s) for *: 'float' and 'NoneType'");
+                // (a turn with energy always has a play: nothing at all)
+                let Some(best) = best else { continue };
                 for (t, x) in total.data.iter_mut().zip(&best) {
                     *t += p * x;
                 }
@@ -360,7 +347,7 @@ pub fn solve(deck: &Deck, burns: Burns) -> Solved {
 }
 
 /// The chance of winning after this turn's play (`s`: Powers in play once it is over). (the original's default `s`: 0.)
-pub fn value(V: &Solved, r: i64, rl: &Rules, hp: i64, boss: i64, dmg: i64, blk: i64, s: i64) -> f64 {
+fn value(V: &Solved, r: i64, rl: &Rules, hp: i64, boss: i64, dmg: i64, blk: i64, s: i64) -> f64 {
     if boss - dmg <= 0 {
         return 1.0;
     }
@@ -372,7 +359,7 @@ pub fn value(V: &Solved, r: i64, rl: &Rules, hp: i64, boss: i64, dmg: i64, blk: 
 }
 
 /// (the original's default `s`: 0.)
-pub fn state(deck: &Deck, r: i64, rl: &Rules, hp: i64, boss: i64, hand: &[char], energy: i64, block: i64, played: i64, s: i64) -> Value {
+pub(crate) fn state(deck: &Deck, r: i64, rl: &Rules, hp: i64, boss: i64, hand: &[char], energy: i64, block: i64, played: i64, s: i64) -> Value {
     let text = |c: char| -> Face {
         match c {
             'A' => face("STRIKE_R", "Strike", "Attack", 1, &format!("Deal {} damage.", deck.hit('A', s)), "AnyEnemy"),
@@ -388,11 +375,7 @@ pub fn state(deck: &Deck, r: i64, rl: &Rules, hp: i64, boss: i64, hand: &[char],
             _ => panic!("TypeError: no card of kind {}", base::str_repr(&c.to_string())),
         }
     };
-    let mut intents = if rl.inc == 0 {
-        vec![json!({"type": "Debuff", "label": ""})]
-    } else {
-        vec![json!({"type": "Attack", "label": if rl.hits > 1 { format!("{}x{}", rl.per, rl.hits) } else { rl.inc.to_string() }})]
-    };
+    let mut intents = if rl.inc == 0 { vec![json!({"type": "Debuff", "label": ""})] } else { vec![json!({"type": "Attack", "label": if rl.hits > 1 { format!("{}x{}", rl.per, rl.hits) } else { rl.inc.to_string() }})] };
     if rl.heal != 0 {
         intents.push(json!({"type": "Heal", "label": ""}));
         intents.push(json!({"type": "Buff", "label": ""}));
@@ -418,7 +401,7 @@ pub fn state(deck: &Deck, r: i64, rl: &Rules, hp: i64, boss: i64, hand: &[char],
 }
 
 /// `rng.choices(KINDS, weights=weights, k=k)`.
-pub fn choices(rng: &mut Random, weights: &[f64], k: i64) -> Vec<char> {
+pub(crate) fn choices(rng: &mut Random, weights: &[f64], k: i64) -> Vec<char> {
     let kinds: Vec<char> = KINDS.chars().collect();
     let mut cum_weights = Vec::new();
     let mut running = 0.0;
@@ -448,21 +431,22 @@ pub fn choices(rng: &mut Random, weights: &[f64], k: i64) -> Vec<char> {
 
 /// (round, kind, HP share, the Demon's HP, chance given away, damage and Block beyond the best play's, what was coming,
 /// Powers played beyond the best play's, Powers in the hand)
-pub type Turn = (i64, i64, f64, i64, f64, i64, i64, i64, i64, i64);
+type Turn = (i64, i64, f64, i64, f64, i64, i64, i64, i64, i64);
 
-pub fn count(hand: &[char], kind: char) -> i64 {
+/// The cards of `kind` in the hand.
+pub(crate) fn count(hand: &[char], kind: char) -> i64 {
     hand.iter().filter(|c| **c == kind).count() as i64
 }
 
 /// One fight by the planner: (won, rounds, [(round, kind, HP share, the Demon's HP, chance given away, damage and Block beyond the best play's)]).
-pub fn fight(deck: &Deck, burns: Burns, V: &Solved, rng: &mut Random, trace: bool) -> (bool, i64, Vec<Turn>) {
+fn fight(deck: &Deck, burns: Burns, V: &Solved, rng: &mut Random, trace: bool) -> (bool, i64, Vec<Turn>) {
     let (mut hp, mut boss, mut s) = (deck.maxhp, BOSS, 0);
     let mut turns = Vec::new();
     for r in 1..=ROUNDS {
         let rl = rules(r, burns);
         let mut hand = choices(rng, &deck.weights(s), rl.draw);
         while count(&hand, 'P') > deck.powers - s {
-            let at = hand.iter().position(|c| *c == 'P').unwrap();
+            let Some(at) = hand.iter().position(|c| *c == 'P') else { break };
             hand[at] = 'F';
         }
         let counts: [i64; 6] = std::array::from_fn(|k| count(&hand, KINDS.as_bytes()[k] as char));
@@ -492,21 +476,13 @@ pub fn fight(deck: &Deck, burns: Burns, V: &Solved, rng: &mut Random, trace: boo
             };
         }
         let ours = value(V, r, &rl, hp, boss, dealt, block, s);
-        // (The planner may play its Power before its attacks and so do a little better than any play listed: no chance given away then.)
-        let best = max_of(plays(deck, &counts, deck.turn_energy(s0, rl.drain), rl.limit, s0).into_iter().map(|(d, b, n)| (value(V, r, &rl, hp, boss, d, b, s0 + n), d, b, n)))
-            .expect("ValueError: max() iterable argument is empty");
+        // (The planner may play its Power before its attacks and so do a little better than any play listed: no chance given away
+        // then. With no play listed, ours is the only one.)
+        let best = max_of(plays(deck, &counts, deck.turn_energy(s0, rl.drain), rl.limit, s0).into_iter().map(|(d, b, n)| (value(V, r, &rl, hp, boss, d, b, s0 + n), d, b, n))).unwrap_or((ours, dealt, block, s - s0));
         let given = if best.0 - ours > 0.0 { best.0 - ours } else { 0.0 };
         turns.push((r, rl.kind, hp as f64 / deck.maxhp as f64, boss, given, dealt - best.1, block - best.2, rl.inc + rl.burn, (s - s0) - best.3, counts[5]));
         if trace {
-            out!(
-                "r{r:2} hp {hp:3} demon {boss:3} coming {:2} hand {shown:5} | ours {dealt:2} dmg {block:2} blk {} P ({ours:.3})  best {:2} dmg {:2} blk {} P ({:.3})",
-                rl.inc + rl.burn,
-                s - s0,
-                best.1,
-                best.2,
-                best.3,
-                best.0
-            );
+            out!("r{r:2} hp {hp:3} demon {boss:3} coming {:2} hand {shown:5} | ours {dealt:2} dmg {block:2} blk {} P ({ours:.3})  best {:2} dmg {:2} blk {} P ({:.3})", rl.inc + rl.burn, s - s0, best.1, best.2, best.3, best.0);
         }
         boss -= dealt;
         if boss <= 0 {
@@ -522,7 +498,7 @@ pub fn fight(deck: &Deck, burns: Burns, V: &Solved, rng: &mut Random, trace: boo
 }
 
 /// tuned until perfect play wins between a fifth and four fifths: a deck of plain Strikes and Defends never does
-pub fn DECKS() -> Vec<Deck> {
+fn DECKS() -> Vec<Deck> {
     vec![
         Deck::new([6, 4, 2, 6, 2, 0], DeckArgs { da: 15, db: 11, energy: 4, ..Default::default() }),
         Deck::new([6, 3, 3, 6, 2, 0], DeckArgs { da: 19, db: 12, ..Default::default() }),
@@ -533,13 +509,13 @@ pub fn DECKS() -> Vec<Deck> {
     ]
 }
 /// the burn taken at each offer, or not
-pub const OFFERS: [Burns; 2] = [(false, false, false), (false, false, true)];
+pub(crate) const OFFERS: [Burns; 2] = [(false, false, false), (false, false, true)];
 
 /// name -> value set on combat.rs (or closing.rs) in every worker (to try a planner constant): the original's `PATCH`.
-pub type Patch = IndexMap<String, f64>;
+pub(crate) type Patch = IndexMap<String, f64>;
 
 /// Move each NAME=VALUE of the command line into a [`Patch`]: (the patch, the command line without them).
-pub fn take_patches(args: &[String]) -> Result<(Patch, Vec<String>), String> {
+pub(crate) fn take_patches(args: &[String]) -> Result<(Patch, Vec<String>)> {
     let mut into = Patch::new();
     for arg in args.iter().filter(|a| a.contains('=')) {
         let parts: Vec<&str> = arg.split('=').collect();
@@ -549,7 +525,7 @@ pub fn take_patches(args: &[String]) -> Result<(Patch, Vec<String>), String> {
 }
 
 /// The constants on this thread from now on.
-pub fn set_constants(values: &Patch) -> Result<(), String> {
+fn set_constants(values: &Patch) -> Result<()> {
     for (k, v) in values {
         set_closing_or_combat(k, *v)?;
     }
@@ -557,9 +533,9 @@ pub fn set_constants(values: &Patch) -> Result<(), String> {
 }
 
 /// (deck, burns, what perfect play wins, the fights)
-pub type Done = (usize, Burns, f64, Vec<(bool, i64, Vec<Turn>)>);
+type Done = (usize, Burns, f64, Vec<(bool, i64, Vec<Turn>)>);
 
-pub fn job(args: &(usize, Burns, i64, i64, Patch)) -> Result<Done, String> {
+fn job(args: &(usize, Burns, i64, i64, Patch)) -> Result<Done> {
     let (d, burns, n, seed, patch) = args;
     set_constants(patch)?;
     let deck = &DECKS()[*d];
@@ -569,21 +545,16 @@ pub fn job(args: &(usize, Burns, i64, i64, Patch)) -> Result<Done, String> {
 }
 
 /// (the original's default `offers`: OFFERS; `patch`: the command line's.)
-pub fn run(n: i64, offers: &[Burns], patch: &Patch) -> Result<Vec<Done>, String> {
-    let jobs: Vec<(usize, Burns, i64, i64, Patch)> =
-        (0..DECKS().len()).flat_map(|d| offers.iter().enumerate().map(move |(i, burns)| (d, *burns, n, 900 + 17 * d as i64 + i as i64, patch.clone()))).collect();
-    on_all_cores(&|| {}, &job, &jobs, 8).into_iter().collect()
+fn run(n: i64, offers: &[Burns], patch: &Patch) -> Result<Vec<Done>> {
+    let jobs: Vec<(usize, Burns, i64, i64, Patch)> = (0..DECKS().len()).flat_map(|d| offers.iter().enumerate().map(move |(i, burns)| (d, *burns, n, 900 + 17 * d as i64 + i as i64, patch.clone()))).collect();
+    on_all_cores(&|| {}, &job, &jobs, 8)?.into_iter().collect()
 }
 
-pub fn table(out: &[Done], n: i64) {
+fn table(out: &[Done], n: i64) {
     let name = |burns: &Burns| -> String { [burns.0, burns.1, burns.2].iter().zip("MSW".chars()).map(|(x, w)| if *x { 'b' } else { w }).collect() };
     out!("afflictions: M Mind Rot, S Sloth, W Waste Away, b the burn instead; each cell: planner won / perfect play wins");
     for (d, deck) in DECKS().iter().enumerate() {
-        out!(
-            "{:48} {}",
-            deck.repr(),
-            out.iter().filter(|o| o.0 == d).map(|(_, b, best, fights)| format!("{} {:.2}/{:.2}", name(b), fights.iter().filter(|f| f.0).count() as f64 / n as f64, best)).collect::<Vec<_>>().join("  ")
-        );
+        out!("{:48} {}", deck.repr(), out.iter().filter(|o| o.0 == d).map(|(_, b, best, fights)| format!("{} {:.2}/{:.2}", name(b), fights.iter().filter(|f| f.0).count() as f64 / n as f64, best)).collect::<Vec<_>>().join("  "));
     }
     let fought: usize = out.iter().map(|o| o.3.len()).sum();
     let won = out.iter().flat_map(|o| &o.3).filter(|f| f.0).count() as f64 / fought as f64;
@@ -591,7 +562,7 @@ pub fn table(out: &[Done], n: i64) {
     out!("all: planner {won:.3}, perfect play {:.3}, chance given away a fight {given:.4}", fsum(out.iter().map(|o| o.2)) / out.len() as f64);
 }
 
-pub fn regret(out: &[Done]) {
+fn regret(out: &[Done]) {
     let rows: Vec<&Turn> = out.iter().flat_map(|o| &o.3).flat_map(|f| &f.2).collect();
     let fights = out.iter().map(|o| o.3.len()).sum::<usize>() as f64;
     out!("chance of winning given away a fight: {:.3} over {:.1} turns", fsum(rows.iter().map(|t| t.4)) / fights, rows.len() as f64 / fights);
@@ -653,7 +624,7 @@ fn f3(x: f64) -> String {
 }
 
 /// The same deck on 3 and on 4 energy a turn, and what the energy is worth at the Demon's door (relicworth.rs).
-pub fn energy_table(n: i64) {
+fn energy_table(n: i64) {
     let offers = OFFERS[0];
     out!("perfect play and the planner, the same deck on 3 and 4 energy a turn (relicworth.rs's energy relics):");
     for (counts, kw) in [([6, 4, 2, 6, 2, 0], DeckArgs { da: 15, db: 11, ..Default::default() }), ([6, 3, 3, 6, 2, 2], DeckArgs { da: 17, db: 12, ..Default::default() })] {
@@ -672,13 +643,9 @@ pub fn energy_table(n: i64) {
 }
 
 /// One more card of each sort at the Demon, by perfect play (and the planner on `n` fights), in decks with no Power yet.
-pub fn card_worth(n: i64) {
+fn card_worth(n: i64) {
     let offers = OFFERS[0];
-    let bases = [
-        ([6, 4, 2, 6, 2, 0], DeckArgs { da: 15, db: 11, ..Default::default() }),
-        ([6, 3, 3, 6, 2, 0], DeckArgs { da: 19, db: 12, ..Default::default() }),
-        ([7, 3, 2, 7, 3, 0], DeckArgs { da: 17, db: 12, maxhp: 66, ..Default::default() }),
-    ];
+    let bases = [([6, 4, 2, 6, 2, 0], DeckArgs { da: 15, db: 11, ..Default::default() }), ([6, 3, 3, 6, 2, 0], DeckArgs { da: 19, db: 12, ..Default::default() }), ([7, 3, 2, 7, 3, 0], DeckArgs { da: 17, db: 12, maxhp: 66, ..Default::default() })];
     // (the name, the card added, and the Power's `pe` and `ps` where they are not Inflame's)
     let extra: [(&str, [i64; 6], Option<(i64, i64)>); 8] = [
         ("nothing", [0, 0, 0, 0, 0, 0], None),
@@ -707,10 +674,10 @@ pub fn card_worth(n: i64) {
     }
 }
 
-fn script(args: &[String]) -> Result<(), String> {
+fn script(args: &[String]) -> Result<()> {
     quiet();
     let (patch, args) = take_patches(args)?;
-    let count = |default: i64| -> Result<i64, String> {
+    let count = |default: i64| -> Result<i64> {
         if args.len() > 1 {
             int(&args[1])
         } else {
@@ -722,7 +689,7 @@ fn script(args: &[String]) -> Result<(), String> {
             let (seed, at) = (count(1)?, if args.len() > 2 { int(&args[2])? } else { 0 });
             under(
                 || set_constants(&patch),
-                || -> Result<(), String> {
+                || -> Result<()> {
                     let decks = DECKS();
                     let (deck, burns) = (index(&decks, at)?, OFFERS[0]);
                     let V = solve(deck, burns);
@@ -744,7 +711,8 @@ fn script(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub fn main(args: Vec<String>) -> i32 {
+/// `scripts demonfight ARGS...`: 0, or 1 with the error on stderr.
+pub(crate) fn main(args: Vec<String>) -> i32 {
     exit_code(script(&args))
 }
 

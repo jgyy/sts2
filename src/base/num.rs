@@ -12,6 +12,7 @@ pub struct Sum {
 }
 
 impl Sum {
+    /// A sum that starts at `start`.
     pub fn new(start: f64) -> Self {
         Sum { total: start, c: 0.0 }
     }
@@ -32,6 +33,7 @@ impl Sum {
         self.total += n as f64;
     }
 
+    /// The total so far, the compensation added in.
     pub fn get(&self) -> f64 {
         if self.c != 0.0 && self.c.is_finite() {
             self.total + self.c

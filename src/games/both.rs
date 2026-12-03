@@ -8,41 +8,48 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use super::GAMES;
+use crate::bot::BotError;
 use crate::logging::Logger;
-use crate::{log_info, log_warning};
+use crate::{log_error, log_info, log_warning};
 
 #[allow(non_upper_case_globals)]
-pub static log: Logger = Logger::new("sts2bot.both");
+static log: Logger = Logger::new("sts2bot.both");
 
 crate::tunables! {
-    pub RESTART_DELAY: f64 = 15.0; // as the unit's RestartSec
-    pub MAX_DELAY: f64 = 300.0; // a bot that keeps failing straight away is tried less and less often, down to this
-    pub BATTERY_LOW: i64 = 50; // (user 2026-11-28, slow charger) under this charge the bots and games stop ...
-    pub BATTERY_HIGH: i64 = 90; // ... until it is back to this
+    RESTART_DELAY: f64 = 15.0; // as the unit's RestartSec
+    MAX_DELAY: f64 = 300.0; // a bot that keeps failing straight away is tried less and less often, down to this
+    BATTERY_LOW: i64 = 50; // (user 2026-11-28, slow charger) under this charge the bots and games stop ...
+    BATTERY_HIGH: i64 = 90; // ... until it is back to this
 }
-pub const HEALTHY: f64 = 600.0; // a bot that ran this long before it failed is tried again after the short pause
-pub const RELOAD_DELAY: f64 = 1.0; // a bot ended by SIGUSR1 (a deliberate reload) comes back after this, whatever its back-off (2026-11-26: five reloads in an hour had it at 240 s)
-pub const STOP_GRACE: f64 = 10.0;
-pub const GAME_OPTIONS: [&str; 3] = ["--port", "--log-dir", "--launch-cmd"]; // each game needs its own value: not allowed with both
+const HEALTHY: f64 = 600.0; // a bot that ran this long before it failed is tried again after the short pause
+const RELOAD_DELAY: f64 = 1.0; // a bot ended by SIGUSR1 (a deliberate reload) comes back after this, whatever its back-off (2026-11-26: five reloads in an hour had it at 240 s)
+const STOP_GRACE: f64 = 10.0; // seconds a bot (or a game) is given to stop by itself before it is told more firmly
+/// Options that need a value of their own for each game: refused with `--game both`.
+pub const GAME_OPTIONS: [&str; 3] = ["--port", "--log-dir", "--launch-cmd"];
 
 /// Where the bots are started (the directory the program was built in, as the original's started where `sts2bot` was imported from);
 /// None if it is not there: then where we are.
-pub fn ROOT() -> Option<PathBuf> {
+fn ROOT() -> Option<PathBuf> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     root.is_dir().then_some(root)
 }
 
 /// Ctrl+C, or SIGTERM from systemd (the original's KeyboardInterrupt).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, thiserror::Error)]
+#[error("KeyboardInterrupt")]
 pub struct KeyboardInterrupt;
 
 /// A bot process as `run` sees it (the original's `subprocess.Popen`; tests put their own in its place).
 pub trait Proc {
+    /// Its process id.
     fn pid(&self) -> i64;
     /// None while it runs; then its exit code (minus the signal that ended it).
     fn poll(&mut self) -> Option<i64>;
+    /// Send it this signal (`libc::SIGINT` ...) if it is still running.
     fn send_signal(&mut self, sig: i32);
+    /// SIGKILL.
     fn kill(&mut self);
+    /// Wait for it to end: its exit code as `poll` has it (None if it cannot be waited for).
     fn wait(&mut self) -> Option<i64>;
 }
 
@@ -53,7 +60,9 @@ fn exit_code(status: std::process::ExitStatus) -> i64 {
 
 /// A real process.
 pub struct Popen {
+    /// The process as it was started.
     pub child: std::process::Child,
+    /// Its exit code once it has been seen to end (minus the signal that ended it).
     pub returncode: Option<i64>,
 }
 
@@ -91,15 +100,15 @@ impl Proc for Popen {
     }
 }
 
-/// `subprocess.Popen(argv, cwd=ROOT, stdin=subprocess.DEVNULL)`.
-pub fn popen(argv: &[String]) -> Box<dyn Proc> {
+/// `subprocess.Popen(argv, cwd=ROOT, stdin=subprocess.DEVNULL)`. Err: the program could not be started.
+fn popen(argv: &[String]) -> std::io::Result<Box<dyn Proc>> {
     let mut cmd = std::process::Command::new(&argv[0]);
     cmd.args(&argv[1..]).stdin(std::process::Stdio::null());
     if let Some(root) = ROOT() {
         cmd.current_dir(root);
     }
-    let child = cmd.spawn().unwrap_or_else(|e| panic!("could not start {}: {}", argv[0], e));
-    Box::new(Popen { child, returncode: None })
+    let child = cmd.spawn()?;
+    Ok(Box::new(Popen { child, returncode: None }))
 }
 
 // The signals: one handler for the whole process (a signal is the process's), which only notes that we were told to stop.
@@ -151,6 +160,7 @@ impl Drop for Handling {
 pub struct CtrlC(libc::sighandler_t);
 
 impl CtrlC {
+    /// From now until dropped, Ctrl+C sets `stopped()` instead of ending the program.
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         STOPPED.store(false, Ordering::SeqCst);
@@ -186,7 +196,7 @@ pub fn sleep(seconds: f64) -> Result<(), KeyboardInterrupt> {
 }
 
 /// The command line with its --game option taken out (`--game both`, `--game=both`, `--ga both` ...).
-pub fn without_game(argv: &[String]) -> Vec<String> {
+fn without_game(argv: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut skip = false;
     for word in argv {
@@ -205,28 +215,34 @@ pub fn without_game(argv: &[String]) -> Vec<String> {
 }
 
 /// (the original's `[sys.executable, "-m", "sts2bot", "--game", game, *rest]`: here the program itself stands for the first three.)
-pub fn command(game: &str, rest: &[String]) -> Vec<String> {
-    let exe = crate::games::sts1::host::executable(); // (the build as it is on disk now: a reload after a rebuild starts the new one)
+fn command(game: &str, rest: &[String]) -> Vec<String> {
+    let exe = crate::games::sts1::launch::host::executable(); // (the build as it is on disk now: a reload after a rebuild starts the new one)
     let mut out = vec![exe, "--game".to_string(), game.to_string()];
     out.extend(rest.iter().cloned());
     out
 }
 
 /// The battery's charge in percent (the mean of the machine's own batteries, not a mouse's), None without one.
-pub fn charge() -> Option<i64> {
+fn charge() -> Option<i64> {
     let read = |p: &std::path::Path, f: &str| std::fs::read_to_string(p.join(f)).map(|s| s.trim().to_string()).unwrap_or_default();
-    let levels: Vec<i64> = std::fs::read_dir("/sys/class/power_supply").ok()?.flatten().map(|e| e.path())
-        .filter(|p| read(p, "type") == "Battery" && read(p, "scope") != "Device").filter_map(|p| read(&p, "capacity").parse().ok()).collect();
+    let levels: Vec<i64> = std::fs::read_dir("/sys/class/power_supply").ok()?.flatten().map(|e| e.path()).filter(|p| read(p, "type") == "Battery" && read(p, "scope") != "Device").filter_map(|p| read(&p, "capacity").parse().ok()).collect();
     (!levels.is_empty()).then(|| levels.iter().sum::<i64>() / levels.len() as i64)
 }
 
-/// Kill the games of `games` (the bots are stopped first: one that saw its game die would take it for a crash).
-pub fn stop_games(games: &[String]) -> Result<(), KeyboardInterrupt> {
-    if games.iter().any(|g| g == "sts2") {
-        crate::supervisor::kill_game(STOP_GRACE)?;
-    }
-    if games.iter().any(|g| g == "sts1") {
-        super::sts1::host::Sts1Host::new(None, true, 1.0).kill(STOP_GRACE)?;
+/// Kill the games of `games` (the bots are stopped first: one that saw its game die would take it for a crash). A game
+/// that cannot be stopped is logged and left: the bots stay stopped until the battery is charged either way.
+fn stop_games(games: &[String]) -> Result<(), KeyboardInterrupt> {
+    for game in ["sts2", "sts1"].into_iter().filter(|g| games.iter().any(|x| x == g)) {
+        let stopped = match game {
+            "sts2" => crate::supervisor::kill_game(STOP_GRACE),
+            "sts1" => super::sts1::launch::host::Sts1Host::new(None, true, 1.0).kill(STOP_GRACE),
+            _ => Ok(()),
+        };
+        match stopped {
+            Err(BotError::Interrupted(stop)) => return Err(stop),
+            Err(e) => log_error!(log, "could not stop {}: {}", super::title(game), e),
+            Ok(()) => {}
+        }
     }
     Ok(())
 }
@@ -234,11 +250,17 @@ pub fn stop_games(games: &[String]) -> Result<(), KeyboardInterrupt> {
 /// `run`'s keyword arguments: the games to play, and what starts a bot, tells the time, waits, reads the battery and kills the
 /// games (tests bring their own; a `sleep` that gives the interrupt stands for Ctrl+C or SIGTERM arriving meanwhile).
 pub struct RunArgs<'a> {
+    /// The games, a bot for each (default: both).
     pub games: Vec<String>,
-    pub spawn: Box<dyn FnMut(&[String]) -> Box<dyn Proc> + 'a>,
+    /// Starts a bot from its command line (Err: it could not be started).
+    pub spawn: Box<dyn FnMut(&[String]) -> std::io::Result<Box<dyn Proc>> + 'a>,
+    /// Seconds on a clock that only goes forward.
     pub clock: Box<dyn FnMut() -> f64 + 'a>,
+    /// Waits that many seconds; Err when we are told to stop meanwhile.
     pub sleep: Box<dyn FnMut(f64) -> Result<(), KeyboardInterrupt> + 'a>,
+    /// The battery's charge in percent (None: no battery).
     pub battery: Box<dyn FnMut() -> Option<i64> + 'a>,
+    /// Kills the games of these names (when the battery runs low).
     pub stop_games: Box<dyn FnMut(&[String]) -> Result<(), KeyboardInterrupt> + 'a>,
 }
 
@@ -249,7 +271,8 @@ impl Default for RunArgs<'_> {
     }
 }
 
-/// Play every game in `games` at once until each bot finishes (or forever, without --runs). Returns 0.
+/// Play every game in `games` at once until each bot finishes (or forever, without --runs). Returns the exit code: 0, or
+/// 130 when told to stop again while the bots were being stopped.
 pub fn run(argv: &[String], args: RunArgs) -> i32 {
     let RunArgs { games, mut spawn, mut clock, mut sleep, mut battery, mut stop_games } = args;
     let rest = without_game(argv);
@@ -286,10 +309,19 @@ pub fn run(argv: &[String], args: RunArgs) -> i32 {
                 let at = procs.iter().position(|(g, _)| g == game);
                 let Some(at) = at else {
                     if now >= due[game] {
-                        let proc = spawn(&command(game, &rest));
-                        started.insert(game.clone(), now);
-                        log_info!(log, "started the {} bot (pid {})", game, proc.pid());
-                        procs.push((game.clone(), proc));
+                        match spawn(&command(game, &rest)) {
+                            Ok(proc) => {
+                                started.insert(game.clone(), now);
+                                log_info!(log, "started the {} bot (pid {})", game, proc.pid());
+                                procs.push((game.clone(), proc));
+                            }
+                            Err(e) => {
+                                // (as a bot that stopped at once: tried again later, the wait doubling)
+                                due.insert(game.clone(), now + delay[game]);
+                                log_error!(log, "could not start the {} bot: {}; trying again in {:.0} s", game, e, delay[game]);
+                                delay.insert(game.clone(), (delay[game] * 2.0).min(MAX_DELAY.get()));
+                            }
+                        }
                     }
                     continue;
                 };
@@ -332,7 +364,8 @@ pub fn run(argv: &[String], args: RunArgs) -> i32 {
     }
 }
 
-pub fn _wait(procs: &mut [Box<dyn Proc>], seconds: f64, clock: &mut dyn FnMut() -> f64, sleep: &mut dyn FnMut(f64) -> Result<(), KeyboardInterrupt>) -> Result<(), KeyboardInterrupt> {
+/// Wait up to `seconds` for every one of `procs` to end.
+fn _wait(procs: &mut [Box<dyn Proc>], seconds: f64, clock: &mut dyn FnMut() -> f64, sleep: &mut dyn FnMut(f64) -> Result<(), KeyboardInterrupt>) -> Result<(), KeyboardInterrupt> {
     let deadline = clock() + seconds;
     while clock() < deadline && procs.iter_mut().any(|p| p.poll().is_none()) {
         sleep(0.2)?;
@@ -342,7 +375,7 @@ pub fn _wait(procs: &mut [Box<dyn Proc>], seconds: f64, clock: &mut dyn FnMut() 
 
 /// Stop the bots still running (the games stay up): a moment to stop by themselves (Ctrl+C and SIGTERM reach them too), then
 /// a Ctrl+C of their own, then a kill.
-pub fn _stop(procs: &mut [Box<dyn Proc>], clock: &mut dyn FnMut() -> f64, sleep: &mut dyn FnMut(f64) -> Result<(), KeyboardInterrupt>) -> Result<(), KeyboardInterrupt> {
+fn _stop(procs: &mut [Box<dyn Proc>], clock: &mut dyn FnMut() -> f64, sleep: &mut dyn FnMut(f64) -> Result<(), KeyboardInterrupt>) -> Result<(), KeyboardInterrupt> {
     _wait(procs, STOP_GRACE / 4.0, clock, sleep)?;
     for proc in procs.iter_mut() {
         if proc.poll().is_none() {
@@ -427,7 +460,7 @@ mod tests {
                     fake.borrow_mut().code = Some(0);
                 }
                 r.procs.push(fake.clone());
-                Box::new(FakeProc(fake))
+                Ok(Box::new(FakeProc(fake)))
             }),
             clock: Box::new(move || b.borrow().t),
             sleep: Box::new(move |dt| {
@@ -517,7 +550,8 @@ mod tests {
             Ok(())
         });
         let starts = starts.borrow();
-        assert!(starts.len() > 1 && starts.windows(2).all(|w| w[1] - w[0] <= 3.0)); // (no doubling: a second or two each time)
+        assert!(starts.len() > 1 && starts.windows(2).all(|w| w[1] - w[0] <= 3.0));
+        // (no doubling: a second or two each time)
     }
 
     #[test]
@@ -564,12 +598,12 @@ mod tests {
 
     #[test]
     fn real_processes_are_started_polled_and_stopped() {
-        let mut p = popen(&words(&["/bin/sh", "-c", "exit 3"]));
+        let mut p = popen(&words(&["/bin/sh", "-c", "exit 3"])).unwrap();
         assert_eq!(p.wait(), Some(3));
         assert_eq!(p.poll(), Some(3));
-        let mut p = popen(&words(&["/bin/sh", "-c", "kill -USR1 $$; sleep 5"]));
+        let mut p = popen(&words(&["/bin/sh", "-c", "kill -USR1 $$; sleep 5"])).unwrap();
         assert_eq!(p.wait(), Some(-(libc::SIGUSR1 as i64)));
-        let mut p = popen(&words(&["/bin/sleep", "30"]));
+        let mut p = popen(&words(&["/bin/sleep", "30"])).unwrap();
         assert_eq!(p.poll(), None);
         assert!(p.pid() > 0);
         p.kill();

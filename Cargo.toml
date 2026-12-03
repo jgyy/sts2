@@ -2,6 +2,7 @@
 name = "sts2bot"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.100"
 description = "A bot that plays Slay the Spire 2 (or the first Slay the Spire) around the clock"
 license = "MIT"
 readme = "README.md"
@@ -13,7 +14,7 @@ path = "src/lib.rs"
 
 [[bin]]
 name = "sts2bot"
-path = "src/main.rs"
+path = "src/bin/sts2bot.rs"
 
 [[bin]]
 name = "sim"
@@ -34,7 +35,12 @@ fancy-regex = "0.14"
 sha1 = "0.10"
 sha2 = "0.10"
 libc = "0.2"
-indexmap = "2"
+indexmap = { version = "2", features = ["serde"] }
+clap = { version = "4.6.10", features = ["derive"] }
+anyhow = "1.0.105"
+thiserror = "2.0.21"
+indicatif = "0.18.6"
+serde = { version = "1.0.229", features = ["derive", "rc"] }
 
 [dev-dependencies]
 tempfile = "3"

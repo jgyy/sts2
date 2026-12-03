@@ -8,15 +8,17 @@ use indexmap::IndexMap;
 
 use super::text;
 
-pub const S: f64 = 7.5;
-pub const A: f64 = 6.5;
-pub const B: f64 = 5.5;
+// Each tier's value, best first.
+const S: f64 = 7.5;
+const A: f64 = 6.5;
+const B: f64 = 5.5;
+/// The rating of a card in tier C (crowd.rs's middle is 5.0).
 pub const C: f64 = 4.5;
-pub const D: f64 = 3.5;
+const D: f64 = 3.5;
 
 // Each tier lists the Ironclad's cards, then the Silent's, the Defect's, the Watcher's and the colorless ones.
 #[rustfmt::skip]
-pub const _TIERS: &[(f64, &str)] = &[
+const _TIERS: &[(f64, &str)] = &[
     (S, "Offering, Shockwave, Feed, Immolate, Impervious, Demon Form"),
     (A, "Shrug It Off, Battle Trance, Inflame, Flame Barrier, Uppercut, Disarm, Whirlwind, Pommel Strike, Carnage, Corruption, Feel No Pain, Seeing Red, Bloodletting, Power Through, Spot Weakness, Reaper, Fiend Fire,
         Adrenaline, Wraith Form, Footwork, After Image, Malaise, Noxious Fumes, Well-Laid Plans, Piercing Wail, Acrobatics, Leg Sweep, Crippling Cloud, Tools of the Trade, Backflip, Blur, Catalyst,
@@ -44,7 +46,8 @@ pub const _TIERS: &[(f64, &str)] = &[
     (D, "Flex, Havoc, Warcry, Reckless Charge, Clash, Sever Soul, Rupture, Fire Breathing, Evolve, Grand Finale, Caltrops, Masterful Stab, Sadistic Nature"),
 ];
 
-pub fn _key(name: &str) -> String {
+/// A card's name in key form ("Well-Laid Plans" -> WELL_LAID_PLANS).
+fn _key(name: &str) -> String {
     crate::re!(r"[^A-Z0-9]+").replace_all(&name.to_uppercase().replace('\'', ""), "_").trim_matches('_').to_string()
 }
 
@@ -65,7 +68,7 @@ pub fn TIER() -> &'static IndexMap<String, f64> {
 }
 
 /// A card's tier on crowd.rs's scale, by the game's id in key form; None for the starter cards, curses and the like.
-pub fn rating(key: &str) -> Option<f64> {
+pub(crate) fn rating(key: &str) -> Option<f64> {
     TIER().get(text::ALIASES().get(key).copied().unwrap_or(key)).copied()
 }
 

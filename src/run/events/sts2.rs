@@ -3,7 +3,7 @@
 //! the generic scorer's scale (events._event_option_value: a relic 6, an upgrade 4), or None to leave it to that scorer, which
 //! reads the text; `COVERED` lists every event and the ones whose generic score was checked and found right.
 //!
-//! The shape is sts1.rs's: a rule is a plain function `fn(opt: &Value, ctx: &Ctx) -> Option<f64>` ([`Rule`]), named as in
+//! The shape is sts1.rs's: a rule is a plain function `fn(opt: &Value, ctx: &Ctx) -> Option<f64>` (`Rule`), named as in
 //! the original; `RULES` maps an event's id to its rule (an `IndexMap` in the original's row order); `value(event_id, opt, ctx)` looks the
 //! rule up and calls it. (the original's `events.rule_value` catches any exception of a rule and gives None: these rules raise nothing
 //! on options, decks and potions made of JSON objects; only a number too long for an i64 in a text would panic, in `value::num`.)
@@ -14,35 +14,29 @@ use std::sync::LazyLock;
 use indexmap::IndexMap;
 use serde_json::{json, Value};
 
-pub use super::sts1::Rule;
-use super::value::{
-    counts, curse, gold, heal, hp_cost, max_hp_gain, max_hp_loss, num, potions_gained, random_upgrades, removals, transforms, Ctx, CARD_REWARD, POTION, RANDOM_CURSE, RELIC,
-    UPGRADE,
-};
-use crate::base::{self, fmax, fmin, strip, JsonExt};
+use super::sts1::{_text, Rule};
+use super::value::{counts, curse, gold, heal, hp_cost, max_hp_gain, max_hp_loss, num, potions_gained, random_upgrades, removals, transforms, Ctx, CARD_REWARD, POTION, RANDOM_CURSE, RELIC, UPGRADE};
+use crate::base::{self, fmax, fmin, JsonExt};
 use crate::run::relicworth::{id_of as relic_id, worth as relic_worth};
 
-pub const BASE: f64 = 0.5; // an option's worth before what it gives and costs (as the generic scorer)
+/// An option's worth before what it gives and costs (as the generic scorer).
+const BASE: f64 = 0.5;
 /// The chance the next act's map leads us to the War Historian the Lantern Key opens: not known (it never has been kept); at 0.35
 /// the key is still returned for its gold, as before. Raise it once a kept key is seen to bring the event.
-pub const MEET_WAR_HISTORIAN: f64 = 0.35;
+const MEET_WAR_HISTORIAN: f64 = 0.35;
 
 /// `dataclasses.replace(ctx, hp=hp)`.
 fn with_hp(ctx: &Ctx, hp: i64) -> Ctx {
     Ctx { hp, ..ctx.clone() }
 }
 
-pub fn _text(opt: &Value) -> (String, String) {
-    (strip(&opt["title"].text()).to_lowercase(), opt["description"].text())
-}
-
 /// A relic by name: its worth beyond a relic's (relicworth.rs), on top of a relic's.
-pub fn relic(name: &str, ctx: &Ctx) -> f64 {
+fn relic(name: &str, ctx: &Ctx) -> f64 {
     RELIC + relic_worth(&relic_id(name), &ctx.deck, Some(ctx.act), ctx.hp, ctx.max_hp)
 }
 
 /// An event's ordinary fight: its rewards less the HP it costs (some 8, 12, 14% of Max HP by act).
-pub fn _hallway_fight(ctx: &Ctx) -> f64 {
+fn _hallway_fight(ctx: &Ctx) -> f64 {
     let share = match ctx.act {
         1 => 0.08,
         2 => 0.12,
@@ -53,7 +47,7 @@ pub fn _hallway_fight(ctx: &Ctx) -> f64 {
 
 // --------------------------------------------------------------------------------------------------- the rules
 
-pub fn abyssal_baths(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn abyssal_baths(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "immerse" || title == "linger" {
         return Some(BASE + max_hp_gain(num(r"gain (\d+) max hp", &text, 0)) - hp_cost(num(r"take (\d+) damage", &text, 0), ctx));
@@ -68,7 +62,7 @@ pub fn abyssal_baths(opt: &Value, ctx: &Ctx) -> Option<f64> {
     }
 }
 
-pub fn amalgamator(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn amalgamator(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // Two basics become one better card: Strikes first (the bot's removal order: a Strike is the weakest card), Defends after.
     let (title, _) = _text(opt);
     let c = counts(ctx);
@@ -81,7 +75,7 @@ pub fn amalgamator(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn aroma_of_chaos(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn aroma_of_chaos(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, _) = _text(opt);
     if title == "maintain control" {
         return Some(BASE + UPGRADE);
@@ -94,7 +88,7 @@ pub fn aroma_of_chaos(opt: &Value, ctx: &Ctx) -> Option<f64> {
 
 /// A dummy that never attacks, killed in 3 turns or nothing: 0 of 22 fights killed the 300 HP one (125 dealt on average,
 /// the best 247), 4 of 22 the 150 HP one, all 22 the 75 HP one (2026-11-26).
-pub fn battleworn_dummy(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn battleworn_dummy(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (_title, text) = _text(opt);
     let hp = num(r"fight a (\d+) hp dummy", &text, 0);
     if hp == 0 {
@@ -117,7 +111,7 @@ pub fn battleworn_dummy(opt: &Value, ctx: &Ctx) -> Option<f64> {
 }
 
 /// The damage the deck deals in three turns of all-out attack (the logged dummy fights: 75-247, 125 on average).
-pub fn three_turns(ctx: &Ctx) -> f64 {
+fn three_turns(ctx: &Ctx) -> f64 {
     use crate::cards::parse;
     let per_card: Vec<_> = ctx.deck.iter().map(parse).collect();
     if ctx.deck.is_empty() || !per_card.iter().any(|i| i.total_damage() != 0) {
@@ -134,13 +128,14 @@ pub fn three_turns(ctx: &Ctx) -> f64 {
     3.0 * turn
 }
 
-pub fn brain_leech(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn brain_leech(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "share knowledge" {
         return Some(BASE + 1.6); // (one card of five of our own)
     }
     if title == "rip the leech off" {
-        return Some(BASE + 1.0 - hp_cost(num(r"lose (\d+) hp", &text, 0), ctx)); // (a Colorless reward of three)
+        return Some(BASE + 1.0 - hp_cost(num(r"lose (\d+) hp", &text, 0), ctx));
+        // (a Colorless reward of three)
     }
     None
 }
@@ -148,12 +143,12 @@ pub fn brain_leech(opt: &Value, ctx: &Ctx) -> Option<f64> {
 /// The cards each colour gives work without the rest of their deck (Ironclad's Strength, Silent's Shivs and Poison) or need it
 /// (Osty, Stars, Arrows, Orbs): three rewards of Necrobinder cards were taken 12 times in 21 for a three-way tie.
 #[rustfmt::skip]
-pub static _COLOUR: LazyLock<IndexMap<&'static str, (&'static str, f64)>> = LazyLock::new(|| IndexMap::from([
+static _COLOUR: LazyLock<IndexMap<&'static str, (&'static str, f64)>> = LazyLock::new(|| IndexMap::from([
     ("red", ("THE IRONCLAD", 1.0)), ("green", ("THE SILENT", 1.0)), ("blue", ("THE DEFECT", 0.6)), ("orange", ("THE REGENT", 0.3)),
     ("pink", ("THE NECROBINDER", 0.2)), ("yellow", ("THE FOOL", 0.3)),
 ]));
 
-pub fn colorful_philosophers(opt: &Value, _ctx: &Ctx) -> Option<f64> {
+fn colorful_philosophers(opt: &Value, _ctx: &Ctx) -> Option<f64> {
     let (title, _) = _text(opt);
     if let Some(colour) = _COLOUR.get(title.as_str()) {
         return Some(BASE + 3.0 * CARD_REWARD * colour.1);
@@ -166,7 +161,7 @@ pub fn colorful_philosophers(opt: &Value, _ctx: &Ctx) -> Option<f64> {
 
 /// Three pages: the gold grows with each step down (35 at the top, more below), the centre holds a relic. Priced as the
 /// best way down from here, each step's HP taken off: the top page's "Reach Deeper" had only its 5 HP to show.
-pub fn colossal_flower(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn colossal_flower(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     let core = RELIC + 1.5; // Pollinous Core: cards drawn every few turns
     if title == "enter the center" {
@@ -185,7 +180,7 @@ pub fn colossal_flower(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn crystal_sphere(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn crystal_sphere(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // Each divination turned up 7-15 gold and now and then a potion (2026-11-24 logs): small either way, the Debt dearer.
     let (title, text) = _text(opt);
     let divine = 0.35;
@@ -198,7 +193,7 @@ pub fn crystal_sphere(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn dense_vegetation(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn dense_vegetation(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "rest" {
         let healed = num(r"heal (\d+)", &text, 0);
@@ -213,7 +208,7 @@ pub fn dense_vegetation(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn doll_room(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn doll_room(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     let doll = RELIC - 1.0; // (a doll: some do little)
     if title == "pick at random" {
@@ -228,7 +223,7 @@ pub fn doll_room(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn doors_of_light_and_dark(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn doors_of_light_and_dark(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // A tie at 5.5 went to the upgrade 23 times in 23: a removal is the better door with a curse or Strikes in the deck.
     let (title, _) = _text(opt);
     if title == "light door" {
@@ -240,7 +235,7 @@ pub fn doors_of_light_and_dark(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn drowning_beacon(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn drowning_beacon(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "bottle" {
         return Some(BASE + potions_gained(1, ctx, POTION));
@@ -252,11 +247,11 @@ pub fn drowning_beacon(opt: &Value, ctx: &Ctx) -> Option<f64> {
 }
 
 /// A dish of the Endless Conveyor: what it is, before its gold.
-pub type Dish = fn(&str, &Ctx) -> f64;
+type Dish = fn(&str, &Ctx) -> f64;
 
 /// Endless Conveyor: what each dish is, before its gold
 #[rustfmt::skip]
-pub static _BELT: LazyLock<IndexMap<&'static str, Dish>> = LazyLock::new(|| {
+static _BELT: LazyLock<IndexMap<&'static str, Dish>> = LazyLock::new(|| {
     let rows: Vec<(&'static str, Dish)> = vec![
         ("caviar", |text, _ctx| max_hp_gain(num(r"gain (\d+) max hp", text, 5))),
         ("clam roll", |text, ctx| heal(num(r"heal (\d+)", text, 10), ctx)),
@@ -270,7 +265,7 @@ pub static _BELT: LazyLock<IndexMap<&'static str, Dish>> = LazyLock::new(|| {
     rows.into_iter().collect()
 });
 
-pub fn endless_conveyor(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn endless_conveyor(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "observe the chef" {
         return Some(BASE + random_upgrades(1, ctx));
@@ -287,7 +282,7 @@ pub fn endless_conveyor(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn field_of_man_sized_holes(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn field_of_man_sized_holes(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, _) = _text(opt);
     if title == "enter your hole" {
         return Some(BASE + 2.0); // Perfect Fit: our best card back on top of every shuffle
@@ -298,7 +293,7 @@ pub fn field_of_man_sized_holes(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn grave_of_the_forgotten(opt: &Value, _ctx: &Ctx) -> Option<f64> {
+fn grave_of_the_forgotten(opt: &Value, _ctx: &Ctx) -> Option<f64> {
     let (title, _) = _text(opt);
     if title.starts_with("accept") {
         return Some(BASE + RELIC - 1.0); // Forgotten Soul: 1 damage an Exhaust
@@ -309,10 +304,11 @@ pub fn grave_of_the_forgotten(opt: &Value, _ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn hungry_for_mushrooms(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn hungry_for_mushrooms(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "big mushroom" {
-        return Some(BASE + max_hp_gain(num(r"max hp by (\d+)", &text, 20)) - 3.5); // (two cards fewer in every fight's first hand)
+        return Some(BASE + max_hp_gain(num(r"max hp by (\d+)", &text, 20)) - 3.5);
+        // (two cards fewer in every fight's first hand)
     }
     if title == "fragrant mushroom" {
         return Some(BASE + random_upgrades(num(r"upgrade (\d+) random", &text, 2), ctx) - hp_cost(num(r"lose (\d+) hp", &text, 0), ctx));
@@ -320,7 +316,7 @@ pub fn hungry_for_mushrooms(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn jungle_maze_adventure(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn jungle_maze_adventure(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "join forces" || title == "solo quest" {
         return Some(BASE + gold(num(r"gain (\d+) gold", &text, 0), ctx) - hp_cost(num(r"lose (\d+) hp", &text, 0), ctx));
@@ -328,10 +324,11 @@ pub fn jungle_maze_adventure(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn lost_wisp(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn lost_wisp(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "capture the wisp" {
-        return Some(BASE + RELIC - 4.0 + fmin(4.0, 1.0 * counts(ctx)["powers"] as f64) - curse("decay")); // (damage for every Power played)
+        return Some(BASE + RELIC - 4.0 + fmin(4.0, 1.0 * counts(ctx)["powers"] as f64) - curse("decay"));
+        // (damage for every Power played)
     }
     if title == "search the nearby area" {
         return Some(BASE + gold(num(r"gain (\d+) gold", &text, 0), ctx));
@@ -339,7 +336,7 @@ pub fn lost_wisp(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn luminous_choir(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn luminous_choir(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "offer tribute" {
         return Some(BASE + RELIC + gold(-num(r"pay (\d+) gold", &text, 0), ctx));
@@ -350,7 +347,7 @@ pub fn luminous_choir(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn morphic_grove(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn morphic_grove(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // "Lose ALL of your Gold" was read as the end of the run (-996.5): it is the gold we hold, little some of the time.
     let (title, text) = _text(opt);
     if title == "group" {
@@ -362,7 +359,7 @@ pub fn morphic_grove(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn museum_of_torture(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn museum_of_torture(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "take it" {
         let m = crate::re!(r"(?i)obtain ([a-z' ]+?)\.").captures(&text);
@@ -378,7 +375,7 @@ pub fn museum_of_torture(opt: &Value, ctx: &Ctx) -> Option<f64> {
     }
 }
 
-pub fn round_tea_party(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn round_tea_party(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // Royal Poison takes 4 HP at the start of every fight left: early it is a run's worth, near the end a full heal for little.
     let (title, text) = _text(opt);
     if title == "enjoy your tea" {
@@ -394,10 +391,11 @@ pub fn round_tea_party(opt: &Value, ctx: &Ctx) -> Option<f64> {
     }
 }
 
-pub fn room_full_of_cheese(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn room_full_of_cheese(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "search" {
-        return Some(BASE + RELIC - 3.0 + fmin(8.0, 0.35 * ctx.fights_left()) - hp_cost(num(r"lose (\d+) hp", &text, 0), ctx)); // (1 Max HP a fight)
+        return Some(BASE + RELIC - 3.0 + fmin(8.0, 0.35 * ctx.fights_left()) - hp_cost(num(r"lose (\d+) hp", &text, 0), ctx));
+        // (1 Max HP a fight)
     }
     if title == "gorge" {
         return Some(BASE + 2.0); // (two of eight Commons)
@@ -405,13 +403,14 @@ pub fn room_full_of_cheese(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn spiraling_whirlpool(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn spiraling_whirlpool(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "drink" {
         return Some(BASE + heal(num(r"heal (\d+)", &text, 0), ctx));
     }
     if title == "observe" {
-        return Some(BASE + (if counts(ctx)["basics"] != 0 || ctx.deck.is_empty() { 3.0 } else { 0.0 })); // Spiral: a Strike or Defend played twice
+        return Some(BASE + (if counts(ctx)["basics"] != 0 || ctx.deck.is_empty() { 3.0 } else { 0.0 }));
+        // Spiral: a Strike or Defend played twice
     }
     if title == "reach in" {
         return Some(BASE + RELIC - curse("writhe"));
@@ -419,7 +418,7 @@ pub fn spiraling_whirlpool(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn spirit_grafter(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn spirit_grafter(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "let it in" {
         return Some(BASE + heal(num(r"heal (\d+)", &text, 0), ctx) + 1.0); // (Metamorphosis: three free Attacks for 2 energy)
@@ -430,7 +429,7 @@ pub fn spirit_grafter(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn stone_of_all_time(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn stone_of_all_time(opt: &Value, ctx: &Ctx) -> Option<f64> {
     use crate::run::potions::boss_worth;
     let (title, text) = _text(opt);
     if title == "drink and lift" {
@@ -443,12 +442,13 @@ pub fn stone_of_all_time(opt: &Value, ctx: &Ctx) -> Option<f64> {
         return Some(BASE + max_hp_gain(num(r"gain (\d+) max hp", &text, 0)) - (1.0 + boss_worth(&held) / 12.0));
     }
     if title == "push" {
-        return Some(BASE + 2.0 - hp_cost(num(r"lose (\d+) hp", &text, 0), ctx)); // Vigorous 8: 8 more on an Attack's first play
+        return Some(BASE + 2.0 - hp_cost(num(r"lose (\d+) hp", &text, 0), ctx));
+        // Vigorous 8: 8 more on an Attack's first play
     }
     None
 }
 
-pub fn sunken_statue(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn sunken_statue(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // The Sword of Stone wants 5 Elites after it is taken: 6 runs in 298 fought 5 in the whole run.
     let (title, text) = _text(opt);
     if title == "grab the sword" {
@@ -460,7 +460,7 @@ pub fn sunken_statue(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn sunken_treasury(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn sunken_treasury(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "first chest" || title == "second chest" {
         return Some(BASE + gold(num(r"gain (\d+) gold", &text, 0), ctx) - (if text.to_lowercase().contains("greed") { curse("greed") } else { 0.0 }));
@@ -468,10 +468,11 @@ pub fn sunken_treasury(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn symbiote(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn symbiote(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, _) = _text(opt);
     if title == "approach" {
-        return Some(BASE + (if counts(ctx)["big_attacks"] != 0 { 2.5 } else { 1.0 })); // Corrupted: half again the damage of our best Attack, 2 HP a play
+        return Some(BASE + (if counts(ctx)["big_attacks"] != 0 { 2.5 } else { 1.0 }));
+        // Corrupted: half again the damage of our best Attack, 2 HP a play
     }
     if title == "kill with fire" {
         return Some(BASE + transforms(ctx, 1));
@@ -479,7 +480,7 @@ pub fn symbiote(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn tablet_of_truth(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn tablet_of_truth(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "smash" {
         return Some(BASE + heal(num(r"heal (\d+)", &text, 0), ctx));
@@ -498,7 +499,7 @@ pub fn tablet_of_truth(opt: &Value, ctx: &Ctx) -> Option<f64> {
 
 /// Keep the Key: a fight (about 27 HP), then the Key (an Unplayable card) opens the War Historian's event in the next act: two
 /// relics and two potions, or History Course. Nothing in act 3, which has no next act. It had been returned 16 times in 16.
-pub fn the_lantern_key(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn the_lantern_key(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "return the key" {
         return Some(BASE + gold(num(r"gain (\d+) gold", &text, 0), ctx));
@@ -514,7 +515,7 @@ pub fn the_lantern_key(opt: &Value, ctx: &Ctx) -> Option<f64> {
     }
 }
 
-pub fn the_legends_were_true(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn the_legends_were_true(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // The Spoils Map: an Unplayable card that marks 600 Gold on the next act's map (the route walks to it: strategy.SPOILS).
     let (title, text) = _text(opt);
     if title == "nab the map" {
@@ -526,7 +527,7 @@ pub fn the_legends_were_true(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn this_or_that(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn this_or_that(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "that" {
         let m = crate::re!(r"(?i)add ([a-z' ]+?) to your deck").captures(&text);
@@ -539,11 +540,11 @@ pub fn this_or_that(opt: &Value, ctx: &Ctx) -> Option<f64> {
 }
 
 #[rustfmt::skip]
-pub static _RIDER: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| IndexMap::from([
+static _RIDER: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| IndexMap::from([
     ("energized", 3.0), ("wisdom", 2.5), ("violence", 2.5), ("choking", 2.2), ("expertise", 2.0), ("sapping", 1.8), ("improvement", 1.5), ("chaos", 1.0), ("curious", 0.8),
 ]));
 
-pub fn tinker_time(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn tinker_time(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, _) = _text(opt);
     if let Some(rider) = _RIDER.get(title.as_str()) {
         return Some(BASE + rider);
@@ -578,7 +579,7 @@ pub fn tinker_time(opt: &Value, ctx: &Ctx) -> Option<f64> {
     }
 }
 
-pub fn trial(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn trial(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     let low = text.to_lowercase();
     if title == "accept" {
@@ -619,7 +620,7 @@ pub fn trial(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn unrest_site(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn unrest_site(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // Poor Sleep is Unplayable and Retained: drawn once, it holds a card's place in every hand after.
     let (title, text) = _text(opt);
     if title == "rest anyways" {
@@ -631,7 +632,7 @@ pub fn unrest_site(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn war_historian_repy(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn war_historian_repy(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, _) = _text(opt);
     if title == "unlock the chest" {
         return Some(BASE + 2.0 * RELIC + potions_gained(2, ctx, POTION));
@@ -642,7 +643,7 @@ pub fn war_historian_repy(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn waterfall_of_obvious_secrets(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn waterfall_of_obvious_secrets(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // Dingy Dagger is a card (0 cost, 7 damage, upgraded any number of times), not a relic: Be Nice won 14 times in 14 as one.
     let (title, text) = _text(opt);
     if title == "be nice" {
@@ -652,7 +653,8 @@ pub fn waterfall_of_obvious_secrets(opt: &Value, ctx: &Ctx) -> Option<f64> {
         return Some(BASE + RELIC - num(r"add (\d+) guilty", &text, 2) as f64 * curse("guilty"));
     }
     if title == "negotiate" {
-        return Some(BASE + 2.5 + gold(-num(r"lose (\d+) gold", &text, 0), ctx)); // (a random Rare)
+        return Some(BASE + 2.5 + gold(-num(r"lose (\d+) gold", &text, 0), ctx));
+        // (a random Rare)
     }
     if title == "enter waterfall" {
         Some(BASE)
@@ -661,21 +663,23 @@ pub fn waterfall_of_obvious_secrets(opt: &Value, ctx: &Ctx) -> Option<f64> {
     }
 }
 
-pub fn waterlogged_scriptorium(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn waterlogged_scriptorium(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "bloody ink" {
         return Some(BASE + max_hp_gain(num(r"gain (\d+) max hp", &text, 6)));
     }
     if title == "prickly sponge" || title == "tentacle quill" {
-        return Some(BASE + 1.0 * num(r"enchant (\d+) cards", &text, 1) as f64 + gold(-num(r"pay (\d+) gold", &text, 0), ctx)); // Steady: Retain
+        return Some(BASE + 1.0 * num(r"enchant (\d+) cards", &text, 1) as f64 + gold(-num(r"pay (\d+) gold", &text, 0), ctx));
+        // Steady: Retain
     }
     None
 }
 
-pub fn wellspring(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn wellspring(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "bathe" {
-        return Some(BASE + removals(ctx, 1) - num(r"add (\d+) guilty", &text, 1) as f64 * curse("guilty")); // (Guilty goes by itself after 5 fights)
+        return Some(BASE + removals(ctx, 1) - num(r"add (\d+) guilty", &text, 1) as f64 * curse("guilty"));
+        // (Guilty goes by itself after 5 fights)
     }
     if title == "bottle" {
         return Some(BASE + potions_gained(1, ctx, POTION));
@@ -683,7 +687,7 @@ pub fn wellspring(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn whispering_hollow(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn whispering_hollow(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     if title == "exchange gold" {
         return Some(BASE + potions_gained(2, ctx, POTION) + gold(-num(r"lose (\d+) gold", &text, 0), ctx));
@@ -694,7 +698,7 @@ pub fn whispering_hollow(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn wood_carvings(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn wood_carvings(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // Slither ("randomize its cost from 0 to 3") is a loss on a card that costs 1: only a 2- or 3-cost card is worth it.
     use crate::cards::parse;
     let (title, _) = _text(opt);
@@ -703,12 +707,13 @@ pub fn wood_carvings(opt: &Value, ctx: &Ctx) -> Option<f64> {
         return Some(BASE + (if dear { 1.5 } else { -0.5 }));
     }
     if title == "bird" || title == "torus" {
-        return Some(BASE + (if counts(ctx)["basics"] != 0 || ctx.deck.is_empty() { 2.5 } else { 0.0 })); // (a Strike into Peck, a Defend into Toric Toughness)
+        return Some(BASE + (if counts(ctx)["basics"] != 0 || ctx.deck.is_empty() { 2.5 } else { 0.0 }));
+        // (a Strike into Peck, a Defend into Toric Toughness)
     }
     None
 }
 
-pub fn wuppy_in_trouble(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn wuppy_in_trouble(opt: &Value, ctx: &Ctx) -> Option<f64> {
     // Wuppy soaks every attack's damage until its HP is gone: 60 HP of it for an Injury beats 30 for 2 HP.
     let (title, text) = _text(opt);
     let soak = |n: i64| 0.6 * 12.0 * n as f64 / ctx.max_hp.max(1) as f64;
@@ -724,7 +729,7 @@ pub fn wuppy_in_trouble(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
-pub fn zen_weaver(opt: &Value, ctx: &Ctx) -> Option<f64> {
+fn zen_weaver(opt: &Value, ctx: &Ctx) -> Option<f64> {
     let (title, text) = _text(opt);
     let price = gold(-num(r"pay (\d+) gold", &text, 0), ctx);
     if title == "emotional awareness" {
@@ -739,8 +744,9 @@ pub fn zen_weaver(opt: &Value, ctx: &Ctx) -> Option<f64> {
     None
 }
 
+/// Event id -> its rule.
 #[rustfmt::skip]
-pub static RULES: LazyLock<IndexMap<&'static str, Rule>> = LazyLock::new(|| {
+static RULES: LazyLock<IndexMap<&'static str, Rule>> = LazyLock::new(|| {
     let rows: Vec<(&'static str, Rule)> = vec![
         ("ABYSSAL_BATHS", abyssal_baths), ("AMALGAMATOR", amalgamator), ("AROMA_OF_CHAOS", aroma_of_chaos), ("BATTLEWORN_DUMMY", battleworn_dummy), ("BRAIN_LEECH", brain_leech),
         ("COLORFUL_PHILOSOPHERS", colorful_philosophers), ("COLOSSAL_FLOWER", colossal_flower), ("CRYSTAL_SPHERE", crystal_sphere), ("DENSE_VEGETATION", dense_vegetation),
@@ -757,8 +763,9 @@ pub static RULES: LazyLock<IndexMap<&'static str, Rule>> = LazyLock::new(|| {
     rows.into_iter().collect()
 });
 /// Every event in the game (localization/eng/events.json, v0.113.1), and the ones the generic scorer is left to: checked one by one.
+/// Events left to the generic scorer, and what was checked of each.
 #[rustfmt::skip]
-pub static GENERIC_CHECKED: LazyLock<IndexMap<&'static str, &'static str>> = LazyLock::new(|| IndexMap::from([
+static GENERIC_CHECKED: LazyLock<IndexMap<&'static str, &'static str>> = LazyLock::new(|| IndexMap::from([
     ("BUGSLAYER", "two cards by their ratings"), ("BYRDONIS_NEST", "7 Max HP against an egg to hatch"), ("INFESTED_AUTOMATON", "two random cards"),
     ("POTION_COURIER", "one Uncommon potion against three Foul ones"), ("PUNCH_OFF", "the fight priced by EVENT_FIGHT_HP"), ("RANWID_THE_ELDER", "relic trades by relicworth"),
     ("REFLECTIONS", "upgrades against a doubled deck and Bad Luck"), ("RELIC_TRADER", "relic trades by relicworth"), ("SAPPHIRE_SEED", "heal and upgrade against Sown"),
@@ -766,10 +773,11 @@ pub static GENERIC_CHECKED: LazyLock<IndexMap<&'static str, &'static str>> = Laz
     ("TEA_MASTER", "three small teas"), ("THE_FUTURE_OF_POTIONS", "a potion for an upgraded card"), ("TRASH_HEAP", "HP for a relic against gold and a card"),
     ("WELCOME_TO_WONGOS", "relics for gold, the Mystery Box by _lives_through"), ("THERMAE_NONUPEIPE", "relics by name"), ("MOCK_EVENT_MODEL", "not in play"),
 ]));
-/// (A set in the original: only asked whether an event is in it.)
+/// Every event with a rule or with a note in GENERIC_CHECKED (a set in the original: only asked whether an event is in it).
 pub static COVERED: LazyLock<BTreeSet<&'static str>> = LazyLock::new(|| RULES.keys().chain(GENERIC_CHECKED.keys()).copied().collect());
 
-pub fn value(event_id: &str, opt: &Value, ctx: &Ctx) -> Option<f64> {
+/// The rule of `event_id` for this option, or None (no rule, or the rule leaves it to the generic scorer).
+pub(super) fn value(event_id: &str, opt: &Value, ctx: &Ctx) -> Option<f64> {
     let rule = RULES.get(event_id)?;
     rule(opt, ctx)
 }

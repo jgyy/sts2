@@ -9,20 +9,21 @@
 //! Arms: "on" as the bot plays (battle::MAIN_MINIONS: the Followers first), "off" without it (the Priest first), NAME=VALUE
 //! a constant of battle/combat/triggers. The fight is the Ascension 8 logs' (HP, `intent`); Frail and Weak take a quarter off.
 
+use anyhow::Result;
 use serde_json::{json, Value};
 
 use super::modelfight::{
-    aimed_text, attack, counter, deal, exit_code, face, firsts, flips, float, game_state, hand_cards, index, int, mean, name_value, out, piles, played, quiet, setting, shuffled, status, table, target,
-    trace_args, turn, under, Face, GameStateArgs, Datum,
+    aimed_text, attack, counter, deal, differ, exit_code, face, firsts, flips, float, game_state, hand_cards, index, int, mean, name_value, out, piles, played, quiet, setting, shuffled, status, table, target, trace_args, turn, under, Datum, Face,
+    GameStateArgs,
 };
-use crate::fight::battle;
 use crate::base::{self, trunc, Random};
+use crate::fight::battle;
 
 /// (in the order the game lists them)
-pub const HP: [(&str, i64); 3] = [("KIN_FOLLOWER_0", 63), ("KIN_FOLLOWER_1", 62), ("KIN_PRIEST_0", 199)];
+const HP: [(&str, i64); 3] = [("KIN_FOLLOWER_0", 63), ("KIN_FOLLOWER_1", 62), ("KIN_PRIEST_0", 199)];
 
 /// (damage a hit, hits, Strength it gains, debuff it puts on us, kind) on round `r`.
-pub fn intent(eid: &str, r: i64, st: i64) -> (i64, i64, i64, &'static str, &'static str) {
+fn intent(eid: &str, r: i64, st: i64) -> (i64, i64, i64, &'static str, &'static str) {
     if eid == "KIN_PRIEST_0" {
         return [(8 + st, 1, 0, "FRAIL", "Attack"), (8 + st, 1, 0, "WEAK", "Attack"), (3 + st, 3, 0, "", "Attack"), (0, 0, 2, "", "Buff")][((r - 1) % 4) as usize];
     }
@@ -30,7 +31,7 @@ pub fn intent(eid: &str, r: i64, st: i64) -> (i64, i64, i64, &'static str, &'sta
 }
 
 /// kind: (id, name, type, cost, text, target) from the number on the card (damage or Block)
-pub fn CARDS(c: char, n: i64) -> Face {
+fn CARDS(c: char, n: i64) -> Face {
     match c {
         'A' => face("STRIKE_R", "Strike", "Attack", 1, &format!("Deal {n} damage."), "AnyEnemy"),
         'H' => face("HEAVY", "Heavy Blow", "Attack", 2, &format!("Deal {n} damage."), "AnyEnemy"),
@@ -41,7 +42,7 @@ pub fn CARDS(c: char, n: i64) -> Face {
     }
 }
 
-pub fn dealt(c: char, da: i64, weak: bool) -> i64 {
+fn dealt(c: char, da: i64, weak: bool) -> i64 {
     let d = match c {
         'A' => da,
         'H' => trunc(2.4 * da as f64),
@@ -56,7 +57,7 @@ pub fn dealt(c: char, da: i64, weak: bool) -> i64 {
 }
 
 /// (the original's defaults: maxhp 70, no trace.)
-pub fn fight(spec: &[i64], rng: &mut Random, maxhp: i64, trace: bool) -> Datum {
+fn fight(spec: &[i64], rng: &mut Random, maxhp: i64, trace: bool) -> Datum {
     let (da, db) = (spec[0], spec[1]);
     let (mut draw, mut disc, mut hp, mut order) = (shuffled(rng, "ABHSF", &spec[2..]), Vec::new(), maxhp, String::new());
     let mut E: Vec<(&str, i64, i64)> = HP.iter().map(|(k, v)| (*k, *v, 0)).collect(); // (id, hp, st)
@@ -109,8 +110,7 @@ pub fn fight(spec: &[i64], rng: &mut Random, maxhp: i64, trace: bool) -> Datum {
             let aims: Vec<usize> = if c == 'S' {
                 (0..E.len()).filter(|&x| E[x].1 > 0).collect()
             } else if "AH".contains(c) {
-                let t = target(&act, &E.iter().map(|e| (e.0, e.1)).collect::<Vec<_>>());
-                vec![E.iter().position(|e| e.0 == t).unwrap()]
+                target(&act, &E.iter().map(|e| (e.0, e.1)).collect::<Vec<_>>()).into_iter().collect()
             } else {
                 vec![]
             };
@@ -155,7 +155,7 @@ pub fn fight(spec: &[i64], rng: &mut Random, maxhp: i64, trace: bool) -> Datum {
 }
 
 /// The arm's settings on this thread from now on (see `modelfight::under`).
-pub fn arm_patch(arm: &str) -> Result<(), String> {
+fn arm_patch(arm: &str) -> Result<()> {
     if arm.contains('=') {
         let (name, value) = name_value(arm)?;
         return setting(name, float(value)?);
@@ -166,18 +166,19 @@ pub fn arm_patch(arm: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn run(arm: &str, spec: &[i64], n: i64, seed: i64) -> Result<Datum, String> {
+/// `n` fights of the deck `spec` under the arm, from `seed`: a row of the table (its first two columns the arm and the deck).
+fn run(arm: &str, spec: &[i64], n: i64, seed: i64) -> Result<Datum> {
     let res = under(|| arm_patch(arm), || played(|spec: &[i64], rng| fight(spec, rng, 70, false), spec, n, seed))?;
     let first = counter(res.iter().map(|o| Datum::str(o.at(3).as_str().get(..1).unwrap_or("-"))));
     Ok(Datum::Tuple(vec![Datum::str(arm), Datum::ints(spec), Datum::Float(mean(&res, 0)), Datum::Float(mean(&res, 1)), Datum::Float(mean(&res, 2)), first]))
 }
 
 /// damage, Block, Strikes, Defends, two-cost attacks, ALL-enemy attacks, dead cards (an act 1 boss deck: 20 to 30 a round)
-pub fn DECKS() -> Vec<Vec<i64>> {
+fn DECKS() -> Vec<Vec<i64>> {
     vec![vec![11, 9, 5, 5, 2, 0, 2], vec![12, 10, 5, 5, 2, 0, 2], vec![11, 10, 5, 6, 3, 0, 1], vec![12, 9, 5, 5, 2, 1, 2], vec![11, 10, 4, 5, 2, 2, 2], vec![13, 10, 5, 5, 2, 1, 2]]
 }
 
-fn script(args: &[String]) -> Result<(), String> {
+fn script(args: &[String]) -> Result<()> {
     quiet();
     let decks = DECKS();
     if args.first().map(String::as_str) == Some("trace") {
@@ -189,7 +190,7 @@ fn script(args: &[String]) -> Result<(), String> {
         let (a, b) = if args.len() > 3 { (args[2].clone(), args[3].clone()) } else { ("off".to_string(), "on".to_string()) };
         let deck = index(&decks, i)?;
         for (seed, res) in flips(i, &[a.clone(), b.clone()], None, &|arm, rng| under(|| arm_patch(arm), || fight(deck, rng, 70, false)))? {
-            if res.get(&Datum::str(&a)).unwrap().at(0) != res.get(&Datum::str(&b)).unwrap().at(0) {
+            if differ(&res) {
                 out!("{seed} {}", res.repr());
             }
         }
@@ -206,7 +207,8 @@ fn script(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub fn main(args: Vec<String>) -> i32 {
+/// `scripts kinfight ARGS...`: 0, or 1 with the error on stderr.
+pub(crate) fn main(args: Vec<String>) -> i32 {
     exit_code(script(&args))
 }
 

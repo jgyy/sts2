@@ -9,7 +9,7 @@ use sts2bot::cards;
 use sts2bot::learn;
 use sts2bot::run::{crowd, decks};
 
-use crate::fake_game::{card, with};
+use crate::support::fake_game::{card, with};
 
 type Row = (&'static str, &'static str, &'static str, i64, &'static str, &'static str);
 const QUICK_SHOT: Row = ("QUICK_SHOT", "Quick Shot", "Attack", 0, "Shoot an Arrow to deal 10 damage.", "Common");

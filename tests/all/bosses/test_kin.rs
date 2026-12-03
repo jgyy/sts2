@@ -1,12 +1,12 @@
 //! The Kin (act 1 boss): the two Followers are brought down before the Priest (battle.MAIN_MINIONS).
 
 use serde_json::{json, Value};
-use sts2bot::fight::battle;
 use sts2bot::base::JsonExt;
+use sts2bot::fight::battle;
 
-use crate::fake_game::with;
 use crate::fight::{aimed, combat_state, power};
-use crate::helpers::{enemy, STRIKE};
+use crate::support::fake_game::with;
+use crate::support::helpers::{enemy, STRIKE};
 
 fn MINION() -> Value {
     json!([power("MINION", 1)])

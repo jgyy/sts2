@@ -7,15 +7,19 @@
 use std::borrow::{Borrow, Cow};
 use std::collections::BTreeSet;
 
+use serde::Deserialize;
 use serde_json::Value;
 
 use crate::base::JsonExt;
 use crate::cards::{melodies, CardInfo, MELODIES};
-use crate::fight::battle::{Enemy, _stacks};
+use crate::fight::battle::{_stacks, Enemy};
 
+/// hits our Arrow stands in an enemy for (IMPALED on it)
 pub const IMPALE_HITS: i64 = 3;
-pub const AIM_LATER: f64 = 0.6; // what a point of Aim kept for a later turn is worth, in damage (the next Shot drawn takes it)
-pub const STRETCH_LATER: f64 = 0.5; // ... and a point of Stretch, in Block
+/// what a point of Aim kept for a later turn is worth, in damage (the next Shot drawn takes it)
+const AIM_LATER: f64 = 0.6;
+/// ... and a point of Stretch, in Block
+const STRETCH_LATER: f64 = 0.5;
 
 /// `fool_powers`' five: (Song Path's Block, Motif's draw, Lullaby's Block, Ki Verse's cards, Yah!'s energy).
 pub type Powers = (i64, i64, i64, i64, i64);
@@ -35,7 +39,7 @@ fn _stuck<E: Borrow<Enemy>>(foes: &[E]) -> i64 {
 }
 
 /// Arrows that can still be shot: those owned less those standing in a living enemy (-1 owned: not counted).
-pub fn free_arrows<E: Borrow<Enemy>>(arrows: i64, foes: &[E]) -> i64 {
+fn free_arrows<E: Borrow<Enemy>>(arrows: i64, foes: &[E]) -> i64 {
     if arrows < 0 {
         1
     } else {
@@ -75,21 +79,26 @@ pub fn concerns(c: &CardInfo) -> bool {
     c.shoots || c.impaled_only || c.on_impaled.is_some() || c.impaled_double || c.arrow_block || c.melody_hits || c.melody_block != 0 || !c.melody_twice.is_empty()
 }
 
-/// What a line has done so far to our Arrows, Aim, Stretch and Melodies.
-#[derive(Clone, Debug, PartialEq)]
+/// What a line has done so far to our Arrows, Aim, Stretch and Melodies. As JSON (the golden cases): every field by name.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct FoolTurn {
     /// owned (-1: not counted)
     pub arrows: i64,
-    /// Aim on us now, and as the card texts were written
+    /// Aim on us now
     pub aim: i64,
+    /// ... and as the card texts were written
     pub aim0: i64,
+    /// Stretch on us now
     pub stretch: i64,
+    /// ... and as the card texts were written
     pub stretch0: i64,
-    /// what this line has added and not spent
+    /// Aim this line has added and not spent
     pub aim_got: i64,
+    /// ... and Stretch
     pub stretch_got: i64,
-    /// Melodies this turn (and how many the texts counted)
+    /// Melodies this turn
     pub tune: BTreeSet<String>,
+    /// ... and how many the texts counted
     pub tune0: i64,
     /// Violent Chord: damage to ALL enemies whenever we gain a Wah Melody
     pub chord: i64,
@@ -97,11 +106,15 @@ pub struct FoolTurn {
     pub boom: i64,
     /// the card being played Shoots an Arrow it has
     pub live: bool,
-    // Song Path (Block on a new Cho Melody), Motif (draws on each new Melody), Lullaby (Block once all three are in), Ki Verse (cards to play again), Yah! (energy)
+    /// Song Path: Block on a new Cho Melody
     pub song: i64,
+    /// Motif: cards drawn on each new Melody
     pub motif: i64,
+    /// Lullaby: Block once all three are in
     pub lullaby: i64,
+    /// Ki Verse: cards to play again
     pub verse: i64,
+    /// Yah!: energy on the first Arrow out of an enemy
     pub yah: i64,
     /// enemies holding one of our Arrows
     pub stuck: i64,
@@ -266,39 +279,14 @@ impl FoolTurn {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::base::JsonExt;
     use crate::cards::parse;
     use crate::fight::battle::testing::*;
-    use crate::fight::battle::{read_enemies, _hit};
-    use crate::base::JsonExt;
+    use crate::fight::battle::{_hit, read_enemies};
     use serde_json::json;
 
     fn fool(v: &Value) -> FoolTurn {
-        let v = &v["F"];
-        let n = |k: &str| {
-            assert!(v[k].is_int(), "{k} in {v}");
-            v[k].int()
-        };
-        FoolTurn {
-            arrows: n("arrows"),
-            aim: n("aim"),
-            aim0: n("aim0"),
-            stretch: n("stretch"),
-            stretch0: n("stretch0"),
-            aim_got: n("aim_got"),
-            stretch_got: n("stretch_got"),
-            tune: v["tune"].list().iter().map(|m| m.s().to_string()).collect(),
-            tune0: n("tune0"),
-            chord: n("chord"),
-            boom: n("boom"),
-            live: v["live"].as_bool().unwrap(),
-            song: n("song"),
-            motif: n("motif"),
-            lullaby: n("lullaby"),
-            verse: n("verse"),
-            yah: n("yah"),
-            stuck: n("stuck"),
-            got: (v["got"][0].int(), v["got"][1].int(), v["got"][2].int()),
-        }
+        serde_json::from_value(v["F"].clone()).unwrap()
     }
 
     fn five(v: &Value) -> Option<Powers> {

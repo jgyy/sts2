@@ -10,7 +10,8 @@ use crate::base::{self, JsonExt};
 use crate::Action;
 
 crate::tunables! {
-    pub SPHERE_AIM: bool = true; // (false: the first version, from the middle outward; the strategy recordings use it)
+    /// Aim the divinations at the items (false: the first version, from the middle outward; the strategy recordings use it).
+    pub(crate) SPHERE_AIM: bool = true;
 }
 
 const PROGRESS: f64 = 0.6; // what clearing part of an item that can still be finished counts for, as a share of its worth
@@ -93,7 +94,8 @@ fn aim(cs: &Value) -> Vec<(&'static str, Cell)> {
     tries.into_iter().map(|t| (t.2, t.3)).collect()
 }
 
-pub fn crystal_sphere(state: &Value) -> Vec<Action> {
+/// The Crystal Sphere's screen: the tool the best divination needs, else its cells best first (proceed once the screen allows).
+pub(crate) fn crystal_sphere(state: &Value) -> Vec<Action> {
     let cs = &state["crystal_sphere"];
     if cs["can_proceed"].truthy() {
         return vec![("crystal_sphere_proceed".to_string(), json!({}))];

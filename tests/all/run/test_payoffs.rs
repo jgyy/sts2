@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use sts2bot::cards::deck_value;
 use sts2bot::run::{decks, strategy};
 
-use crate::helpers::approx;
+use crate::support::helpers::approx;
 
 fn silent(cid: &str, name: &str, ctype: &str, cost: i64, text: &str) -> Value {
     json!({"id": cid, "name": name, "type": ctype, "cost": cost, "rarity": "Uncommon", "description": text})
@@ -38,11 +38,11 @@ fn test_a_payoff_is_worth_little_until_the_deck_holds_what_feeds_it() {
     }
     assert!(worth(&accuracy, &starter) < 0.4 * worth(&accuracy, &plus(&[&dance, &dance])));
     approx(fit(&accuracy, &plus(&[&dance, &dance])), 0.0); // fed: its rating, no more
-    // ... and once one is held, what feeds it is wanted, until there is enough of it.
+                                                           // ... and once one is held, what feeds it is wanted, until there is enough of it.
     assert!(fit(&dance, &plus(&[&accuracy])) > fit(&dance, &starter) + 0.9);
     assert!(fit(&dance, &plus(&[&accuracy])) > fit(&dance, &plus(&[&accuracy, &dance])));
     approx(fit(&poison, &plus(&[&accuracy])), fit(&poison, &starter)); // not Accuracy's
-    // A card that does something of its own is no payoff (Soul Storm deals its 9 whatever the Souls).
+                                                                       // A card that does something of its own is no payoff (Soul Storm deals its 9 whatever the Souls).
     let storm = silent("SOUL_STORM", "Soul Storm", "Attack", 1, "Deal 9 damage. Deals 4 additional damage for each Soul in your Exhaust Pile.");
     assert!(decks::pays_off(&storm).is_none());
 }

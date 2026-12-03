@@ -7,8 +7,8 @@ use std::cell::Cell;
 pub mod both;
 pub mod sts1;
 
+/// The games the bot plays, by the names `--game` takes.
 pub const GAMES: [&str; 2] = ["sts2", "sts1"];
-pub const DEFAULT_PORT: [(&str, u16); 2] = [("sts2", 15526), ("sts1", 15527)];
 
 thread_local! {
     static ACTIVE: Cell<&'static str> = const { Cell::new("sts2") };
@@ -23,6 +23,7 @@ pub fn title(game: &str) -> &'static str {
     }
 }
 
+/// The port the game's bridge (the StS2 mod, or the first game's relay) listens on by default.
 pub fn default_port(game: &str) -> u16 {
     if game == "sts1" {
         15527
@@ -31,18 +32,19 @@ pub fn default_port(game: &str) -> u16 {
     }
 }
 
-/// Make `game` the one being played (on this thread, from now on).
-pub fn select(game: &str) -> Result<&'static str, String> {
+/// Make `game` the one being played (on this thread, from now on); case is ignored. Its name as in `GAMES`.
+pub fn select(game: &str) -> anyhow::Result<&'static str> {
     let lower = game.to_lowercase();
     match GAMES.iter().find(|g| **g == lower) {
         Some(g) => {
             ACTIVE.with(|a| a.set(g));
             Ok(g)
         }
-        None => Err(format!("unknown game {} (expected one of {})", crate::base::str_repr(game), GAMES.join(", "))),
+        None => anyhow::bail!("unknown game {} (expected one of {})", crate::base::str_repr(game), GAMES.join(", ")),
     }
 }
 
+/// The game being played on this thread: "sts2" (the default) or "sts1".
 pub fn active() -> &'static str {
     ACTIVE.with(|a| a.get())
 }
@@ -53,6 +55,7 @@ pub fn uses_sts2_tables() -> bool {
 }
 
 /// Puts the earlier game back when dropped (tests: `let _g = games::playing("sts1");`).
+#[must_use = "the earlier game is back when this is dropped"]
 pub struct Playing(&'static str);
 
 impl Drop for Playing {
@@ -61,6 +64,8 @@ impl Drop for Playing {
     }
 }
 
+/// Play `game` on this thread until the guard is dropped (the tests' way to switch games).
+#[allow(clippy::expect_used, reason = "only tests switch games this way, each naming one of GAMES: a typo is to fail its test at once")]
 pub fn playing(game: &str) -> Playing {
     let before = active();
     select(game).expect("a known game");

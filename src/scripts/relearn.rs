@@ -9,6 +9,7 @@
 
 use std::path::PathBuf;
 
+use anyhow::{anyhow, Result};
 use serde_json::Value;
 
 use super::fightlog::{io_error, log_path, read_jsonl, read_text};
@@ -16,12 +17,13 @@ use super::modelfight::{exit_code, out};
 use crate::base::{self, JsonExt};
 use crate::{cards, learn};
 
-pub fn rebuilt() -> Result<learn::CardStats, String> {
+/// The card record as runs.jsonl makes it, each card's kind from wiki.json.
+fn rebuilt() -> Result<learn::CardStats> {
     let mut stats = learn::CardStats::new(None);
     for r in read_jsonl(&log_path("runs.jsonl"))?.into_iter().filter(crate::run::modes::standard) {
         let floor = &r["floor"];
         if !(floor.is_int() || floor.is_boolean()) {
-            return Err(format!("TypeError: unsupported operand type(s) for +: '{}' and 'int'", if floor.is_null() { "NoneType" } else { "str" }));
+            return Err(anyhow!("TypeError: unsupported operand type(s) for +: '{}' and 'int'", if floor.is_null() { "NoneType" } else { "str" }));
         }
         let mut picks: Vec<(i64, String)> = Vec::new();
         for p in r["picks"].list() {
@@ -42,7 +44,8 @@ pub fn rebuilt() -> Result<learn::CardStats, String> {
     Ok(stats)
 }
 
-pub fn run(write: bool) -> Result<(), String> {
+/// The record worked out again against the one in place, and with `write` the new one saved in its place.
+fn run(write: bool) -> Result<()> {
     let path = log_path("card_stats.json");
     let mut old = learn::CardStats::new(Some(PathBuf::from(&path)));
     let mut new = rebuilt()?;
@@ -50,14 +53,7 @@ pub fn run(write: bool) -> Result<(), String> {
         let start = new.kind_shift(kind, "");
         let rows: Vec<[f64; 2]> = new._pool.as_ref().and_then(|p| p.get(kind)).map(|t| t.values().copied().collect()).unwrap_or_default();
         let (picks, gained) = (base::fsum(rows.iter().map(|x| x[0])), base::fsum(rows.iter().map(|x| x[1])));
-        out!(
-            "{:7} {:3} cards, {:5.0} picks, {:+5.2} floors a pick beyond par: its cards start at {:+5.2}",
-            kind,
-            rows.len(),
-            picks,
-            gained / if picks > 1.0 { picks } else { 1.0 },
-            start
-        );
+        out!("{:7} {:3} cards, {:5.0} picks, {:+5.2} floors a pick beyond par: its cards start at {:+5.2}", kind, rows.len(), picks, gained / if picks > 1.0 { picks } else { 1.0 }, start);
     }
     let mut whos: Vec<String> = new.cards.keys().cloned().collect();
     whos.sort();
@@ -87,7 +83,8 @@ pub fn run(write: bool) -> Result<(), String> {
     Ok(())
 }
 
-pub fn main(args: Vec<String>) -> i32 {
+/// `scripts relearn ARGS...`: 0, or 1 with the error on stderr.
+pub(crate) fn main(args: Vec<String>) -> i32 {
     exit_code(run(args.iter().any(|a| a == "--write")))
 }
 

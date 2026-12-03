@@ -10,7 +10,7 @@ use sts2bot::games;
 use sts2bot::learn;
 use sts2bot::run::strategy;
 
-use crate::fake_game::card as _card;
+use crate::support::fake_game::card as _card;
 
 const E: &str = "[necrobinder_energy_icon.png]";
 
@@ -183,7 +183,8 @@ fn test_each_game_plays_its_own_best_settings_without_tuning() {
         let _g = games::playing("sts1");
         assert_eq!(learn::defaults(None), learn::defaults(Some("sts1")));
     }
-    assert_eq!(learn::defaults(Some("sts2"))["caution"], learn::DEFAULTS["caution"]); // (the rest as DEFAULTS)
+    assert_eq!(learn::defaults(Some("sts2"))["caution"], learn::DEFAULTS["caution"]);
+    // (the rest as DEFAULTS)
 }
 
 #[test]

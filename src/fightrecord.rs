@@ -5,26 +5,27 @@ use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Map, Value};
+use serde::Serialize;
+use serde_json::Value;
 
+use crate::base::{self, JsonExt};
 use crate::fight::bossfight::mid_fight;
 use crate::logging::Logger;
-use crate::base::{self, JsonExt};
 
 static LOG: Logger = Logger::new("sts2bot");
 
-pub const COMBAT: [&str; 3] = ["monster", "elite", "boss"];
+const COMBAT: [&str; 3] = ["monster", "elite", "boss"];
 /// bytes before the file is set aside as fights.jsonl.1 (about ten days of play)
-pub const LIMIT: i64 = 64 << 20;
-pub const _PILES: [&str; 4] = ["hand", "draw_pile", "discard_pile", "exhaust_pile"];
+const LIMIT: i64 = 64 << 20;
+const _PILES: [&str; 4] = ["hand", "draw_pile", "discard_pile", "exhaust_pile"];
 
 /// (the original's default: `field` "name".)
-pub fn _names(player: &Value, key: &str, field: &str) -> Vec<String> {
+fn _names(player: &Value, key: &str, field: &str) -> Vec<String> {
     player[key].list().iter().map(|x| base::str_of(x[field].or(&x["name"]).or(&Value::String("?".into())))).collect()
 }
 
 /// `time.strftime("%Y-%m-%dT%H:%M:%S")`: the local time now.
-pub fn _now() -> String {
+fn _now() -> String {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs() as libc::time_t;
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     unsafe { libc::localtime_r(&secs, &mut tm) };
@@ -40,12 +41,46 @@ fn _os_error(e: &std::io::Error, named: &str) -> String {
     }
 }
 
+/// A fight's record, its fields in the file's order: as it began, then as it went (`rounds`, `potions_left`), then how it ended.
+#[derive(Serialize)]
+struct Fight {
+    /// \[act, floor\] of the fight, to tell it from the next one (not written)
+    #[serde(skip)]
+    at: Value,
+    time: String,
+    character: Value,
+    ascension: Value,
+    /// (only outside a standard run)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mode: Option<Value>,
+    act: Value,
+    floor: Value,
+    kind: String,
+    enemies: BTreeSet<String>,
+    count: usize,
+    /// false for a fight the bot came into half way (a restart): its HP and piles are not the fight's own
+    whole: bool,
+    hp_in: i64,
+    max_hp: i64,
+    relics: Vec<String>,
+    potions: Vec<String>,
+    deck: Vec<String>,
+    rounds: i64,
+    /// HP when last seen in the fight (not written: `hp_out` is)
+    #[serde(skip)]
+    hp: i64,
+    potions_left: usize,
+    died: bool,
+    hp_out: i64,
+}
+
+/// Watches the states the bot reads for fights, and writes a record of each one as it ends.
 pub struct FightWatch {
-    pub path: Option<PathBuf>,
-    /// The fight being watched (the original's dict, `where` as `[act, floor]`).
-    pub fight: Option<Value>,
+    path: Option<PathBuf>,
+    /// The fight being watched.
+    fight: Option<Fight>,
     /// The time a fight is stamped with as it begins (`_now`; a test's or a replay's own clock otherwise).
-    pub now: Box<dyn Fn() -> String + Send>,
+    now: Box<dyn Fn() -> String + Send>,
 }
 
 impl Default for FightWatch {
@@ -55,13 +90,13 @@ impl Default for FightWatch {
 }
 
 impl FightWatch {
-    /// (the original's default: no path, nothing written.)
+    /// A watch that appends its records to `path` (None: nowhere; `update` still returns them).
     pub fn new(path: Option<PathBuf>) -> Self {
         FightWatch::with_clock(path, _now)
     }
 
     /// `new` with the clock that stamps the records.
-    pub fn with_clock(path: Option<PathBuf>, now: impl Fn() -> String + Send + 'static) -> Self {
+    fn with_clock(path: Option<PathBuf>, now: impl Fn() -> String + Send + 'static) -> Self {
         FightWatch { path, fight: None, now: Box::new(now) }
     }
 
@@ -69,87 +104,81 @@ impl FightWatch {
     pub fn update(&mut self, state: &Value, kind: Option<&str>) -> Option<Value> {
         if kind.is_some_and(|k| COMBAT.contains(&k)) && state["battle"].truthy() {
             let run = &state["run"];
-            let r#where = json!([run["act"], run["floor"]]);
+            let at = Value::Array(vec![run["act"].clone(), run["floor"].clone()]);
             let mut done = None;
-            if self.fight.as_ref().is_some_and(|f| f["where"] != r#where) {
-                done = Some(self._close(state, false)); // (one fight straight into the next: it was won)
+            if self.fight.as_ref().is_some_and(|f| f.at != at) {
+                done = self._close(state, false); // (one fight straight into the next: it was won)
             }
-            self._seen(state, kind.unwrap_or(""), &r#where);
+            self._seen(state, kind.unwrap_or(""), at);
             return done;
         }
-        if self.fight.is_none() || mid_fight(state, kind) {
+        if mid_fight(state, kind) {
             return None;
         }
-        Some(self._close(state, kind == Some("game_over") && !state["game_over"]["victory"].truthy()))
+        self._close(state, kind == Some("game_over") && !state["game_over"]["victory"].truthy())
     }
 
-    pub fn _seen(&mut self, state: &Value, kind: &str, r#where: &Value) {
+    fn _seen(&mut self, state: &Value, kind: &str, at: Value) {
         let (battle, player, run) = (&state["battle"], &state["player"], &state["run"]);
-        let foes: BTreeSet<String> = battle["enemies"]
-            .list()
-            .iter()
-            .map(|e| crate::re!(r"_\d+(\n?)$").replace(&base::str_of(e["entity_id"].or(&e["name"]).or(&Value::String("?".into()))), "${1}").into_owned())
-            .collect();
+        let foes: BTreeSet<String> = battle["enemies"].list().iter().map(|e| crate::re!(r"_\d+(\n?)$").replace(&base::str_of(e["entity_id"].or(&e["name"]).or(&Value::String("?".into()))), "${1}").into_owned()).collect();
         let rnd = battle["round"].int();
-        if self.fight.is_none() {
-            if foes.is_empty() {
-                return; // nothing on the field yet
+        let f = match &mut self.fight {
+            Some(f) => f,
+            None if foes.is_empty() => return, // nothing on the field yet
+            None => {
+                let mut deck: Vec<String> = _PILES.iter().flat_map(|pile| _names(player, pile, "name")).collect();
+                deck.sort();
+                let (act, floor) = (at[0].clone(), at[1].clone());
+                self.fight.insert(Fight {
+                    at,
+                    time: (self.now)(),
+                    character: player["character"].clone(),
+                    ascension: run["ascension"].clone(),
+                    mode: (!crate::run::modes::standard(run)).then(|| run["mode"].clone()),
+                    act,
+                    floor,
+                    kind: kind.to_string(),
+                    enemies: BTreeSet::new(),
+                    count: battle["enemies"].list().len(),
+                    whole: rnd <= 1 && !player["discard_pile"].truthy() && !player["exhaust_pile"].truthy(),
+                    hp_in: player["hp"].int(),
+                    max_hp: player["max_hp"].int(),
+                    relics: _names(player, "relics", "id"),
+                    potions: _names(player, "potions", "name"),
+                    deck,
+                    rounds: 0,
+                    hp: 0,
+                    potions_left: 0,
+                    died: false,
+                    hp_out: 0,
+                })
             }
-            let mut deck: Vec<String> = _PILES.iter().flat_map(|pile| _names(player, pile, "name")).collect();
-            deck.sort();
-            let mut f = Map::new();
-            f.insert("where".into(), r#where.clone());
-            f.insert("time".into(), json!((self.now)()));
-            f.insert("character".into(), player["character"].clone());
-            f.insert("ascension".into(), run["ascension"].clone());
-            if !crate::run::modes::standard(run) {
-                f.insert("mode".into(), run["mode"].clone());
-            }
-            f.insert("act".into(), r#where[0].clone());
-            f.insert("floor".into(), r#where[1].clone());
-            f.insert("kind".into(), json!(kind));
-            f.insert("enemies".into(), json!(foes));
-            f.insert("count".into(), json!(battle["enemies"].list().len()));
-            // False for a fight the bot came into half way (a restart): its HP and piles are not the fight's own.
-            f.insert("whole".into(), json!(rnd <= 1 && !player["discard_pile"].truthy() && !player["exhaust_pile"].truthy()));
-            f.insert("hp_in".into(), json!(player["hp"].int()));
-            f.insert("max_hp".into(), json!(player["max_hp"].int()));
-            f.insert("relics".into(), json!(_names(player, "relics", "id")));
-            f.insert("potions".into(), json!(_names(player, "potions", "name")));
-            f.insert("deck".into(), json!(deck));
-            f.insert("rounds".into(), json!(0));
-            self.fight = Some(Value::Object(f));
-        }
-        let f = self.fight.as_mut().expect("a fight is being watched");
-        let mut enemies: BTreeSet<String> = f["enemies"].list().iter().map(|n| n.s().to_string()).collect();
-        enemies.extend(foes);
-        f["enemies"] = json!(enemies);
-        f["rounds"] = json!(f["rounds"].int().max(rnd));
-        f["hp"] = json!(player["hp"].int());
-        f["potions_left"] = json!(player["potions"].list().len());
+        };
+        f.enemies.extend(foes);
+        f.rounds = f.rounds.max(rnd);
+        f.hp = player["hp"].int();
+        f.potions_left = player["potions"].list().len();
     }
 
-    pub fn _close(&mut self, state: &Value, lost: bool) -> Value {
-        let mut record = self.fight.take().expect("a fight is being watched");
-        let f = record.as_object_mut().expect("the fight is a dict");
+    /// End the fight being watched (None if there is none): its record, written to the file.
+    fn _close(&mut self, state: &Value, lost: bool) -> Option<Value> {
+        let mut f = self.fight.take()?;
         let player = &state["player"];
-        f.shift_remove("where");
-        f.insert("died".into(), json!(lost));
+        f.died = lost;
         // After a fight won the next screen has the HP it left us on, what the fight's end gave back included.
-        let hp_out = if lost {
+        f.hp_out = if lost {
             0
         } else if !player["hp"].is_null() {
             player["hp"].int()
         } else {
-            f.shift_remove("hp").map(|hp| hp.int()).unwrap_or(0)
+            f.hp
         };
-        f.insert("hp_out".into(), json!(hp_out));
-        f.shift_remove("hp");
+        let record = base::to_json(&f);
         self._write(&record);
-        record
+        Some(record)
     }
 
-    pub fn _write(&self, record: &Value) {
+    fn _write(&self, record: &Value) {
         let Some(path) = &self.path else { return };
         // (each step with the path the original would name in its OSError)
         let written = (|| -> Result<(), (std::io::Error, String)> {
@@ -178,6 +207,7 @@ mod tests {
     use super::*;
     use crate::fight::bossfight::testing::sequences;
     use crate::fight::combat::testing::rows;
+    use serde_json::json;
     use std::sync::atomic::{AtomicI64, Ordering};
     use std::sync::Arc;
 

@@ -10,17 +10,18 @@
 //! "egg" adds a Bowlbug Egg, "nectar=N" puts the Nectar in KNOWN_THREAT at N, NAME=VALUE a constant of battle/combat/triggers.
 //! The fight is the Ascension 9 logs' (`intent`); the planner gets the bot's threat average (`_threat`). The measure is HP lost.
 
+use anyhow::{Context, Result};
 use serde_json::{json, Map, Value};
 
-use crate::scripts::modelfight::{
-    aimed, attack, counter, deal, exit_code, face, firsts, flips, float, game_state, hand_cards, hit, index, int, mean, mean_of, name_value, out, piles, played, quiet, setting, shuffled, status,
-    table, target, trace_args, turn, under, Face, GameStateArgs, Datum,
-};
+use crate::base::{self, sort_by_key, trunc, Random};
 use crate::fight::battle;
-use crate::base::{self, sort_by_key, trunc, JsonExt, Random};
+use crate::scripts::modelfight::{
+    aimed, attack, counter, deal, exit_code, face, firsts, flips, float, game_state, hand_cards, hit, index, int, mean, mean_of, name_value, out, piles, played, quiet, setting, shuffled, status, table, target, trace_args, turn, under, Datum, Face,
+    GameStateArgs,
+};
 
 /// kind: (id, name, type, cost, text, target) from the number on the card (damage or Block)
-pub fn CARDS(c: char, n: i64) -> Face {
+fn CARDS(c: char, n: i64) -> Face {
     match c {
         'A' => face("STRIKE_R", "Strike", "Attack", 1, &format!("Deal {n} damage."), "AnyEnemy"),
         'H' => face("HEAVY", "Heavy Blow", "Attack", 2, &format!("Deal {n} damage."), "AnyEnemy"),
@@ -31,7 +32,7 @@ pub fn CARDS(c: char, n: i64) -> Face {
     }
 }
 
-pub fn dealt(c: char, da: i64) -> i64 {
+fn dealt(c: char, da: i64) -> i64 {
     match c {
         'A' => da,
         'H' => trunc(2.4 * da as f64),
@@ -41,17 +42,17 @@ pub fn dealt(c: char, da: i64) -> i64 {
 }
 
 #[derive(Clone, Debug)]
-pub struct Bug {
-    pub id: &'static str,
-    pub hp: i64,
-    pub mx: i64,
-    pub st: i64,
-    pub blk: i64,
-    pub stunned: bool,
+struct Bug {
+    id: &'static str,
+    hp: i64,
+    mx: i64,
+    st: i64,
+    blk: i64,
+    stunned: bool,
 }
 
 /// (damage, Strength gained, Block gained, kind) for this enemy on round `r`.
-pub fn intent(e: &Bug, r: i64) -> (i64, i64, i64, &'static str) {
+fn intent(e: &Bug, r: i64) -> (i64, i64, i64, &'static str) {
     if e.id.starts_with("BOWLBUG_ROCK") {
         // Imbalanced: Stunned for a turn when our Block stops his attack whole
         return if e.stunned { (0, 0, 0, "Stun") } else { (16, 0, 0, "Attack") };
@@ -63,13 +64,10 @@ pub fn intent(e: &Bug, r: i64) -> (i64, i64, i64, &'static str) {
 }
 
 /// (the original's defaults: no egg, maxhp 75, start 60, no trace.)
-pub fn fight(spec: &[i64], rng: &mut Random, egg: bool, maxhp: i64, start: i64, trace: bool) -> Datum {
+fn fight(spec: &[i64], rng: &mut Random, egg: bool, maxhp: i64, start: i64, trace: bool) -> Datum {
     let (da, db) = (spec[0], spec[1]);
     let (mut draw, mut disc, mut hp, mut order) = (shuffled(rng, "ABHSF", &spec[2..]), Vec::new(), start, String::new());
-    let mut E = vec![
-        Bug { id: "BOWLBUG_ROCK_0", hp: rng.randint(46, 49), mx: 49, st: 0, blk: 0, stunned: false },
-        Bug { id: "BOWLBUG_NECTAR_0", hp: rng.randint(36, 39), mx: 39, st: 0, blk: 0, stunned: false },
-    ];
+    let mut E = vec![Bug { id: "BOWLBUG_ROCK_0", hp: rng.randint(46, 49), mx: 49, st: 0, blk: 0, stunned: false }, Bug { id: "BOWLBUG_NECTAR_0", hp: rng.randint(36, 39), mx: 39, st: 0, blk: 0, stunned: false }];
     if egg {
         E.push(Bug { id: "BOWLBUG_EGG_0", hp: rng.randint(23, 24), mx: 24, st: 0, blk: 0, stunned: false });
     }
@@ -130,8 +128,7 @@ pub fn fight(spec: &[i64], rng: &mut Random, egg: bool, maxhp: i64, start: i64, 
             let aims: Vec<usize> = if c == 'S' {
                 (0..E.len()).filter(|&x| E[x].hp > 0).collect()
             } else if "AH".contains(c) {
-                let t = target(&act, &E.iter().map(|e| (e.id, e.hp)).collect::<Vec<_>>());
-                vec![E.iter().position(|e| e.id == t).unwrap()]
+                target(&act, &E.iter().map(|e| (e.id, e.hp)).collect::<Vec<_>>()).into_iter().collect()
             } else {
                 vec![]
             };
@@ -146,7 +143,7 @@ pub fn fight(spec: &[i64], rng: &mut Random, egg: bool, maxhp: i64, start: i64, 
             en -= CARDS(c, 0).3;
             disc.push(hand.remove(i));
             if trace {
-                let aim = if act.1.has("target") { aimed(&act).expect("TypeError: 'NoneType' object is not subscriptable") } else { "" };
+                let aim = aimed(&act).unwrap_or("");
                 out!("   play {} {} {}", c, aim.get(8..).unwrap_or(""), Datum::Dict(E.iter().map(|e| (Datum::str(&e.id[8..12]), Datum::Int(e.hp))).collect()).repr());
             }
         }
@@ -183,13 +180,13 @@ pub fn fight(spec: &[i64], rng: &mut Random, egg: bool, maxhp: i64, start: i64, 
 
 /// The patches of an arm like "off", "on+egg" or "nectar=12+egg" (the Egg itself: `eggs`), on this thread from now on
 /// (see `modelfight::under`).
-pub fn arm_patch(arm: &str) -> Result<(), String> {
+fn arm_patch(arm: &str) -> Result<()> {
     let mut known = battle::known_threat();
     for part in arm.split('+') {
         if part == "off" {
             known.shift_remove("BOWLBUG_NECTAR");
         } else if let Some(n) = part.strip_prefix("nectar=") {
-            known.insert("BOWLBUG_NECTAR".to_string(), float(n.split('=').next().unwrap())?);
+            known.insert("BOWLBUG_NECTAR".to_string(), float(n.split_once('=').map_or(n, |(value, _)| value))?);
         } else if part.contains('=') {
             let (name, value) = name_value(part)?;
             setting(name, float(value)?)?;
@@ -199,11 +196,12 @@ pub fn arm_patch(arm: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn eggs(arm: &str) -> bool {
+fn eggs(arm: &str) -> bool {
     arm.split('+').any(|part| part == "egg")
 }
 
-pub fn run(arm: &str, spec: &[i64], n: i64, seed: i64) -> Result<Datum, String> {
+/// `n` fights of the deck `spec` under the arm, from `seed`: a row of the table (its first two columns the arm and the deck).
+fn run(arm: &str, spec: &[i64], n: i64, seed: i64) -> Result<Datum> {
     let egg = eggs(arm);
     let res = under(|| arm_patch(arm), || played(|spec: &[i64], rng| fight(spec, rng, egg, 75, 60, false), spec, n, seed))?;
     let ends: Vec<Datum> = res.iter().map(|o| Datum::Bool(o.at(2).as_str().ends_with('x'))).collect();
@@ -212,11 +210,11 @@ pub fn run(arm: &str, spec: &[i64], n: i64, seed: i64) -> Result<Datum, String> 
 }
 
 /// damage, Block, Strikes, Defends, two-cost attacks, ALL-enemy attacks, dead cards (an act 2 deck: 20 to 30 a round)
-pub fn DECKS() -> Vec<Vec<i64>> {
+fn DECKS() -> Vec<Vec<i64>> {
     vec![vec![8, 7, 5, 5, 2, 0, 3], vec![9, 8, 5, 5, 2, 0, 2], vec![9, 8, 5, 6, 3, 0, 2], vec![10, 8, 5, 5, 2, 1, 3], vec![9, 9, 4, 5, 2, 2, 2], vec![11, 9, 5, 5, 2, 1, 2]]
 }
 
-fn script(args: &[String]) -> Result<(), String> {
+fn script(args: &[String]) -> Result<()> {
     quiet();
     let decks = DECKS();
     if args.first().map(String::as_str) == Some("trace") {
@@ -227,10 +225,11 @@ fn script(args: &[String]) -> Result<(), String> {
         let i = if args.len() > 1 { int(&args[1])? } else { 1 };
         let (a, b) = if args.len() > 3 { (args[2].clone(), args[3].clone()) } else { ("off".to_string(), "on".to_string()) };
         let deck = index(&decks, i)?;
-        let mut rows: Vec<(i64, i64, Datum)> = flips(i, &[a.clone(), b.clone()], None, &|arm, rng| under(|| arm_patch(arm), || fight(deck, rng, eggs(arm), 75, 60, false)))?
-            .into_iter()
-            .map(|(seed, res)| (res.get(&Datum::str(&a)).unwrap().at(0).int() - res.get(&Datum::str(&b)).unwrap().at(0).int(), seed, res))
-            .collect();
+        let mut rows: Vec<(i64, i64, Datum)> = Vec::new();
+        for (seed, res) in flips(i, &[a.clone(), b.clone()], None, &|arm, rng| under(|| arm_patch(arm), || fight(deck, rng, eggs(arm), 75, 60, false)))? {
+            let first = |arm: &str| res.get(&Datum::str(arm)).map(|row| row.at(0).int()).with_context(|| format!("KeyError: {}", base::str_repr(arm)));
+            rows.push((first(&a)? - first(&b)?, seed, res));
+        }
         sort_by_key(&mut rows, |x| -x.0.abs());
         for (d, seed, res) in rows.iter().take(12) {
             out!("{seed} {d} {}", res.repr());
@@ -248,14 +247,15 @@ fn script(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub fn main(args: Vec<String>) -> i32 {
+/// `scripts bosses/bowlfight ARGS...`: 0, or 1 with the error on stderr.
+pub(crate) fn main(args: Vec<String>) -> i32 {
     exit_code(script(&args))
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::scripts::modelfight::{golden, section};
     use super::main;
+    use crate::scripts::modelfight::{golden, section};
 
     const GOLDEN: &str = include_str!("../../../tests/golden/scripts/bosses_bowlfight.txt");
 

@@ -8,33 +8,30 @@ use serde_json::{json, Map, Value};
 
 use crate::base::{self, JsonExt};
 
-/// The game (or the bridge mod inside it) is not answering.
-#[derive(Clone, Debug, PartialEq)]
+/// The game (or the bridge mod inside it) is not answering: what went wrong, as the original's exception said it.
+#[derive(Clone, Debug, PartialEq, thiserror::Error)]
+#[error("{0}")]
 pub struct GameUnavailable(pub String);
 
 impl GameUnavailable {
+    /// The error with this message.
     pub fn new(message: impl Into<String>) -> Self {
         GameUnavailable(message.into())
     }
 }
 
-impl std::fmt::Display for GameUnavailable {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for GameUnavailable {}
-
 /// What the bot needs of a game: the bridge mod's client, the first game's client, or a test's fake game.
 /// `params` is a JSON object of the action's named arguments (`{"card_index": 2, "target": "JAW_WORM_0"}`; `{}` or null for none).
 pub trait Game {
+    /// The game's state as the mod shows it (`state_type`, `run`, `player`, ...).
     fn state(&mut self) -> Result<Value, GameUnavailable>;
+    /// Send an action; the mod's answer (`{"status": "error", "error": ...}` when it refused it).
     fn act(&mut self, action: &str, params: &Value) -> Result<Value, GameUnavailable>;
     /// Profile statistics, including each character's highest unlocked ascension.
     fn profile(&mut self) -> Result<Value, GameUnavailable>;
     /// The game's own entry for a card we have met: its text as it is and as it is upgraded.
     fn card(&mut self, card_id: &str) -> Result<Option<Value>, GameUnavailable>;
+    /// True if the mod answers at all.
     fn ping(&mut self) -> bool;
     /// Have the game say its state anew, when nothing has changed for a while (the first game's CommunicationMod sends one only
     /// when it sees a change, and can miss one).
@@ -44,7 +41,7 @@ pub trait Game {
 }
 
 /// `str(e)` of the OSError the original would have raised: "[Errno 111] Connection refused", "timed out".
-pub fn os_error_text(e: &std::io::Error) -> String {
+pub(crate) fn os_error_text(e: &std::io::Error) -> String {
     use std::io::ErrorKind;
     if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) {
         return "timed out".to_string();
@@ -136,16 +133,16 @@ fn slice(body: &[u8], a: i64, b: i64) -> &[u8] {
 }
 
 /// The body of a response sent with "Transfer-Encoding: chunked". (The error: the text of the original's ValueError.)
-pub fn _dechunk(body: &[u8]) -> Result<Vec<u8>, String> {
+fn _dechunk(body: &[u8]) -> Result<Vec<u8>, GameUnavailable> {
     let mut out: Vec<u8> = Vec::new();
     let mut pos: i64 = 0;
     loop {
         let start = clamp(pos, body.len());
         let eol = if pos > body.len() as i64 { None } else { body[start..].windows(2).position(|w| w == b"\r\n").map(|i| (start + i) as i64) };
-        let eol = eol.ok_or_else(|| "subsection not found".to_string())?;
+        let eol = eol.ok_or_else(|| GameUnavailable::new("subsection not found"))?;
         let line = slice(body, pos, eol);
         let word = line.split(|b| *b == b';').next().unwrap_or(&[]);
-        let size = base_int(&latin1(word), 16, true).ok_or_else(|| format!("invalid literal for int() with base 16: {}", bytes_repr(word)))?;
+        let size = base_int(&latin1(word), 16, true).ok_or_else(|| GameUnavailable(format!("invalid literal for int() with base 16: {}", bytes_repr(word))))?;
         if size == 0 {
             return Ok(out);
         }
@@ -176,7 +173,7 @@ fn urlsplit(url: &str) -> (String, String) {
 }
 
 /// What a whole answer read off the socket says: (status code, body).
-pub fn _parse(raw: &[u8]) -> Result<(i64, Vec<u8>), GameUnavailable> {
+fn _parse(raw: &[u8]) -> Result<(i64, Vec<u8>), GameUnavailable> {
     let split = raw.windows(4).position(|w| w == b"\r\n\r\n");
     let (header, sep, body) = match split {
         Some(i) => (&raw[..i], true, &raw[i + 4..]),
@@ -201,7 +198,7 @@ pub fn _parse(raw: &[u8]) -> Result<(i64, Vec<u8>), GameUnavailable> {
     let bad_int = |text: &str| GameUnavailable(format!("invalid literal for int() with base 10: {}", base::str_repr(text)));
     let length = field("content-length");
     let body = if field("transfer-encoding").to_lowercase().contains("chunked") {
-        _dechunk(body).map_err(GameUnavailable)?
+        _dechunk(body)?
     } else if !length.is_empty() && length.chars().all(|c| c.is_ascii_digit() || matches!(c, '\u{b2}' | '\u{b3}' | '\u{b9}')) {
         let n = base_int(length, 10, false).ok_or_else(|| bad_int(length))?;
         slice(body, 0, n).to_vec()
@@ -212,12 +209,14 @@ pub fn _parse(raw: &[u8]) -> Result<(i64, Vec<u8>), GameUnavailable> {
     Ok((code, body))
 }
 
+/// The bridge mod's client: one connection a request, `Connection: close`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Client {
+    /// `http://host:port`, what every path is put after.
     pub base: String,
-    pub url: String,
-    pub timeout: f64,
-    pub _address: (String, u16), // (a socket of our own: localhost traffic never goes through a system proxy)
+    url: String,
+    timeout: f64,
+    _address: (String, u16), // (a socket of our own: localhost traffic never goes through a system proxy)
 }
 
 impl Default for Client {
@@ -227,6 +226,7 @@ impl Default for Client {
 }
 
 impl Client {
+    /// A client of the mod at `host:port`, giving up on a request after `timeout` seconds (0: never).
     pub fn new(host: &str, port: u16, timeout: f64) -> Self {
         let base = format!("http://{host}:{port}");
         Client { url: format!("{base}/api/v1/singleplayer"), base, timeout, _address: (host.to_string(), port) }
@@ -258,7 +258,7 @@ impl Client {
     }
 
     /// Send one request and read the whole answer: (status code, body).
-    pub fn _exchange(&self, url: &str, data: Option<&[u8]>) -> Result<(i64, Vec<u8>), GameUnavailable> {
+    fn _exchange(&self, url: &str, data: Option<&[u8]>) -> Result<(i64, Vec<u8>), GameUnavailable> {
         let (netloc, path) = urlsplit(url);
         let mut head = format!("{} {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nAccept: application/json\r\n", if data.is_none() { "GET" } else { "POST" }, path, netloc);
         if let Some(data) = data {
@@ -290,7 +290,9 @@ impl Client {
         _parse(&raw)
     }
 
-    pub fn _request(&self, url: &str, body: Option<&Value>) -> Result<Value, GameUnavailable> {
+    /// GET `url` (POST `body` as JSON when there is one): the answer as a JSON object (anything else under "value"), or a
+    /// refusal (HTTP 4xx/5xx) as `{"status": "error", "error": ...}`.
+    pub(crate) fn _request(&self, url: &str, body: Option<&Value>) -> Result<Value, GameUnavailable> {
         let data = body.map(|b| base::json_dumps(b).into_bytes());
         let (code, raw) = self._exchange(url, data.as_deref())?; // (also a status or chunk size that is not a number)
         if code >= 400 {
@@ -310,6 +312,7 @@ impl Client {
         }
     }
 
+    /// True if the mod answers at all.
     pub fn ping(&self) -> bool {
         self._request(&format!("{}/", self.base), None).is_ok()
     }
@@ -330,6 +333,7 @@ impl Client {
         Ok(None)
     }
 
+    /// The game's state as the mod shows it.
     pub fn state(&self) -> Result<Value, GameUnavailable> {
         self._request(&self.url, None)
     }
@@ -427,7 +431,7 @@ mod tests {
             let got = _dechunk(&unhex(case["body"].s()));
             match &case["error"] {
                 Value::Null => assert_eq!(got.as_ref().map(|b| hex(b)), Ok(case["out"].s().to_string()), "{case}"),
-                e => assert_eq!(got, Err(e.s().to_string()), "{case}"),
+                e => assert_eq!(got, Err(GameUnavailable(e.s().to_string())), "{case}"),
             }
         }
     }

@@ -77,14 +77,11 @@ fn test_every_event_of_the_game_has_a_rule_or_was_checked() {
 #[test]
 fn test_battleworn_dummy_is_fought_where_it_can_be_killed() {
     // 0 of 22 logged fights killed the 300 HP dummy (125 dealt on average): nothing was ever won.
-    let opts = [
-        ("Setting 3", "Fight a 300 HP dummy. Obtain a random Relic."),
-        ("Setting 2", "Fight a 150 HP dummy. Upgrade 2 random cards."),
-        ("Setting 1", "Fight a 75 HP dummy. Procure 1 random Potion."),
-    ];
+    let opts = [("Setting 3", "Fight a 300 HP dummy. Obtain a random Relic."), ("Setting 2", "Fight a 150 HP dummy. Upgrade 2 random cards."), ("Setting 1", "Fight a 75 HP dummy. Procure 1 random Potion.")];
     assert_eq!(pick("BATTLEWORN_DUMMY", &opts, Pick::default()), "Setting 1");
     let big = vec![json!({"name": "Bludgeon", "type": "Attack", "cost": "1", "description": "Deal 40 damage."}); 12];
-    assert_eq!(pick("BATTLEWORN_DUMMY", &opts, Pick { deck: big, ..Pick::default() }), "Setting 3"); // (120 a turn)
+    assert_eq!(pick("BATTLEWORN_DUMMY", &opts, Pick { deck: big, ..Pick::default() }), "Setting 3");
+    // (120 a turn)
 }
 
 #[test]
@@ -145,11 +142,7 @@ fn test_sunken_statue_s_sword_wants_five_elites() {
 
 #[test]
 fn test_wuppy_soaks_more_for_an_injury() {
-    let opts = [
-        ("Be Cautious", "Lose 2 HP. Obtain Wuppy with 30 HP."),
-        ("Help Immediately", "Add an Injury to your Deck. Obtain Wuppy with 60 HP."),
-        ("Ignore", "Procure a random potion."),
-    ];
+    let opts = [("Be Cautious", "Lose 2 HP. Obtain Wuppy with 30 HP."), ("Help Immediately", "Add an Injury to your Deck. Obtain Wuppy with 60 HP."), ("Ignore", "Procure a random potion.")];
     assert_eq!(pick("WUPPY_IN_TROUBLE", &opts, Pick::default()), "Help Immediately");
 }
 

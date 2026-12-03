@@ -1,0 +1,5 @@
+# The toolchain the crate is built and checked with (rustup reads this; a system Rust must be at least `rust-version`
+# in Cargo.toml). clippy and rustfmt are part of the checks: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]

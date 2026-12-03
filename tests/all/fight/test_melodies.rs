@@ -9,8 +9,8 @@ use sts2bot::fight::combat::{self, Plan, SimulateArgs};
 use sts2bot::fight::fool::turn;
 
 use super::{combat_state, ctx, pick, power, read_foes};
-use crate::fake_game::{card, with};
-use crate::helpers::{approx, enemy, DEFEND, STRIKE};
+use crate::support::fake_game::{card, with};
+use crate::support::helpers::{approx, enemy, DEFEND, STRIKE};
 
 fn IMPALED(n: i64) -> Value {
     power("IMPALED", n)
@@ -53,7 +53,7 @@ fn test_ki_verse_says_how_many_cards_it_plays_again() {
     assert_eq!(parse(&VERSE(0, true)).verse, 2);
     assert_eq!(parse(&STRIKE(0)).verse, 0);
     assert_eq!(parse(&VERSE(0, false)).melody, ["KI"]); // (a Ki card itself)
-    // v0.114's wording (read as nothing until 2026-11-28, so Ki Verse was a blank card to the planner)
+                                                        // v0.114's wording (read as nothing until 2026-11-28, so Ki Verse was a blank card to the planner)
     for (text, n) in [("The next “Wah” or “Cho” card you play this turn is played an additional time.", 1), ("The next 2 “Wah” or “Cho” cards you play this turn are played an additional time.", 2)] {
         assert_eq!(parse(&card(0, "KI_VERSE", "Ki Verse", "Skill", 1, text, "None")).verse, n);
     }
@@ -76,8 +76,8 @@ fn test_the_powers_are_read_off_us_and_yah_goes_once_an_arrow_is_out() {
 fn test_song_path_blocks_on_the_first_cho_card_of_the_turn() {
     let (cho, hit) = (parse(&CHO(0)), read_foes(&[enemy!("A", 300, attack = 20)]));
     let song = SimulateArgs { fool: Some((5, 0, 0, 0, 0)), ..KW() };
-    assert_eq!(combat::simulate(&[cho.clone()], &hit, KW()).unwrap().lost, 14);
-    assert_eq!(combat::simulate(&[cho.clone()], &hit, &song).unwrap().lost, 9);
+    assert_eq!(combat::simulate(std::slice::from_ref(&cho), &hit, KW()).unwrap().lost, 14);
+    assert_eq!(combat::simulate(std::slice::from_ref(&cho), &hit, &song).unwrap().lost, 9);
     assert_eq!(combat::simulate(&[cho.clone(), parse(&CHO(1))], &hit, &song).unwrap().lost, 3); // (once a turn)
     assert_eq!(combat::simulate(&[cho], &hit, SimulateArgs { tune: tune(&["CHO"]), ..song.clone() }).unwrap().lost, 14);
 }
@@ -115,9 +115,10 @@ fn test_a_waiting_ki_verse_plays_the_next_melody_card_twice() {
     // Ki Jab (7) into an enemy on 14 that is about to hit for 10: a kill only when it is played twice.
     let (hit, ki) = (read_foes(&[enemy!("A", 14, attack = 10)]), parse(&KI(0)));
     let verse = SimulateArgs { fool: Some((0, 0, 0, 1, 0)), ..KW() };
-    assert_eq!(combat::simulate(&[ki.clone()], &hit, KW()).unwrap().lost, 10);
+    assert_eq!(combat::simulate(std::slice::from_ref(&ki), &hit, KW()).unwrap().lost, 10);
     assert_eq!(combat::simulate(&[ki], &hit, &verse).unwrap().lost, 0);
-    assert_eq!(combat::simulate(&[parse(&STRIKE(1))], &read_foes(&[enemy!("A", 12, attack = 10)]), &verse).unwrap().lost, 10); // (not a Strike)
+    assert_eq!(combat::simulate(&[parse(&STRIKE(1))], &read_foes(&[enemy!("A", 12, attack = 10)]), &verse).unwrap().lost, 10);
+    // (not a Strike)
 }
 
 #[test]
@@ -152,7 +153,7 @@ fn test_the_death_of_the_enemy_holding_the_arrow_counts_and_only_once_a_turn() {
 
 #[test]
 fn test_the_bot_notes_an_arrow_coming_out_this_turn() {
-    let mut bot = crate::helpers::make_bot_none();
+    let mut bot = crate::support::helpers::make_bot_none();
     bot._combat(&combat_state!([STRIKE(0), STRIKE(1)], [enemy!("A", 300, attack = 5, status = [IMPALED(1)])], energy = 2));
     assert!(!bot._dislodged);
     let out = combat_state!([STRIKE(1)], [enemy!("A", 294, attack = 5)], energy = 1);

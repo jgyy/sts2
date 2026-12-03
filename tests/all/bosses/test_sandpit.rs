@@ -1,12 +1,12 @@
 //! The Insatiable's Sandpit is priced by the rounds the fight still needs (src/fight/sandpit.rs).
 
 use serde_json::{json, Value};
-use sts2bot::fight::sandpit;
 use sts2bot::base::JsonExt;
+use sts2bot::fight::bosses::sandpit;
 
-use crate::fake_game::{card, with};
 use crate::fight::{combat_state, play_turn, power};
-use crate::helpers::{enemy, STRIKE};
+use crate::support::fake_game::{card, with};
+use crate::support::helpers::{enemy, STRIKE};
 
 /// (the original's default: cost 1.)
 fn ESCAPE(i: i64, cost: i64) -> Value {
@@ -49,7 +49,7 @@ fn test_margin_is_worth_nothing_past_the_end_of_the_fight() {
     // The boss on 15 after this turn and dying at 35 a round: nothing is asked of a margin of 3.
     assert_eq!(price(3, 15, 300, 9), 0.0);
     assert!(price(2, 15, 300, 9) > 25.0); // ... but 2 still needs that kill
-    // The same margin with most of the fight to come is a risk, and less of one for every point more.
+                                          // The same margin with most of the fight to come is a risk, and less of one for every point more.
     let early: Vec<f64> = [2, 3, 4, 5, 6].iter().map(|&left| price(left, 280, 40, 2)).collect();
     let mut falling = early.clone();
     falling.sort_by(|a, b| b.partial_cmp(a).unwrap());
@@ -73,5 +73,6 @@ fn test_two_escapes_are_banked_while_the_fight_is_long() {
 fn test_no_escape_is_bought_for_a_fight_that_is_over() {
     // Round 9, the boss on 30 of 321, Sandpit 3: two Strikes leave it on 18 and a margin that outlasts it. An Escape for both energy is damage not dealt: six fights were lost on our HP with the boss on 13 to 49 and 3 to 5 on the Sandpit.
     assert_eq!(sorted(plays(vec![ESCAPE(0, 2), STRIKE(2), STRIKE(3)], 30, 3, 9, 2)), [2, 3]);
-    assert_eq!(plays(vec![ESCAPE(0, 2), STRIKE(2), STRIKE(3)], 30, 1, 9, 2), [0]); // ... with the Sandpit on 1, the Escape or the pit
+    assert_eq!(plays(vec![ESCAPE(0, 2), STRIKE(2), STRIKE(3)], 30, 1, 9, 2), [0]);
+    // ... with the Sandpit on 1, the Escape or the pit
 }

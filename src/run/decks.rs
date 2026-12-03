@@ -6,17 +6,22 @@ use std::collections::HashSet;
 use serde_json::{json, Value};
 
 use super::crowd;
+use crate::base::{self, fmax, fmin, JsonExt};
 use crate::cards::{_card_key, deck_value, is_basic, parse as _parse};
 use crate::learn::knob;
-use crate::base::{self, fmax, fmin, JsonExt};
 
 crate::tunables! {
-    pub SKIP_THRESHOLD: f64 = 3.0; // card rewards scoring below this are skipped
-    pub FEED_KEEP: f64 = 0.3; // of a payoff's worth kept with nothing yet to feed it (one may come later)
+    /// Card rewards scoring below this are skipped (the bar `reward_bar` raises as the deck grows).
+    pub SKIP_THRESHOLD: f64 = 3.0;
+    /// Share of a payoff's worth kept with nothing yet to feed it (one may come later).
+    pub FEED_KEEP: f64 = 0.3;
 }
-pub const BIG_DECK: i64 = 24;
-pub const SHOT_SPARE: f64 = 0.5; // each Shot beyond the Arrows keeps this share of the one before it (a Shot needs our Arrow back: about one a turn)
-pub const STARS_AT_START: f64 = 1.0; // Stars a cycle of the deck from the Regent's starting relic (3 a fight, once; a boss fight cycles two or three times)
+/// From this many cards a deck is big: the reward bar is at its highest, and shop cards need more.
+pub(crate) const BIG_DECK: i64 = 24;
+/// Each Shot beyond the Arrows keeps this share of the one before it (a Shot needs our Arrow back: about one a turn).
+const SHOT_SPARE: f64 = 0.5;
+/// Stars a cycle of the deck from the Regent's starting relic (3 a fight, once; a boss fight cycles two or three times).
+const STARS_AT_START: f64 = 1.0;
 
 /// `str(card.get("description") or "")`.
 fn _text(card: &Value) -> String {
@@ -29,7 +34,7 @@ fn _is_power(card: &Value) -> bool {
 }
 
 /// (Stars the card needs, Stars it gives) each time it is played.
-pub fn _stars(card: &Value) -> (i64, i64) {
+fn _stars(card: &Value) -> (i64, i64) {
     let info = _parse(card);
     let need = if info.star_cost < 0 { 2 } else { info.star_cost };
     let text = _text(card);
@@ -45,22 +50,18 @@ pub fn _stars(card: &Value) -> (i64, i64) {
 }
 
 /// Damage an energy a deck's cards should average before damage stops being what it is short of (act -> damage; a starter deck does 3).
-pub const PUNCH_FLOOR: [(i64, f64); 3] = [(1, 5.5), (2, 5.5), (3, 6.0)];
+const PUNCH_FLOOR: [(i64, f64); 3] = [(1, 5.5), (2, 5.5), (3, 6.0)];
 
 /// Damage a card does for an energy, counting what stands in for damage (Doom, Poison, Shivs, orbs).
-pub fn _punch(card: &Value) -> f64 {
+pub(crate) fn _punch(card: &Value) -> f64 {
     let i = _parse(card);
     let x = if i.is_x() { 2 } else { 1 };
-    let dealt = i.total_damage() as f64 * (if i.aoe { 1.4 } else { 1.0 }) * x as f64
-        + 0.8 * i.doom as f64
-        + (if i.poison_needs { 1.5 } else { 3.0 }) * i.poison as f64
-        + 4.0 * i.shivs as f64
-        + i.enemy_hp_loss as f64
-        + 6.0 * i.channel.len() as f64;
+    let dealt = i.total_damage() as f64 * (if i.aoe { 1.4 } else { 1.0 }) * x as f64 + 0.8 * i.doom as f64 + (if i.poison_needs { 1.5 } else { 3.0 }) * i.poison as f64 + 4.0 * i.shivs as f64 + i.enemy_hp_loss as f64 + 6.0 * i.channel.len() as f64;
     dealt / (if i.is_x() { 2 } else { i.cost }).max(1) as f64
 }
 
-pub const ATTACK_TAPER: f64 = 3.0; // cards over which the lean to attacks lets go once the deck has its share of them
+/// Cards over which the lean to attacks lets go once the deck has its share of them.
+const ATTACK_TAPER: f64 = 3.0;
 
 /// `is_basic(c) or is_basic({"name": str(c.get("name") or "").rstrip("+")})`: a Strike or a Defend, upgraded or not.
 fn _plain(c: &Value) -> bool {
@@ -94,23 +95,25 @@ pub fn with_hitters_hook(f: impl Fn(&[Value]) -> i64 + 'static) -> HittersGuard 
     HittersGuard(HITTERS.with(|h| h.borrow_mut().replace(std::rc::Rc::new(f))))
 }
 
-pub const BLOCK_ROOM: i64 = 2; // Block cards a deck of up to 23 takes at the full lean (learn::CHOICES["block_want"]); half for the next, none after
-pub const ENERGY_POWER: f64 = 4.0; // a Power that gives energy every turn, a turn's first energy (on the Knowledge Demon model worth more than any attack)
-pub const STRENGTH_TOLL: f64 = 0.65; // of that lost to "Lose 2 Strength" in a deck whose every hit takes Strength (Friendship: +6-8 points there)
-pub const _ICONS: &str = r"((?:\[[a-z_]*energy_icon\.png\]\s*)+)";
+/// Block cards a deck of up to 23 takes at the full lean (learn::CHOICES\["block_want"\]); half for the next, none after.
+const BLOCK_ROOM: i64 = 2;
+/// A Power that gives energy every turn, a turn's first energy (on the Knowledge Demon model worth more than any attack).
+pub const ENERGY_POWER: f64 = 4.0;
+/// Share of that lost to "Lose 2 Strength" in a deck whose every hit takes Strength (Friendship: +6-8 points there).
+const STRENGTH_TOLL: f64 = 0.65;
 
 /// The patterns of `_TURN_ENERGY`, in its order; the rate of each is worked out in `turn_energy`.
-pub fn _TURN_ENERGY() -> [&'static regex::Regex; 4] {
+fn _TURN_ENERGY() -> [&'static regex::Regex; 4] {
     [
-        crate::re!(r"(?i)at the start of (?:your|each) turn, gain ((?:\[[a-z_]*energy_icon\.png\]\s*)+)"), // Demesne
-        crate::re!(r"(?i)gain ((?:\[[a-z_]*energy_icon\.png\]\s*)+)at the start of (?:your|each) turn"),   // Pyre, Friendship
+        crate::re!(r"(?i)at the start of (?:your|each) turn, gain ((?:\[[a-z_]*energy_icon\.png\]\s*)+)"),                  // Demesne
+        crate::re!(r"(?i)gain ((?:\[[a-z_]*energy_icon\.png\]\s*)+)at the start of (?:your|each) turn"),                    // Pyre, Friendship
         crate::re!(r"(?i)every (\d+)\s*\[[a-z_]*energy_icon\.png\] you spend, gain ((?:\[[a-z_]*energy_icon\.png\]\s*)+)"), // Orbit, on 3 a turn
-        crate::re!(r"(?i)every (\d+) cards you draw, gain ((?:\[[a-z_]*energy_icon\.png\]\s*)+)"),         // Automation
+        crate::re!(r"(?i)every (\d+) cards you draw, gain ((?:\[[a-z_]*energy_icon\.png\]\s*)+)"),                          // Automation
     ]
 }
 
 /// The other way: a Power that takes energy away every turn (the first game's Fasting); each copy held makes the next dearer.
-pub fn _ENERGY_LOSS() -> &'static regex::Regex {
+fn _ENERGY_LOSS() -> &'static regex::Regex {
     crate::re!(r"(?i)(?:gain\s+(\d+)\s+less\s+energy|lose\s+(\d+)\s+energy)\s+at\s+the\s+start\s+of\s+(?:your|each)\s+turn")
 }
 
@@ -120,7 +123,7 @@ fn _digits(text: &str) -> i64 {
 }
 
 /// Energy a turn that a Power takes away once it is in play (0 for anything else).
-pub fn energy_loss(card: &Value) -> i64 {
+fn energy_loss(card: &Value) -> i64 {
     if !_is_power(card) {
         return 0;
     }
@@ -150,10 +153,14 @@ pub fn turn_energy(card: &Value) -> f64 {
     0.0
 }
 
-pub const SCALE_POWER: f64 = 12.0; // a Power that adds damage every turn (Countdown, Lethality, Reaper Form), for as much again as a deck deals a turn
+/// A Power that adds damage every turn (Countdown, Lethality, Reaper Form), for as much again as a deck deals a turn.
+pub(crate) const SCALE_POWER: f64 = 12.0;
+/// The most such a Power adds to a card's worth.
 pub const SCALE_CAP: f64 = 8.0;
-pub const TURN_DAMAGE: f64 = 30.0; // what a deck deals a round at the act 2 boss (fightlog.rs bosspace: under 30 a round 25% won, 35+ 70%)
-pub const PLAYS_A_TURN: f64 = 4.0; // cards played a turn, for what a Power adds to every play of a kind
+/// What a deck deals a round at the act 2 boss (fightlog.rs bosspace: under 30 a round 25% won, 35+ 70%).
+const TURN_DAMAGE: f64 = 30.0;
+/// Cards played a turn, for what a Power adds to every play of a kind.
+const PLAYS_A_TURN: f64 = 4.0;
 
 /// Damage (Doom counted) a Power adds every turn against one enemy once it is in play (0 for anything else).
 pub fn turn_damage(card: &Value, deck: &[Value]) -> f64 {
@@ -188,24 +195,31 @@ pub fn turn_damage(card: &Value, deck: &[Value]) -> f64 {
 }
 
 // The Fool's Sadness stays in the hand all fight (fight/fool/sadness.rs): what a deck's makers put there a cycle, Ennui a turn.
-pub const SAD_ROOM: i64 = 3; // Sadness a cycle of the deck that a hand of 5 still has room for
-pub const SAD_ENNUI: i64 = 4; // Ennui's share of that: one a turn, all fight
-pub const SAD_JOY: i64 = 2; // Sadness each Joy maker (Punch of Joy, Ecstasy) takes off the count
-pub const SAD_PRICE: f64 = 1.0; // rating points a maker loses for each Sadness over the room, and at most
-pub const SAD_MOST: f64 = 4.0;
+/// Sadness a cycle of the deck that a hand of 5 still has room for.
+const SAD_ROOM: i64 = 3;
+/// Ennui's share of that: one a turn, all fight.
+const SAD_ENNUI: i64 = 4;
+/// Sadness each Joy maker (Punch of Joy, Ecstasy) takes off the count.
+const SAD_JOY: i64 = 2;
+/// Rating points a maker loses for each Sadness over the room ...
+const SAD_PRICE: f64 = 1.0;
+/// ... and at most.
+const SAD_MOST: f64 = 4.0;
 
 /// Sadness a card puts in the hand over a cycle of the deck (Ennui: SAD_ENNUI).
-pub fn sadness_made(card: &Value) -> i64 {
+fn sadness_made(card: &Value) -> i64 {
     let info = _parse(card);
     info.sadness.max(0) + if matches!(info.sad_turn, Some((n, _)) if n > 0) { SAD_ENNUI } else { 0 }
 }
 
-pub fn makes_joy(card: &Value) -> bool {
+/// Whether a card turns Sadness into Joy.
+fn makes_joy(card: &Value) -> bool {
     let info = _parse(card);
     info.sadness < 0 || matches!(info.sad_turn, Some((n, _)) if n < 0)
 }
 
-pub const TIMES_UP_KEYS: [&str; 2] = ["TIMES_UP", "TIME_S_UP"]; // "Deal damage equal to the enemy's Doom" (the key is spelt both ways)
+/// Time's Up, "Deal damage equal to the enemy's Doom" (the key is spelt both ways).
+const TIMES_UP_KEYS: [&str; 2] = ["TIMES_UP", "TIME_S_UP"];
 
 /// Whether a card puts Doom on an enemy (Neurosurge's 3 on the Necrobinder herself does not count).
 pub fn makes_doom(card: &Value) -> bool {
@@ -219,10 +233,10 @@ pub fn makes_doom(card: &Value) -> bool {
 
 // Cards that pay off only on what other cards make, and do nothing else: what feeds each kind, and what pays off on it.
 /// The kinds of `_FEEDS` and `_PAYS`, in the tables' order.
-pub const KINDS: [&str; 4] = ["poison", "shiv", "soul", "exhaust"];
+const KINDS: [&str; 4] = ["poison", "shiv", "soul", "exhaust"];
 
 /// `_FEEDS[what].search(text)`.
-pub fn _FEEDS(what: &str, text: &str) -> bool {
+fn _FEEDS(what: &str, text: &str) -> bool {
     match what {
         "poison" => crate::re!(r"(?i)apply (?:\d+|x) poison").is_match(text),
         "shiv" => crate::re!(r"(?i)add (?:\d+|x|an?) (?:inky )?shivs?\b").is_match(text),
@@ -233,7 +247,7 @@ pub fn _FEEDS(what: &str, text: &str) -> bool {
 }
 
 /// `_PAYS[what].search(text)`.
-pub fn _PAYS(what: &str, text: &str) -> bool {
+fn _PAYS(what: &str, text: &str) -> bool {
     match what {
         "poison" => crate::re!(r"(?i)\bpoison\b").is_match(text),
         "shiv" => crate::re!(r"(?i)\bshivs?\b").is_match(text),
@@ -243,13 +257,16 @@ pub fn _PAYS(what: &str, text: &str) -> bool {
     }
 }
 
-pub const FEED_FULL: f64 = 2.0; // feeding cards a payoff needs to be worth its rating (a Power that feeds it every turn counts twice)
-// (FEED_KEEP, which a test turns off, is with the tunables at the top.)
-pub const FEED_LEAN: f64 = 1.0; // rating points for a feeding card, for each payoff held, while the deck has less than FEED_FULL of them
-pub const FEED_LEAN_MOST: f64 = 2.0;
+/// Feeding cards a payoff needs to be worth its rating (a Power that feeds it every turn counts twice). (FEED_KEEP, which a
+/// test turns off, is with the tunables at the top.)
+const FEED_FULL: f64 = 2.0;
+/// Rating points for a feeding card, for each payoff held, while the deck has less than FEED_FULL of them ...
+const FEED_LEAN: f64 = 1.0;
+/// ... and at most.
+const FEED_LEAN_MOST: f64 = 2.0;
 
 /// How much a card feeds payoffs of `what` (0: not at all; a Power that does it every turn counts 2).
-pub fn feeds(card: &Value, what: &str) -> f64 {
+fn feeds(card: &Value, what: &str) -> f64 {
     let text = _text(card);
     if !_FEEDS(what, &text) || (what == "exhaust" && _PAYS("exhaust", &text)) {
         return 0.0;
@@ -366,13 +383,15 @@ pub fn deck_fit(card: &Value, deck: &[Value], act: Option<i64>, energy: i64) -> 
         let over = deck.iter().map(sadness_made).sum::<i64>() + made - SAD_ROOM - SAD_JOY * deck.iter().filter(|c| makes_joy(c)).count() as i64;
         fit -= fmin(SAD_MOST, SAD_PRICE * made.min(over.max(0)) as f64);
     } else if makes_joy(card) {
-        fit += fmin(2.0, 0.5 * deck.iter().map(sadness_made).sum::<i64>() as f64); // (a deck with nothing to turn into Joy: none)
+        fit += fmin(2.0, 0.5 * deck.iter().map(sadness_made).sum::<i64>() as f64);
+        // (a deck with nothing to turn into Joy: none)
     }
     let key = _card_key(card);
     let copies = deck.iter().filter(|c| _card_key(c) == key).count() as i64;
     fit -= 0.6 * copies as f64;
     if copies == 0 && !dear {
-        fit += crowd::partner(&key, &deck.iter().map(_card_key).collect::<HashSet<String>>()); // cards other players win with together
+        fit += crowd::partner(&key, &deck.iter().map(_card_key).collect::<HashSet<String>>());
+        // cards other players win with together
     }
     if key == "FRIENDSHIP" && copies != 0 {
         fit -= 2.5; // the planner leaves a second one in the hand (2 more Strength for energy it has no cards for)
@@ -397,7 +416,7 @@ pub fn deck_fit(card: &Value, deck: &[Value], act: Option<i64>, energy: i64) -> 
 }
 
 /// What a card reward has to be worth to be taken. (`act`: None for anything that is not an int.)
-pub fn reward_bar(deck_size: i64, act: Option<i64>) -> f64 {
+pub(crate) fn reward_bar(deck_size: i64, act: Option<i64>) -> f64 {
     // Pickier as the deck grows (a mediocre card makes the good ones show up less often), half as much in acts 2 and 3 (damage is needed there).
     let mut growth = if deck_size < 16 {
         0.0
@@ -483,18 +502,7 @@ pub(crate) mod tests {
         for (case, want) in cards.iter().zip(per_card) {
             let _game = games::playing(case["g"].as_str().unwrap());
             let c = &case["card"];
-            let got = json!([
-                [_stars(c).0, _stars(c).1],
-                _punch(c),
-                energy_loss(c),
-                turn_energy(c),
-                sadness_made(c),
-                makes_joy(c),
-                makes_doom(c),
-                pays_off(c),
-                _blocks(c),
-                KINDS.iter().map(|w| feeds(c, w)).collect::<Vec<_>>()
-            ]);
+            let got = json!([[_stars(c).0, _stars(c).1], _punch(c), energy_loss(c), turn_energy(c), sadness_made(c), makes_joy(c), makes_doom(c), pays_off(c), _blocks(c), KINDS.iter().map(|w| feeds(c, w)).collect::<Vec<_>>()]);
             assert!(same(&got, want), "{}: {got}, the original {want}", base::json_dumps(c));
             checked += 13;
         }

@@ -1,0 +1,130 @@
+//! The move patterns and monster memory against tests/golden/sim_monsters.json (recorded from the original), and hooks reaching the fight.
+
+use super::*;
+use crate::base::JsonExt;
+use serde_json::{json, Value};
+
+struct Scene {
+    foes: Vec<Foe<Scene>>,
+    rng: Random,
+    calls: i64,
+}
+
+impl FightLike for Scene {
+    fn with_foe<R>(&mut self, i: usize, body: impl FnOnce(&mut Foe<Self>, &mut Random) -> R) -> R {
+        body(&mut self.foes[i], &mut self.rng)
+    }
+}
+
+fn names(v: &Value) -> Vec<&str> {
+    v.list().iter().map(|n| n.s()).collect()
+}
+
+/// A pattern from its description in the golden file: ["cycle", names, start] | ["opening", names, then] |
+/// ["weighted", [[move, weight] ...], [[move, most] ...]] | ["inline", ...] (the helper built anew at every call).
+fn pattern_of(v: &Value) -> Pattern<Scene> {
+    match v[0].s() {
+        "cycle" => cycle(&names(&v[1]), v[2].as_i64().unwrap()),
+        "opening" => opening(&names(&v[1]), pattern_of(&v[2])),
+        "weighted" => {
+            let weights: Vec<(&str, f64)> = v[1].list().iter().map(|w| (w[0].s(), w[1].as_f64().unwrap())).collect();
+            let most: Vec<(&str, i64)> = v[2].list().iter().map(|w| (w[0].s(), w[1].as_i64().unwrap())).collect();
+            weighted(&weights, &most)
+        }
+        "inline" => {
+            let inner = v[1].clone();
+            Rc::new(move |f: &mut Scene, i| pattern_of(&inner)(f, i))
+        }
+        "counter" => Rc::new(|f: &mut Scene, i| f.with_foe(i, |foe, _| if counter(foe, "i", 0) % 4 == 3 { "blast" } else { "charge" }.to_string())),
+        other => panic!("{other}"),
+    }
+}
+
+fn spec_of(v: &Value) -> Rc<Spec<Scene>> {
+    let moves = v["moves"].list().iter().map(|m| (m[0].s().to_string(), Move::new(m[1].as_i64().unwrap(), m[2].as_i64().unwrap(), m[3].as_i64().unwrap(), vec![], m[4].s())));
+    let mut spec = Spec::new(v["key"].s(), v["name"].s(), (v["hp"][0].as_i64().unwrap(), v["hp"][1].as_i64().unwrap()), moves, pattern_of(&v["pattern"]));
+    spec.powers = v["powers"].entries().map(|(k, n)| (k.clone(), n.as_i64().unwrap())).collect();
+    spec.block = v["block"].as_i64().unwrap();
+    spec.minion = v["minion"].as_bool().unwrap();
+    Rc::new(spec)
+}
+
+#[test]
+fn golden() {
+    let g: Value = serde_json::from_str(include_str!("../../../tests/golden/sim_monsters.json")).unwrap();
+    let mut checked = 0;
+    for case in g["patterns"].list() {
+        let spec = spec_of(&case["spec"]);
+        for run in case["runs"].list() {
+            let mut scene = Scene { foes: vec![Foe::new(&spec, 0, 30, 1.0), Foe::new(&spec, 1, 30, 1.0)], rng: Random::new(run["seed"].as_i64().unwrap() as i128), calls: 0 };
+            let mut got = Vec::new();
+            for _ in 0..run["moves"].list().len() {
+                choose(&mut scene, 1);
+                let foe = &mut scene.foes[1];
+                foe.history.push(foe.move_name.clone());
+                got.push(foe.move_name.clone());
+            }
+            assert_eq!(json!(got), run["moves"], "{} seed {}", case["spec"]["pattern"], run["seed"]);
+            assert_eq!(scene.rng.random(), run["next"].as_f64().unwrap(), "{} seed {}", case["spec"]["pattern"], run["seed"]);
+            assert!(scene.foes[0].history.is_empty() && scene.foes[0].mem == Mem::default());
+            checked += got.len() + 1;
+        }
+    }
+    for case in g["foes"].list() {
+        let spec = spec_of(&case["spec"]);
+        let mut foe = Foe::new(&spec, case["n"].as_i64().unwrap(), case["hp"].as_i64().unwrap(), case["mult"].as_f64().unwrap());
+        let powers: serde_json::Map<String, Value> = foe.powers.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
+        let seen = json!([foe.key, foe.name, foe.eid, foe.max_hp, foe.hp, foe.block, powers, foe.minion, foe.alive()]);
+        assert_eq!(seen, case["made"], "{case}");
+        for step in case["moves"].list() {
+            foe.move_name = step[0].s().to_string();
+            let m = foe.r#move();
+            assert_eq!(json!([foe.move_name, m.dmg, m.hits, m.block, m.kind]), step[1], "{case}");
+            foe.stun();
+            assert_eq!(foe.move_name, step[2].s(), "{case}");
+            checked += 2;
+        }
+        foe.history = names(&case["history"]).iter().map(|s| s.to_string()).collect();
+        for (n, want) in case["last"].list().iter().enumerate() {
+            assert_eq!(json!(foe.last(n)), *want, "last {n} {case}");
+            checked += 1;
+        }
+        for row in case["runs"].list() {
+            assert_eq!(_run_length(&foe.history, row[0].s()), row[1].as_i64().unwrap(), "{case}");
+            checked += 1;
+        }
+        foe.gone = true;
+        assert!(!foe.alive());
+        checked += 1;
+    }
+    assert!(checked > 3000, "{checked} golden cases");
+}
+
+#[test]
+fn hooks_and_calls_reach_the_fight() {
+    let mut spec: Spec<Scene> = Spec::new("X", "X", (5, 5), [("hit".to_string(), Move { dmg: 3, fx: vec![Fx::n("str", 2), Fx::call(|f: &mut Scene, _| f.calls += 10)], ..Move::default() })], cycle(&["hit"], 0));
+    spec.hooks.insert(
+        "hit".into(),
+        Rc::new(|f: &mut Scene, i, amount, attack| {
+            f.calls += amount;
+            f.foes[i].mem.add("taken", amount);
+            attack
+        }),
+    );
+    let spec = Rc::new(spec);
+    let mut scene = Scene { foes: vec![Foe::new(&spec, 0, 5, 1.0)], rng: Random::new(1), calls: 0 };
+    let hook = scene.foes[0].spec.hook("hit").unwrap();
+    assert!(hook(&mut scene, 0, 4, true));
+    assert!(scene.foes[0].spec.hook("death").is_none());
+    let m = scene.foes[0].r#move();
+    assert_eq!((m.fx[0].word.as_str(), m.fx[0].int(0), m.fx[0].str(0)), ("str", 2, None));
+    m.fx[1].fun(0).unwrap()(&mut scene, 0);
+    assert_eq!((scene.calls, scene.foes[0].mem.get("taken", 0), scene.foes[0].move_name.as_str()), (14, 4, "hit"));
+    assert_eq!(*m, Move { dmg: 3, fx: m.fx.clone(), ..Move::default() });
+    assert_eq!(*spec, (*spec).clone());
+    let mem = &mut scene.foes[0].mem;
+    assert_eq!((mem.pop("taken", 0), mem.pop("taken", 7), mem.setdefault("m", 3), mem.setdefault("m", 5), mem.truthy("m"), mem.has("x")), (4, 7, 3, 3, true, false));
+    mem.set_str("force", "STUN");
+    assert_eq!((mem.get_str("force"), mem.get_str("state")), (Some("STUN"), None));
+    assert_eq!((mem.pop_str("force"), mem.pop_str("force")), (Some("STUN".to_string()), None));
+}

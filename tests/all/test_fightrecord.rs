@@ -1,8 +1,10 @@
+//! The fight record (fights.jsonl): a record for each fight, as it began and as it ended.
+
 use serde_json::{json, Value};
 use sts2bot::fight::bossfight::BossWatch;
 use sts2bot::fightrecord::FightWatch;
 
-use crate::fake_game::with;
+use crate::support::fake_game::with;
 
 /// `fight_state(foes, round_no, hp=70, kind="monster", act=2, floor=20, **player)`: the keywords on the player as a dict.
 fn fight_state(foes: &[&str], round_no: i64, hp: i64, kind: &str, act: i64, floor: i64, player: Value) -> Value {

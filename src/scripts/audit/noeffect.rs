@@ -8,6 +8,7 @@
 //! the share of its plays that did so: often a card the parser misreads, which the planner scans cannot see. Status cards
 //! played to be rid of them, and energy spent at once, are expected on the list.
 
+use anyhow::{anyhow, Result};
 use indexmap::IndexMap;
 
 use crate::scripts::fightlog::{io_error, read_text, state_home, upto};
@@ -15,7 +16,7 @@ use crate::scripts::modelfight::{exit_code, out};
 use crate::{base, re};
 
 /// (our side, the enemies, the cards in hand) of a `combat r` line.
-pub fn split(s: &str) -> (String, String, Vec<String>) {
+fn split(s: &str) -> (String, String, Vec<String>) {
     let parts: Vec<&str> = s.split(" | ").collect();
     let hand = if parts[parts.len() - 1].starts_with("hand") { parts[parts.len() - 1] } else { "" };
     let foes = if !hand.is_empty() { parts[1..parts.len() - 1].join(" | ") } else { parts[1..].join(" | ") };
@@ -23,9 +24,9 @@ pub fn split(s: &str) -> (String, String, Vec<String>) {
 }
 
 /// card -> [plays, plays that changed nothing, examples]
-pub type Stats = IndexMap<String, (i64, i64, Vec<String>)>;
+type Stats = IndexMap<String, (i64, i64, Vec<String>)>;
 
-pub fn scan(since: &str) -> Result<Stats, String> {
+fn scan(since: &str) -> Result<Stats> {
     let mut stats: Stats = IndexMap::new();
     let dir = state_home();
     let shown = dir.to_string_lossy().into_owned();
@@ -58,7 +59,7 @@ pub fn scan(since: &str) -> Result<Stats, String> {
                 continue;
             }
             if let Some(m) = re!(r"DEBUG combat r(\d+) (.*)$").captures(line) {
-                last = Some((m[1].parse().map_err(|_| format!("ValueError: invalid literal for int() with base 10: '{}'", &m[1]))?, m[2].to_string(), upto(line, 19).to_string()));
+                last = Some((m[1].parse().map_err(|_| anyhow!("ValueError: invalid literal for int() with base 10: '{}'", &m[1]))?, m[2].to_string(), upto(line, 19).to_string()));
                 continue;
             }
             if !line.contains("->") || !["play_card", "end_turn", "use_potion"].iter().any(|k| line.contains(k)) {
@@ -90,7 +91,7 @@ pub fn scan(since: &str) -> Result<Stats, String> {
     Ok(stats)
 }
 
-fn script(args: &[String]) -> Result<(), String> {
+fn script(args: &[String]) -> Result<()> {
     let stats = scan(args.first().map_or("", String::as_str))?;
     let mut rows: Vec<(&String, i64, i64, &Vec<String>)> = stats.iter().filter(|(_, (a, b, _))| *b >= 2 && *b as f64 / *a as f64 >= 0.25).map(|(n, (a, b, ex))| (n, *a, *b, ex)).collect();
     rows.sort_by_key(|r| -r.2);
@@ -103,15 +104,16 @@ fn script(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub fn main(args: Vec<String>) -> i32 {
+/// `scripts audit/noeffect ARGS...`: 0, or 1 with the error on stderr.
+pub(crate) fn main(args: Vec<String>) -> i32 {
     exit_code(script(&args))
 }
 
 #[cfg(test)]
 mod tests {
+    use super::main;
     use crate::scripts::fightlog::tests::state;
     use crate::scripts::modelfight::golden;
-    use super::main;
 
     #[test]
     fn as_recorded() {

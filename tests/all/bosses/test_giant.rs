@@ -1,11 +1,12 @@
 //! The Waterfall Giant (act 1 boss): beaten, it deals its Steam Eruption at the end of our next turn (src/fight/eruption.rs).
 
 use serde_json::{json, Value};
-use sts2bot::fight::{battle, eruption};
+use sts2bot::fight::battle;
+use sts2bot::fight::bosses::eruption;
 
-use crate::fake_game::{card, with};
 use crate::fight::{combat_state, play_turn, power, worth};
-use crate::helpers::{enemy, DEFEND, STRIKE};
+use crate::support::fake_game::{card, with};
+use crate::support::helpers::{enemy, DEFEND, STRIKE};
 
 fn BLUR(i: i64) -> Value {
     card(i, "BLUR", "Blur", "Skill", 1, "Gain 5 Block. Block is not removed at the start of your next turn.", "Self")

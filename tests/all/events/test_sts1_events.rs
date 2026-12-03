@@ -88,7 +88,8 @@ fn test_the_woman_in_blue_fills_the_belt() {
     let opts = [("Buy 1 Potion", "20 Gold."), ("Buy 2 Potions", "30 Gold."), ("Buy 3 Potions", "40 Gold."), ("Leave", "")];
     assert_eq!(pick("THE_WOMAN_IN_BLUE", &opts, Pick::default()), "Buy 3 Potions");
     let full = vec![json!({"name": "Fire Potion"}), json!({"name": "Block Potion"})];
-    assert_eq!(pick("THE_WOMAN_IN_BLUE", &opts, Pick { potions: full, ..Pick::default() }), "Buy 1 Potion"); // (one free slot)
+    assert_eq!(pick("THE_WOMAN_IN_BLUE", &opts, Pick { potions: full, ..Pick::default() }), "Buy 1 Potion");
+    // (one free slot)
 }
 
 #[test]
@@ -129,9 +130,6 @@ fn test_neow_s_boss_relic_over_small_gifts() {
     let opts = [("", "Max HP +7"), ("", "Lose your starting Relic Obtain a random boss Relic")];
     assert_eq!(pick("NEOW_EVENT", &opts, Pick { floor: 0, ..Pick::default() }), "");
     let ctx = events::context(&json!({"player": {"hp": 80, "max_hp": 80}, "run": {}}), &strategy::Memory::new(), 0);
-    let ruled: Vec<&str> = ["Max HP +7", "Lose your starting Relic Obtain a random boss Relic"]
-        .into_iter()
-        .filter(|o| events::rule_value("NEOW_EVENT", &json!({"title": "", "description": o}), &ctx).is_some())
-        .collect();
+    let ruled: Vec<&str> = ["Max HP +7", "Lose your starting Relic Obtain a random boss Relic"].into_iter().filter(|o| events::rule_value("NEOW_EVENT", &json!({"title": "", "description": o}), &ctx).is_some()).collect();
     assert!(ruled[0].contains("boss"));
 }
