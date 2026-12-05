@@ -1,0 +1,10 @@
+{
+  "modid": "sts2botmouse",
+  "name": "sts2bot mouse",
+  "author_list": ["sts2bot"],
+  "description": "For the bot's --mouse: the game's cursor goes to what each command acts on, clicking and dragging cards, before the command is carried out.",
+  "version": "1.0.0",
+  "sts_version": "12-18-2022",
+  "mts_version": "3.18.0",
+  "dependencies": []
+}

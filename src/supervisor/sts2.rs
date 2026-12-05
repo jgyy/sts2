@@ -294,6 +294,17 @@ pub(super) fn set_render_fps(client: &mut dyn Game, fps: f64) -> Result<bool, Bo
     Ok(true)
 }
 
+/// Show, or not, the mod's mouse pointer (McpMod.Mouse.cs) clicking and dragging before each action, for this session.
+fn set_mouse(client: &mut dyn Game, on: bool) -> Result<(), BotError> {
+    let result = client.act("set_mouse", &json!({"on": on}))?;
+    if !_failed(&result) {
+        log_info!(log, "mouse pointer: {}", if on { "on" } else { "off" });
+    } else if on {
+        log_warning!(log, "could not show the mouse pointer ({}); re-run scripts/install_mod.sh to update the mod", base::str_of(&result["error"]));
+    }
+    Ok(())
+}
+
 /// Under systemd, Steam and the game get a scope of their own: restarting the bot's service leaves them running.
 pub fn _detached(argv: &[String]) -> Vec<String> {
     if environ_or("INVOCATION_ID").is_some() && which("systemd-run").is_some_and(|w| !w.is_empty()) {
@@ -419,7 +430,11 @@ impl Host for Sts2Host {
         if sup.light_graphics {
             set_light_graphics(&mut *client.borrow_mut(), SetLightGraphicsArgs { maximize: !sup.small_window, fullscreen: sup.fullscreen && !sup.small_window, ..Default::default() })?;
         }
-        if sup.time_scale != 0.0 && sup.time_scale != 1.0 && set_time_scale(&mut *client.borrow_mut(), sup.time_scale)? {
+        if let Some(on) = sup.mouse {
+            set_mouse(&mut *client.borrow_mut(), on)?;
+        }
+        // (with the pointer the clock is set even to 1: an earlier session of this game may have left it fast)
+        if sup.time_scale != 0.0 && (sup.time_scale != 1.0 || sup.mouse == Some(true)) && set_time_scale(&mut *client.borrow_mut(), sup.time_scale)? {
             sup.bot.time_scale = sup.time_scale; // the bot keeps it set: the game resets it
         }
         if sup.render_fps != 0.0 {

@@ -193,7 +193,8 @@ public static partial class McpMod
             return true;
         }
 
-        return false;
+        // sts2bot: the mouse pointer (set_mouse; and, with it on, every other action shown before it is done).
+        return TryHandleMouseAction(action, parsed, response);
     }
 }
 

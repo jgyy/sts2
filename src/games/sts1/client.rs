@@ -95,13 +95,15 @@ pub struct Sts1Client {
     _read_prefs: Option<Box<dyn FnMut() -> Value>>,
     /// characters the game would not start
     _refused: BTreeSet<String>,
+    /// seconds the relay is to wait for the game's answer to a command (None: its own 5)
+    pub answer_wait: Option<f64>,
 }
 
 impl Sts1Client {
     /// The client of the relay at `host`:`port` (`timeout`: seconds a request may take). `prefs`: host.read_prefs's dict, or
     /// a function each profile() calls again (to see a new ascension or character).
     pub fn new(host: &str, port: u16, timeout: f64, prefs: Prefs) -> Self {
-        let mut this = Sts1Client { client: Client::new(host, port, timeout), wire: None, screens: Screens::new(), _shops_opened: Vec::new(), _read_prefs: None, _refused: BTreeSet::new() };
+        let mut this = Sts1Client { client: Client::new(host, port, timeout), wire: None, screens: Screens::new(), _shops_opened: Vec::new(), _read_prefs: None, _refused: BTreeSet::new(), answer_wait: None };
         let first = match prefs {
             Prefs::Read(mut read) => {
                 let first = read();
@@ -160,7 +162,11 @@ impl Sts1Client {
         if let Some(wire) = self.wire.as_mut() {
             return wire.send(command);
         }
-        self.client._request(&format!("{}/command", self.client.base), Some(&json!({"command": command})))
+        let mut body = json!({"command": command});
+        if let Some(wait) = self.answer_wait {
+            body["timeout"] = json!(wait);
+        }
+        self.client._request(&format!("{}/command", self.client.base), Some(&body))
     }
 
     /// The game's state in the bot's words (screens.rs), once the fight's intents are set, a Scry is done and a merchant's

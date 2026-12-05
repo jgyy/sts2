@@ -3,7 +3,8 @@
 //! clock STS2BOT_TIME_SCALE times faster, in steps the game's logic takes in its stride, draws at the screen's refresh rate,
 //! does what the death screen's button would and CommunicationMod's "proceed" skips (unlocks, ascension, act 4), and adds
 //! card numbers, keys, the stance and power text to CommunicationMod's state. sts2botachieve (Achievements.java) lets the
-//! game's achievements reach Steam while it is modded.
+//! game's achievements reach Steam while it is modded. sts2botmouse (Mouse.java), only with --mouse, moves the game's cursor
+//! to what each command acts on, clicking and dragging, before the command is carried out.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -32,6 +33,9 @@ struct Mod {
 const SPEED: Mod = Mod { id: "sts2botspeed", class: "TimeScale", java: include_str!("../../../../scripts/sts1_mod/TimeScale.java"), manifest: include_str!("../../../../scripts/sts1_mod/sts2botspeed.json") };
 const ACHIEVE: Mod = Mod { id: "sts2botachieve", class: "Achievements", java: include_str!("../../../../scripts/sts1_mod/Achievements.java"), manifest: include_str!("../../../../scripts/sts1_mod/sts2botachieve.json") };
 const MODS: [&Mod; 2] = [&SPEED, &ACHIEVE];
+/// The mouse pointer's mod, for ModTheSpire's --mods after the others (--mouse only).
+pub(crate) const MOUSE_ID: &str = "sts2botmouse";
+const MOUSE: Mod = Mod { id: MOUSE_ID, class: "Mouse", java: include_str!("../../../../scripts/sts1_mod/Mouse.java"), manifest: include_str!("../../../../scripts/sts1_mod/sts2botmouse.json") };
 
 /// The ids for ModTheSpire's --mods, after its own two.
 pub fn mod_ids() -> String {
@@ -154,6 +158,14 @@ pub(crate) fn ensure(game_dir: &Path, mts_jar: Option<&Path>) -> bool {
     MODS.iter().all(|m| m.ensure(game_dir, mts_jar))
 }
 
+/// The same for the mouse pointer's mod.
+pub(crate) fn ensure_mouse(game_dir: &Path, mts_jar: Option<&Path>) -> bool {
+    if let Some(hook) = ENSURE.with(|h| h.borrow().clone()) {
+        return hook(game_dir, mts_jar);
+    }
+    MOUSE.ensure(game_dir, mts_jar)
+}
+
 impl Mod {
     fn ensure(&self, game_dir: &Path, mts_jar: Option<&Path>) -> bool {
         let target = game_dir.join("mods").join(format!("{}.jar", self.id));
@@ -232,7 +244,7 @@ mod tests {
     fn the_stamps_are_the_recorded() {
         assert_eq!(MODS.map(|m| (m.id, m.stamp())), [("sts2botspeed", "b109bdaa7b7dde0e".to_string()), ("sts2botachieve", "e41f4c6cd6f109ea".to_string())]);
         assert_eq!(mod_ids(), "sts2botspeed,sts2botachieve");
-        for m in MODS {
+        for m in [&SPEED, &ACHIEVE, &MOUSE] {
             assert!(m.java.starts_with(&format!("package {};\n\nimport", m.id)) && m.java.contains(&format!("public class {} {{", m.class)) && m.java.ends_with("}\n}\n"));
             assert!(m.manifest.starts_with(&format!("{{\n  \"modid\": \"{}\"", m.id)) && m.manifest.ends_with("]\n}\n"));
         }

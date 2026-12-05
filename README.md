@@ -16,6 +16,7 @@ Run everything from this folder (`cd ~/Documents/repo/sts2`).
 |---|---|
 | **build the bot** (once, and again after any code change) | `cargo build --release` |
 | **play BOTH games at once** | `target/release/sts2bot --game both -v` |
+| watch it play like a person: mouse pointer, clicks, dragged cards | add `--mouse` (see [Mouse pointer](#mouse-pointer)) |
 | play only Slay the Spire 2 | `target/release/sts2bot -v` |
 | play only the first Slay the Spire | `target/release/sts2bot --game sts1 -v` |
 | stop the bot | press `Ctrl+C` in its terminal |
@@ -132,6 +133,20 @@ because each game needs its own). Each has its own port, logs and supervisor, an
 restarted after 15 seconds. Terminal lines name their game. The first game is only launched while CommunicationMod
 is set up for the relay (`sts1-setup` fixes it).
 
+## Mouse pointer
+
+`--mouse` shows the bot playing as a person would, in both games: a pointer goes to what each action acts on and
+clicks it (with a ring where it clicked), cards are picked up and dragged onto the enemy with the targeting arrow or up
+onto the field, and then the action is carried out as ever. The pointer is drawn in the game; your real mouse is not
+moved.
+
+- Both games then run at their own speed (`--time-scale 1 --sts1-time-scale 1 --fast-mode fast`), so a run takes many
+  times longer. Give those options to speed it up.
+- Slay the Spire 2: run `scripts/install_mod.sh` once (with the game closed) to get a mod that has the pointer.
+- Slay the Spire: the pointer is a mod of its own (`scripts/sts1_mod/Mouse.java`), built and loaded when the bot
+  starts the game with `--mouse`; a game already running has to be restarted. While the bot is sending commands the
+  game ignores your own mouse; 15 seconds after the last one it is yours again.
+
 ## Running 24/7
 
 `systemd/sts2bot.service` is a user service that restarts the bot and blocks idle sleep (install steps are at the top
@@ -159,6 +174,7 @@ is charged to 90% (`both::BATTERY_LOW`, `BATTERY_HIGH`).
 | `--no-tuning` | off | always play the default settings (each game's best in the model runs, `learn.GAME_DEFAULTS`) |
 | `--no-launch` | off | never start or kill the game |
 | `--launch-cmd` | the game binary, else `steam -applaunch 2868840` | how to start the game |
+| `--mouse` | off | a pointer that clicks and drags as a person would ([Mouse pointer](#mouse-pointer)) |
 | `--fast-mode` | `instant` | animation speed (`instant`, `fast`, `normal`, `keep`) |
 | `--time-scale` / `--sts1-time-scale` | `16` / `16` | how much faster the game clock runs (`1`: leave it) |
 | `--render-fps FPS` | the screen's refresh rate | frames Slay the Spire 2 draws a second (`0`: every frame) |

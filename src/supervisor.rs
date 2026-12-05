@@ -92,6 +92,8 @@ crate::defaults! {
         pub time_scale: f64 = 1.0,
         /// frames drawn a second (0: every frame the game processes; negative: the screen's refresh rate)
         pub render_fps: f64,
+        /// the bridge mod's mouse pointer on or off (None: not asked)
+        pub mouse: Option<bool>,
         /// seconds a launched game has to bring its mod up
         pub boot_timeout: f64 = 240.0,
         /// seconds a game that stops answering has before it is restarted
@@ -125,6 +127,8 @@ pub struct Supervisor {
     pub time_scale: f64,
     /// frames drawn a second (0: all; negative: the screen's rate)
     pub render_fps: f64,
+    /// the bridge mod's mouse pointer on or off (None: not asked)
+    pub mouse: Option<bool>,
     /// seconds a launched game has to bring its mod up
     pub boot_timeout: f64,
     /// seconds a game that stops answering has before it is restarted
@@ -145,7 +149,7 @@ impl Supervisor {
     /// `Supervisor(bot, client, *, host=None, launch_cmd=DEFAULT_LAUNCH, manage_game=True, fast_mode="instant", light_graphics=True,
     /// small_window=False, fullscreen=True, time_scale=1.0, boot_timeout=240.0, outage_grace=45.0, heal_mod=True)`.
     pub fn new(bot: Bot, client: SharedGame, args: SupervisorArgs) -> Supervisor {
-        let SupervisorArgs { host, launch_cmd, manage_game, fast_mode, light_graphics, small_window, fullscreen, time_scale, render_fps, boot_timeout, outage_grace, heal_mod } = args;
+        let SupervisorArgs { host, launch_cmd, manage_game, fast_mode, light_graphics, small_window, fullscreen, time_scale, render_fps, mouse, boot_timeout, outage_grace, heal_mod } = args;
         let host: Rc<dyn Host> = host.unwrap_or_else(|| Rc::new(Sts2Host));
         let heal_mod = heal_mod && manage_game && host.heals_mod();
         Supervisor {
@@ -160,6 +164,7 @@ impl Supervisor {
             fullscreen,
             time_scale,
             render_fps,
+            mouse,
             boot_timeout,
             outage_grace,
             heal_mod,

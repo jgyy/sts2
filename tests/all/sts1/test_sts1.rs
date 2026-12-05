@@ -410,6 +410,14 @@ fn test_the_game_is_launched_with_its_clock_sped_up_and_its_output_kept() {
     assert!(argv.contains(&format!("{},{}", host::MODS, speedmod::mod_ids())), "{argv:?}");
     assert_eq!(env.unwrap()[speedmod::ENV], "3");
     assert!(dir.join("game.log").exists());
+    assert!(!argv.iter().any(|word| word.contains("sts2botmouse")), "{argv:?}");
+    {
+        // --mouse: the pointer's mod too, after the others
+        let _ensure = speedmod::with_ensure_hook(|_, _| true);
+        host::Sts1Host::new(Some(dir.clone()), true, 1.0).with_mouse(true).launch(&format!("java -jar mts.jar --mods {}", host::MODS)).unwrap();
+    }
+    let (argv, _env) = spawned.borrow_mut().take().unwrap();
+    assert!(argv.contains(&format!("{},{},sts2botmouse", host::MODS, speedmod::mod_ids())), "{argv:?}");
     {
         let _ensure = speedmod::with_ensure_hook(|_, _| false);
         host::Sts1Host::new(Some(dir.clone()), true, 3.0).launch(&format!("java -jar mts.jar --mods {}", host::MODS)).unwrap();

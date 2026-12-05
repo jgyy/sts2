@@ -366,7 +366,7 @@ index 0e6e44a..d3085d5 100644
                  .Invoke(boxed, ["Instant Mode"]);
              ht.GetProperty("Description")!.GetSetMethod(true)!
 diff --git a/McpMod.StateBuilder.cs b/McpMod.StateBuilder.cs
-index 76eee84..6066ea7 100644
+index 76eee84..99b30ca 100644
 --- a/McpMod.StateBuilder.cs
 +++ b/McpMod.StateBuilder.cs
 @@ -65,7 +65,7 @@ public static partial class McpMod
@@ -488,7 +488,20 @@ index 76eee84..6066ea7 100644
                  }
              }
              else
-@@ -585,8 +596,8 @@ public static partial class McpMod
+@@ -551,7 +562,11 @@ public static partial class McpMod
+                 var merchUI = NMerchantRoom.Instance;
+                 if (merchUI?.Inventory != null && !merchUI.Inventory.IsOpen)
+                 {
+-                    merchUI.OpenInventory();
++                    ClickShown(merchUI.MerchantButton, () => // sts2bot: --mouse
++                    {
++                        if (merchUI.Inventory is { IsOpen: false })
++                            merchUI.OpenInventory();
++                    });
+                 }
+                 result["state_type"] = "shop";
+                 result["shop"] = BuildShopState(merchantRoom, runState);
+@@ -585,8 +600,8 @@ public static partial class McpMod
          }
          else if (currentRoom == null && tree?.Root != null)
          {
@@ -499,7 +512,7 @@ index 76eee84..6066ea7 100644
              {
                  AddCharacterSelectMenuState(result, activeCharSelect);
              }
-@@ -607,14 +618,15 @@ public static partial class McpMod
+@@ -607,14 +622,15 @@ public static partial class McpMod
          {
              ["act"] = runState.CurrentActIndex + 1,
              ["floor"] = runState.TotalFloor,
@@ -517,7 +530,7 @@ index 76eee84..6066ea7 100644
          }
  
          return result;
-@@ -622,10 +634,11 @@ public static partial class McpMod
+@@ -622,10 +638,11 @@ public static partial class McpMod
  
      private static void AddCharacterSelectMenuState(
          Dictionary<string, object?> result,
@@ -530,7 +543,7 @@ index 76eee84..6066ea7 100644
          result["message"] = "Select a character.";
  
          var buttons = FindAll<NCharacterSelectButton>(charSelect);
-@@ -740,7 +753,7 @@ public static partial class McpMod
+@@ -740,7 +757,7 @@ public static partial class McpMod
          bool isMpCharSelect = false;
          try
          {
@@ -539,7 +552,7 @@ index 76eee84..6066ea7 100644
              if (lobby != null && lobby.NetService != null && lobby.NetService.Type.IsMultiplayer())
              {
                  isMpCharSelect = true;
-@@ -749,6 +762,18 @@ public static partial class McpMod
+@@ -749,6 +766,18 @@ public static partial class McpMod
          }
          catch { }
  
@@ -558,7 +571,7 @@ index 76eee84..6066ea7 100644
          // _unreadyButton is part of the scene in SP too but never becomes enabled there.
          // Only surface it as an option in MP, where it has a real role.
          if (isMpCharSelect)
-@@ -780,7 +805,7 @@ public static partial class McpMod
+@@ -780,7 +809,7 @@ public static partial class McpMod
                  _ => lobby.NetService.Type.ToString().ToLowerInvariant()
              },
              ["game_mode"] = lobby.GameMode.ToString().ToLowerInvariant(),
@@ -567,7 +580,7 @@ index 76eee84..6066ea7 100644
              ["ascension"] = lobby.Ascension,
              ["max_ascension"] = lobby.MaxAscension,
              ["all_ready"] = lobby.Players.Count > 0 && lobby.Players.All(p => p.isReady),
-@@ -970,7 +995,7 @@ public static partial class McpMod
+@@ -970,7 +999,7 @@ public static partial class McpMod
              catch { }
  
              info["expected_player_count"] = lobby.Run?.Players?.Count ?? 0;
@@ -576,7 +589,7 @@ index 76eee84..6066ea7 100644
  
              // LoadRunLobby no longer exposes IsAboutToBeginGame in the public game API,
              // so derive the same readiness summary from connected players and ready flags.
-@@ -979,11 +1004,9 @@ public static partial class McpMod
+@@ -979,11 +1008,9 @@ public static partial class McpMod
              try
              {
                  var runPlayers = lobby.Run?.Players;
@@ -589,7 +602,7 @@ index 76eee84..6066ea7 100644
              }
              catch { }
              info["all_ready"] = aboutToBegin;
-@@ -997,7 +1020,7 @@ public static partial class McpMod
+@@ -997,7 +1024,7 @@ public static partial class McpMod
                  {
                      foreach (var sp in lobby.Run.Players)
                      {
@@ -598,7 +611,7 @@ index 76eee84..6066ea7 100644
                          bool isReady = false;
                          try { isReady = lobby.IsPlayerReady(sp.NetId); } catch { }
                          players.Add(new Dictionary<string, object?>
-@@ -1077,13 +1100,17 @@ public static partial class McpMod
+@@ -1077,13 +1104,17 @@ public static partial class McpMod
          // Enemies
          var enemies = new List<Dictionary<string, object?>>();
          var entityCounts = new Dictionary<string, int>();
@@ -620,7 +633,7 @@ index 76eee84..6066ea7 100644
          battle["enemies"] = enemies;
  
          return battle;
-@@ -1114,14 +1141,25 @@ public static partial class McpMod
+@@ -1114,14 +1145,25 @@ public static partial class McpMod
                  state["stars"] = combatState.Stars;
              }
  
@@ -652,7 +665,7 @@ index 76eee84..6066ea7 100644
              state["hand"] = hand;
  
              // Pile counts
-@@ -1134,9 +1172,9 @@ public static partial class McpMod
+@@ -1134,9 +1176,9 @@ public static partial class McpMod
              drawCards.Sort((c1, c2) => c1.Rarity != c2.Rarity
                  ? c1.Rarity.CompareTo(c2.Rarity)
                  : string.Compare(c1.Id.Entry, c2.Id.Entry, StringComparison.Ordinal));
@@ -665,7 +678,7 @@ index 76eee84..6066ea7 100644
  
              // Orbs
              var orbQueue = combatState.OrbQueue;
-@@ -1181,21 +1219,25 @@ public static partial class McpMod
+@@ -1181,21 +1223,25 @@ public static partial class McpMod
          state["gold"] = player.Gold;
  
          // Powers (status effects)
@@ -702,7 +715,7 @@ index 76eee84..6066ea7 100644
          state["relics"] = relics;
  
          // Potions
-@@ -1412,6 +1454,9 @@ public static partial class McpMod
+@@ -1412,6 +1458,9 @@ public static partial class McpMod
                  var optData = new Dictionary<string, object?>
                  {
                      ["index"] = index,
@@ -712,7 +725,16 @@ index 76eee84..6066ea7 100644
                      ["title"] = SafeGetText(() => opt.Title),
                      ["description"] = SafeGetText(() => opt.Description),
                      ["is_locked"] = opt.IsLocked,
-@@ -1564,7 +1609,8 @@ public static partial class McpMod
+@@ -1472,7 +1521,7 @@ public static partial class McpMod
+                 // (disables proceed button, wires InventoryClosed callback, etc.)
+                 var merchantButton = fakeMerchantNode.MerchantButton;
+                 if (merchantButton != null && merchantButton.Visible && merchantButton.IsEnabled)
+-                    merchantButton.ForceClick();
++                    ClickShown(merchantButton, () => merchantButton.ForceClick()); // sts2bot: --mouse
+             }
+         }
+ 
+@@ -1564,7 +1613,8 @@ public static partial class McpMod
      {
          var state = new Dictionary<string, object?>();
  
@@ -722,7 +744,7 @@ index 76eee84..6066ea7 100644
          if (inventory == null)
          {
              state["items"] = new List<Dictionary<string, object?>>();
-@@ -1662,6 +1708,7 @@ public static partial class McpMod
+@@ -1662,6 +1712,7 @@ public static partial class McpMod
              });
          }
  
@@ -730,7 +752,7 @@ index 76eee84..6066ea7 100644
          state["items"] = items;
  
          var proceedButton = NMerchantRoom.Instance?.ProceedButton;
-@@ -1670,6 +1717,38 @@ public static partial class McpMod
+@@ -1670,6 +1721,38 @@ public static partial class McpMod
          return state;
      }
  
@@ -769,7 +791,7 @@ index 76eee84..6066ea7 100644
      private static Dictionary<string, object?> BuildMapState(RunState runState)
      {
          var state = new Dictionary<string, object?>();
-@@ -1739,6 +1818,9 @@ public static partial class McpMod
+@@ -1739,6 +1822,9 @@ public static partial class McpMod
          }
          state["next_options"] = nextOptions;
  
@@ -779,7 +801,7 @@ index 76eee84..6066ea7 100644
          // Full map - all nodes organized for planning
          var nodes = new List<Dictionary<string, object?>>();
  
-@@ -1933,6 +2015,12 @@ public static partial class McpMod
+@@ -1933,6 +2019,12 @@ public static partial class McpMod
          bool previewShowing = (previewSingle?.Visible ?? false)
                              || (previewMulti?.Visible ?? false)
                              || (previewGeneric?.Visible ?? false);
@@ -792,7 +814,16 @@ index 76eee84..6066ea7 100644
          state["preview_showing"] = previewShowing;
          if (previewShowing)
          {
-@@ -2313,7 +2401,8 @@ public static partial class McpMod
+@@ -2303,7 +2395,7 @@ public static partial class McpMod
+         var chestButton = treasureUI.GetNodeOrNull<NClickableControl>("Chest");
+         if (chestButton is { IsEnabled: true })
+         {
+-            chestButton.ForceClick();
++            ClickShown(chestButton, () => chestButton.ForceClick()); // sts2bot: --mouse
+             state["message"] = "Opening chest...";
+             return state;
+         }
+@@ -2313,7 +2405,8 @@ public static partial class McpMod
          if (relicCollection?.Visible == true)
          {
              var holders = FindAll<NTreasureRoomRelicHolder>(relicCollection)
@@ -802,7 +833,7 @@ index 76eee84..6066ea7 100644
                  .ToList();
  
              var relics = new List<Dictionary<string, object?>>();
-@@ -2336,7 +2425,8 @@ public static partial class McpMod
+@@ -2336,7 +2429,8 @@ public static partial class McpMod
              state["relics"] = relics;
          }
  

@@ -242,8 +242,12 @@ struct Args {
     launch_cmd: Option<String>,
     /// game animation speed, set through the mod each time the bot connects; "keep" leaves the setting alone (default:
     /// instant, the fastest)
-    #[arg(long, default_value = "instant", value_parser = clap::builder::PossibleValuesParser::new(FAST_MODES.into_iter().chain(["keep"])), hide_default_value = true)]
+    #[arg(long, default_value = "instant", default_value_if("mouse", "true", "fast"), value_parser = clap::builder::PossibleValuesParser::new(FAST_MODES.into_iter().chain(["keep"])), hide_default_value = true)]
     fast_mode: String,
+    /// show a mouse pointer clicking and dragging as a person would, in both games; the games then run at their own speed
+    /// (--time-scale and --sts1-time-scale 1, --fast-mode fast) unless those are given
+    #[arg(long)]
+    mouse: bool,
     /// keep the game's normal window and graphics (default: maximised window, no anti-aliasing, uncapped frame rate)
     #[arg(long)]
     full_graphics: bool,
@@ -253,14 +257,14 @@ struct Args {
     /// a maximised window instead of full screen (both games)
     #[arg(long)]
     windowed: bool,
-    #[arg(long, default_value_t = DEFAULT_TIME_SCALE, value_parser = base_float, allow_negative_numbers = true, hide_default_value = true,
+    #[arg(long, default_value_t = DEFAULT_TIME_SCALE, default_value_if("mouse", "true", "1"), value_parser = base_float, allow_negative_numbers = true, hide_default_value = true,
           help = format!("how many times faster the game's clock runs, set through the mod for the session (default: {}; 1 leaves it alone)", base::float_g(DEFAULT_TIME_SCALE)))]
     time_scale: f64,
     /// frames Slay the Spire 2 draws a second; the frames between are processed without drawing, which keeps a fast clock
     /// smooth (default: the screen's refresh rate; 0 draws every frame)
     #[arg(long, value_name = "FPS", default_value_t = DEFAULT_RENDER_FPS, value_parser = base_float, allow_negative_numbers = true, hide_default_value = true)]
     render_fps: f64,
-    #[arg(long, default_value_t = DEFAULT_STS1_TIME_SCALE, value_parser = base_float, allow_negative_numbers = true, hide_default_value = true,
+    #[arg(long, default_value_t = DEFAULT_STS1_TIME_SCALE, default_value_if("mouse", "true", "1"), value_parser = base_float, allow_negative_numbers = true, hide_default_value = true,
           help = format!("the same for the first Slay the Spire, through the bot's own ModTheSpire mod (default: {}; 1 leaves it alone)", base::float_g(DEFAULT_STS1_TIME_SCALE)))]
     sts1_time_scale: f64,
     /// seconds without any change before the game is restarted
@@ -405,8 +409,10 @@ pub(crate) fn try_main(raw: Vec<String>) -> anyhow::Result<i32> {
             }
             log_warning!(log, "{}; the bot cannot reach the game until you run `sts2bot sts1-setup`", why);
         }
-        client = Rc::new(RefCell::new(Sts1Client::new(&args.host, port16, 30.0, Prefs::Read(Box::new(|| sts1_host::read_prefs(None))))));
-        host = Some(Rc::new(sts1_host::Sts1Host::new(Some(log_dir.clone()), !args.windowed, args.sts1_time_scale)));
+        let mut sts1 = Sts1Client::new(&args.host, port16, 30.0, Prefs::Read(Box::new(|| sts1_host::read_prefs(None))));
+        sts1.answer_wait = args.mouse.then_some(20.0); // (an enemy turn at the game's own speed can outlast the relay's 5 s)
+        client = Rc::new(RefCell::new(sts1));
+        host = Some(Rc::new(sts1_host::Sts1Host::new(Some(log_dir.clone()), !args.windowed, args.sts1_time_scale).with_mouse(args.mouse)));
         crate::games::sts1::achieve::follow(sts1_host::prefs_dir().join("STSAchievements")); // (the Steam achievements still to earn)
 
         launch_cmd = args.launch_cmd.clone().filter(|c| !c.is_empty()).unwrap_or_else(sts1_host::default_launch);
@@ -425,7 +431,8 @@ pub(crate) fn try_main(raw: Vec<String>) -> anyhow::Result<i32> {
                                                        // were 42% of every step at x60 (2026-12-02), so the first look comes at once (as for the second game, below).
         (bot.change_poll, bot.fight_poll, bot.quiet_settle) = (0.002, 0.02, 0.03);
         bot.refresh_after = 3600.0; // (a fresh game every hour, between two runs: Bot::refresh_now)
-    } else {
+    } else if !args.mouse {
+        // (at the game's own speed, --mouse, the bot's gentler waits stay)
         // The game now runs 1,500-2,300 frames a second (McpMod.Pace.cs) and answers within one, and what used to bring it down
         // under quick asking is guarded in the mod (McpMod.CrashGuards.cs). So the waits made for a game at 60-200 frames are cut
         // (2026-12-01, the user: "help edit the bot script to be even faster"): before each look for what an action did 0.03 ->
@@ -446,6 +453,7 @@ pub(crate) fn try_main(raw: Vec<String>) -> anyhow::Result<i32> {
             fullscreen: !args.windowed,
             time_scale: args.time_scale,
             render_fps: if args.game == "sts1" || args.full_graphics { 0.0 } else { args.render_fps },
+            mouse: Some(args.mouse),
             ..Default::default()
         },
     );

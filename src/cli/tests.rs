@@ -89,6 +89,13 @@ fn the_bots_options_keep_their_defaults() {
     assert_eq!((a.ascension, a.render_fps, a.time_scale, a.sts1_time_scale), (None, DEFAULT_RENDER_FPS, DEFAULT_TIME_SCALE, DEFAULT_STS1_TIME_SCALE));
     let a = parse(&["--asc", "0", "--render-fps=165", "--game=sts1"].map(String::from)).unwrap().args;
     assert_eq!((a.ascension, a.render_fps, a.game.as_str()), (Some(0), 165.0, "sts1"));
+    // --mouse: watched, so the games' own speed, unless asked otherwise
+    let a = parse(&[]).unwrap().args;
+    assert_eq!((a.mouse, a.fast_mode.as_str()), (false, "instant"));
+    let a = parse(&["--mouse"].map(String::from)).unwrap().args;
+    assert_eq!((a.mouse, a.time_scale, a.sts1_time_scale, a.fast_mode.as_str()), (true, 1.0, 1.0, "fast"));
+    let a = parse(&["--mouse", "--time-scale", "4", "--sts1-time-scale=3", "--fast-mode", "instant"].map(String::from)).unwrap().args;
+    assert_eq!((a.time_scale, a.sts1_time_scale, a.fast_mode.as_str()), (4.0, 3.0, "instant"));
     // what CommunicationMod is told to start (host.rs, `write_comm_config`)
     let relay = parse(&["relay", "--port", "15599"].map(String::from)).unwrap();
     assert!(matches!(relay.command, Some(Command::Relay(relay::RelayArgs { port: 15599 }))));

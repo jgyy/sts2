@@ -352,6 +352,8 @@ pub struct Sts1Host {
     fullscreen: bool,
     /// the game clock's speed (speedmod.rs)
     time_scale: f64,
+    /// load the mouse pointer's mod too
+    mouse: bool,
 }
 
 impl Default for Sts1Host {
@@ -364,7 +366,12 @@ impl Sts1Host {
     /// A host that starts the game full screen or windowed, its output in `log_dir` (None: not kept) and its clock at
     /// `time_scale` (0: the game's own speed).
     pub fn new(log_dir: Option<PathBuf>, fullscreen: bool, time_scale: f64) -> Self {
-        Sts1Host { log_dir, fullscreen, time_scale }
+        Sts1Host { log_dir, fullscreen, time_scale, mouse: false }
+    }
+
+    /// The same host, starting the game with the mouse pointer that clicks and drags (--mouse) or without it.
+    pub fn with_mouse(self, mouse: bool) -> Self {
+        Sts1Host { mouse, ..self }
     }
 
     /// The game's java process is up (Err: `ps` could not be run).
@@ -386,7 +393,11 @@ impl Sts1Host {
         if cmd.contains(&format!("--mods {MODS}")) && speedmod::ensure(&game_dir(), mts_jar().as_deref()) {
             // Our own mods: the faster game clock (Fast Mode alone left a run at 12-15 minutes), the unlocks and more state; and
             // Steam achievements (2026-12-02, the user's ask).
-            cmd = cmd.replace(&format!("--mods {MODS}"), &format!("--mods {MODS},{}", speedmod::mod_ids()));
+            let mut ids = speedmod::mod_ids();
+            if self.mouse && speedmod::ensure_mouse(&game_dir(), mts_jar().as_deref()) {
+                ids = format!("{ids},{}", speedmod::MOUSE_ID);
+            }
+            cmd = cmd.replace(&format!("--mods {MODS}"), &format!("--mods {MODS},{ids}"));
             let mut with = supervisor::environ();
             with.insert(speedmod::ENV.to_string(), base::float_g(scale));
             env = Some(with);
