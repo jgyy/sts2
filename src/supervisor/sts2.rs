@@ -1,7 +1,7 @@
 //! What the supervisor does to Slay the Spire 2 itself: find, start and kill the game (and Steam), keep its bridge mod built
 //! against the installed game, and set up each session through the mod (`Sts2Host`).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::LazyLock;
 
@@ -359,7 +359,8 @@ pub fn launch_game(cmd: &str) -> Result<(), BotError> {
     stand_in!(launch_game(cmd) => Ok(()));
     let argv = shlex_split(cmd)?;
     let Some(first) = argv.first() else { return Err(anyhow::anyhow!("the launch command is empty").into()) };
-    let exe = PathBuf::from(first);
+    // (the game among the words, where a wrapper such as --headless's gamescope comes first)
+    let exe = PathBuf::from(argv.iter().find(|a| Path::new(a).file_name().is_some_and(|n| n == PROCESS_NAME)).unwrap_or(first));
     if exe.file_name().is_some_and(|n| n == PROCESS_NAME) {
         ensure_steam(180.0)?; // `steam -applaunch ...` starts Steam by itself
     }

@@ -248,6 +248,10 @@ struct Args {
     /// (--time-scale and --sts1-time-scale 1, --fast-mode fast) unless those are given
     #[arg(long)]
     mouse: bool,
+    /// play unseen and silent (both games): each game the bot starts runs inside an off-screen gamescope, and is closed when
+    /// the bot stops
+    #[arg(long, conflicts_with = "mouse")]
+    headless: bool,
     /// keep the game's normal window and graphics (default: maximised window, no anti-aliasing, uncapped frame rate)
     #[arg(long)]
     full_graphics: bool,
@@ -300,6 +304,18 @@ fn default_log_dir(game: &str) -> PathBuf {
     } else {
         base.join("sts2bot").join(game)
     }
+}
+
+/// Frames Slay the Spire 2 draws a second with `--headless` (nobody sees them: spare the graphics card).
+const HEADLESS_RENDER_FPS: f64 = 30.0;
+
+/// `--headless`: the command run inside a gamescope that shows nothing, with no sound. (gamescope's own 60 Hz held Slay the
+/// Spire 2 to 60 frames a second, too few for the fast clock. Its Vulkan layer is off: when the game was told to quit it put
+/// up a dialog nobody could see or close. Silence: OpenAL's null device for the first game; for the second, our mod holds
+/// FMOD's volume at zero and Godot's audio goes to its dummy driver.)
+fn hidden(game: &str, cmd: &str) -> String {
+    let dummy = if game == "sts2" { " --audio-driver Dummy" } else { "" };
+    format!("gamescope --backend headless -W 1920 -H 1080 -r 240 -- env ENABLE_GAMESCOPE_WSI=0 ALSOFT_DRIVERS=null STS2BOT_MUTE=1 {cmd}{dummy}")
 }
 
 /// `sts2bot sts1-setup`: have CommunicationMod start the relay the bot talks to.
@@ -420,6 +436,7 @@ pub(crate) fn try_main(raw: Vec<String>) -> anyhow::Result<i32> {
         client = Rc::new(RefCell::new(Client::new(&args.host, port16, 15.0)));
         launch_cmd = args.launch_cmd.clone().filter(|c| !c.is_empty()).unwrap_or_else(DEFAULT_LAUNCH);
     }
+    let launch_cmd = if args.headless { hidden(&args.game, &launch_cmd) } else { launch_cmd };
     let character = match &args.first {
         Some(first) if !first.is_empty() && args.character.to_lowercase() == "auto" => format!("auto:{first}"),
         _ => args.character.clone(),
@@ -452,7 +469,11 @@ pub(crate) fn try_main(raw: Vec<String>) -> anyhow::Result<i32> {
             small_window: args.small_window,
             fullscreen: !args.windowed,
             time_scale: args.time_scale,
-            render_fps: if args.game == "sts1" || args.full_graphics { 0.0 } else { args.render_fps },
+            render_fps: match args.render_fps {
+                _ if args.game == "sts1" || args.full_graphics => 0.0,
+                fps if args.headless && fps < 0.0 => HEADLESS_RENDER_FPS,
+                fps => fps,
+            },
             mouse: Some(args.mouse),
             ..Default::default()
         },
@@ -466,6 +487,14 @@ pub(crate) fn try_main(raw: Vec<String>) -> anyhow::Result<i32> {
             sup.run(args.runs)
         }
     };
+    // (an unseen game left running could be neither seen nor closed; Slay the Spire 2 may hang on being asked to quit, so the
+    // kill that follows the asking must not be cut short)
+    if args.headless && !args.no_launch {
+        both::finish_up();
+        if let Err(e) = sup.host.kill() {
+            log_warning!(log, "could not close the hidden game: {}", e);
+        }
+    }
     // (anything else, such as a game that cannot be started or stopped, ends the bot with exit code 1: systemd starts it again)
     let failed = match played {
         Ok(()) | Err(BotError::Interrupted(_)) => None,

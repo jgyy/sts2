@@ -34,6 +34,13 @@ fn ROOT() -> Option<PathBuf> {
     root.is_dir().then_some(root)
 }
 
+/// From here on Ctrl+C is ignored, one already noted included: what is being cleared up must be finished, or every wait in it
+/// ends at once (and `--game both` sends its bots a second Ctrl+C).
+pub fn finish_up() {
+    unsafe { libc::signal(libc::SIGINT, libc::SIG_IGN) };
+    STOPPED.store(false, Ordering::SeqCst);
+}
+
 /// Ctrl+C, or SIGTERM from systemd (the original's KeyboardInterrupt).
 #[derive(Clone, Copy, Debug, PartialEq, thiserror::Error)]
 #[error("KeyboardInterrupt")]

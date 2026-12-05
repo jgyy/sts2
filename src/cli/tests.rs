@@ -10,10 +10,11 @@ use serde_json::{json, Map, Value};
 const GOLDEN: &str = include_str!("../../tests/golden/supervisor/cli.json");
 
 /// Command lines clap reads otherwise than argparse did, on purpose: (argv, what it makes of them now, why).
-const NOT_AS_RECORDED: [(&[&str], &str, &str); 3] = [
+const NOT_AS_RECORDED: [(&[&str], &str, &str); 4] = [
     (&["--launch-cmd", "-x"], "ok", "a launch command may start with a dash (argparse took one only with a blank in it, \"-x y\")"),
     (&["-h=1"], "help", "-h shows the help whatever follows it in the same word (argparse refused the \"=1\")"),
     (&["--"], "ok", "nothing after the end of the options is nothing to refuse (argparse called the \"--\" unrecognized)"),
+    (&["--he"], "refused", "short for --help until --headless started the same way"),
 ];
 
 fn golden() -> Value {
@@ -68,9 +69,11 @@ fn the_command_line_is_read_as_the_record_read_it() {
         };
         if let Some((_, now, why)) = NOT_AS_RECORDED.iter().find(|(words, _, _)| *words == argv) {
             different += 1;
-            assert_eq!(case["exit"]["code"], 2, "{argv:?}: {why}");
+            // (argparse refused each of these but "--he", which it took for --help)
+            assert_eq!(case["exit"]["code"], if *now == "refused" { 0 } else { 2 }, "{argv:?}: {why}");
             match *now {
                 "ok" => assert!(got.is_ok(), "{argv:?}: {why}"),
+                "refused" => assert_eq!(got, Err(2), "{argv:?}: {why}"),
                 _ => assert_eq!(got, Err(0), "{argv:?}: {why}"),
             }
             continue;
@@ -101,6 +104,16 @@ fn the_bots_options_keep_their_defaults() {
     assert!(matches!(relay.command, Some(Command::Relay(relay::RelayArgs { port: 15599 }))));
     // a subcommand is the first word, as before
     assert_eq!(parse(&["-v", "service", "status"].map(String::from)).unwrap_err().exit_code(), 2);
+}
+
+#[test]
+fn headless_wraps_the_games_command() {
+    let two = hidden("sts2", "/g/SlayTheSpire2");
+    assert!(two.starts_with("gamescope --backend headless ") && two.ends_with(" STS2BOT_MUTE=1 /g/SlayTheSpire2 --audio-driver Dummy"), "{two}");
+    // (the first game's host adds our mods where it finds `--mods`, which the wrapping must leave whole)
+    let one = hidden("sts1", "java -jar M.jar --mods basemod,CommunicationMod");
+    assert!(one.ends_with(" ALSOFT_DRIVERS=null STS2BOT_MUTE=1 java -jar M.jar --mods basemod,CommunicationMod"), "{one}");
+    assert!(parse(&["--headless", "--mouse"].map(String::from)).is_err());
 }
 
 /// `--game both` starts a bot for each game with the rest of its command line (games/both.rs: `--game GAME` and the

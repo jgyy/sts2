@@ -16,6 +16,7 @@ public static partial class McpMod
     private static void TryApplyCrashGuards()
     {
         var harmony = new Harmony("com.sts2mcp.crashguards");
+        MuteIfAsked(harmony);
         try
         {
             var type = AccessTools.TypeByName("MegaCrit.Sts2.Core.Models.Events.PunchOff");

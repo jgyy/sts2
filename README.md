@@ -16,6 +16,7 @@ Run everything from this folder (`cd ~/Documents/repo/sts2`).
 |---|---|
 | **build the bot** (once, and again after any code change) | `cargo build --release` |
 | **play BOTH games at once** | `target/release/sts2bot --game both -v` |
+| play with no window and no sound | add `--headless` (see [Headless](#headless)) |
 | watch it play like a person: mouse pointer, clicks, dragged cards | add `--mouse` (see [Mouse pointer](#mouse-pointer)) |
 | play only Slay the Spire 2 | `target/release/sts2bot -v` |
 | play only the first Slay the Spire | `target/release/sts2bot --game sts1 -v` |
@@ -147,6 +148,20 @@ moved.
   starts the game with `--mouse`; a game already running has to be restarted. While the bot is sending commands the
   game ignores your own mouse; 15 seconds after the last one it is yours again.
 
+## Headless
+
+`--headless` runs the games unseen and silent, both games alike: each one the bot starts is drawn inside its own
+off-screen [gamescope](https://github.com/ValveSoftware/gamescope) (install it first), on the graphics card as usual,
+with no window.
+
+- Only these games are silent, and only while headless: your system volume and the games' saved volumes are left alone.
+- Slay the Spire 2: run `scripts/install_mod.sh` once (with the game closed) to get a mod that can mute. It draws 30
+  frames a second unless `--render-fps` says otherwise.
+- Close a visible game first: the bot plays a game that is already running as it is. Steam itself is not hidden.
+- The bot closes the hidden games when you stop it with Ctrl+C or it finishes its `--runs`. Stopped as a service
+  (`service stop`, `systemctl stop`) or with `kill`, it can leave them running: `pkill -x SlayTheSpire2`, and for the
+  first game `pkill -f ModTheSpire`.
+
 ## Running 24/7
 
 `systemd/sts2bot.service` is a user service that restarts the bot and blocks idle sleep (install steps are at the top
@@ -174,6 +189,7 @@ is charged to 90% (`both::BATTERY_LOW`, `BATTERY_HIGH`).
 | `--no-tuning` | off | always play the default settings (each game's best in the model runs, `learn.GAME_DEFAULTS`) |
 | `--no-launch` | off | never start or kill the game |
 | `--launch-cmd` | the game binary, else `steam -applaunch 2868840` | how to start the game |
+| `--headless` | off | no window and no sound; closes the games on stopping ([Headless](#headless)) |
 | `--mouse` | off | a pointer that clicks and drags as a person would ([Mouse pointer](#mouse-pointer)) |
 | `--fast-mode` | `instant` | animation speed (`instant`, `fast`, `normal`, `keep`) |
 | `--time-scale` / `--sts1-time-scale` | `16` / `16` | how much faster the game clock runs (`1`: leave it) |

@@ -11,6 +11,26 @@ namespace STS2_MCP;
 // graphics, the clock's speed, how many frames are drawn) and the ascension on the character select screen.
 public static partial class McpMod
 {
+    // --headless (the bot starts the game with STS2BOT_MUTE=1): every master volume the game sets, the saved one at start-up
+    // included, becomes zero. FMOD runs as ever (without an audio device its sound banks did not load) and the saved volume
+    // is left alone.
+    private static void MuteIfAsked(HarmonyLib.Harmony harmony)
+    {
+        if (System.Environment.GetEnvironmentVariable("STS2BOT_MUTE") != "1")
+            return;
+        var type = HarmonyLib.AccessTools.TypeByName("MegaCrit.Sts2.Core.Nodes.Audio.NAudioManager");
+        var method = type == null ? null : HarmonyLib.AccessTools.Method(type, "SetMasterVol");
+        if (method == null)
+        {
+            GD.Print("[STS2 MCP] Mute skipped: NAudioManager.SetMasterVol not found");
+            return;
+        }
+        harmony.Patch(method, prefix: new HarmonyLib.HarmonyMethod(typeof(McpMod), nameof(ZeroVolume)));
+        GD.Print("[STS2 MCP] Muted: the master volume is held at zero");
+    }
+
+    private static void ZeroVolume(ref float volume) => volume = 0f;
+
     /// <summary>True when `action` was one of the bot's own and has been answered.</summary>
     private static bool TryHandleBotAction(string action, Dictionary<string, JsonElement> parsed, HttpListenerResponse response)
     {
