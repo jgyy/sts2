@@ -1,5 +1,5 @@
 //! Keeps the game and the bot alive around the clock: launches the game, waits for its bridge mod, plays, and restarts it
-//! when it crashes, freezes or the bot gets stuck. What is particular to a game is its host (`Sts2Host` here, `games::sts1::launch::host::Sts1Host`).
+//! when it crashes, freezes or the bot gets stuck. What is particular to the game is its host (`Sts2Host`).
 //!
 //! Everything this module asks of the machine goes through the seams (`seams`: `patch(|s| ...)` puts stand-ins in place per
 //! thread); what it does to Slay the Spire 2 itself is in `sts2`.
@@ -23,6 +23,7 @@ macro_rules! stand_in {
     };
 }
 
+mod platform;
 mod seams;
 pub mod service;
 mod sts2;
@@ -33,13 +34,14 @@ use crate::bot::{Bot, BotError, Progress, SharedGame};
 use crate::logging::Logger;
 use crate::{log_error, log_info, log_warning};
 
-pub use crate::games::both::KeyboardInterrupt;
+pub use crate::proc::KeyboardInterrupt;
+pub use platform::{platform, Platform};
 pub use seams::*;
 pub use sts2::*;
 
 static log: Logger = Logger::new("sts2bot.supervisor");
 
-/// What the supervisor needs to know about a game (the original's hosts were two classes with the same methods).
+/// What the supervisor needs to know about the game.
 pub trait Host {
     /// The game's title, for the log.
     fn name(&self) -> &'static str;
@@ -65,17 +67,11 @@ pub trait Host {
     fn no_api_hint(&self) -> String;
     /// Session settings, sent each time the bot (re)connects.
     fn configure(&self, sup: &mut Supervisor) -> Result<(), BotError>;
-    /// Seconds the game's process has run (None: not known), so that a bot started later still sees how old the game is.
-    fn age(&self) -> Option<f64> {
-        None
-    }
 }
 
 crate::defaults! {
     /// The keyword arguments of `Supervisor(bot, client, ...)`, with the original's defaults.
     pub struct SupervisorArgs {
-        /// (None: `Sts2Host`)
-        pub host: Option<Rc<dyn Host>>,
         /// the command that starts the game
         pub launch_cmd: String = DEFAULT_LAUNCH(),
         /// start the game (and restart it) ourselves; false: wait for it to be started
@@ -146,11 +142,11 @@ pub struct Supervisor {
 }
 
 impl Supervisor {
-    /// `Supervisor(bot, client, *, host=None, launch_cmd=DEFAULT_LAUNCH, manage_game=True, fast_mode="instant", light_graphics=True,
+    /// `Supervisor(bot, client, *, launch_cmd=DEFAULT_LAUNCH, manage_game=True, fast_mode="instant", light_graphics=True,
     /// small_window=False, fullscreen=True, time_scale=1.0, boot_timeout=240.0, outage_grace=45.0, heal_mod=True)`.
     pub fn new(bot: Bot, client: SharedGame, args: SupervisorArgs) -> Supervisor {
-        let SupervisorArgs { host, launch_cmd, manage_game, fast_mode, light_graphics, small_window, fullscreen, time_scale, render_fps, mouse, boot_timeout, outage_grace, heal_mod } = args;
-        let host: Rc<dyn Host> = host.unwrap_or_else(|| Rc::new(Sts2Host));
+        let SupervisorArgs { launch_cmd, manage_game, fast_mode, light_graphics, small_window, fullscreen, time_scale, render_fps, mouse, boot_timeout, outage_grace, heal_mod } = args;
+        let host: Rc<dyn Host> = Rc::new(Sts2Host);
         let heal_mod = heal_mod && manage_game && host.heals_mod();
         Supervisor {
             bot,
@@ -318,8 +314,6 @@ impl Supervisor {
     pub fn run(&mut self, max_runs: Option<i64>) -> Result<(), BotError> {
         while max_runs.is_none_or(|max_runs| self.bot.runs_finished < max_runs) {
             self.ensure_game()?;
-            let age = std::time::Duration::from_secs_f64(self.host.age().unwrap_or(0.0));
-            self.bot.game_up.get_or_insert_with(|| std::time::Instant::now().checked_sub(age).unwrap_or_else(std::time::Instant::now));
             let host = Rc::clone(&self.host);
             let played = match host.configure(self) {
                 Ok(()) => match seam!(bot_run) {
@@ -329,10 +323,6 @@ impl Supervisor {
                 Err(e) => Err(e),
             };
             match played {
-                Ok(()) if self.bot.refresh_now => {
-                    (self.bot.refresh_now, self.bot.game_up) = (false, None);
-                    self.restart_game(&format!("a fresh game after {:.0} minutes", self.bot.refresh_after / 60.0))?;
-                }
                 Ok(()) => {}
                 Err(e @ (BotError::Interrupted(_) | BotError::System(_))) => return Err(e),
                 Err(BotError::GameUnavailable(e)) => {

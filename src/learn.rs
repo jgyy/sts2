@@ -13,7 +13,6 @@ use serde_json::{Map, Value};
 
 use crate::base::{self, fmax, fmin, JsonExt, Random};
 pub use crate::cards::key_of as card_key;
-use crate::games;
 use crate::logging::Logger;
 
 static LOG: Logger = Logger::new("sts2bot.learn");
@@ -257,10 +256,10 @@ impl CardStats {
 // What the model runs (sim/, `sim prior`) say of each card for each character: floors a pick gained over the runs that
 // left the same floor alive, shrunk towards nothing. Used times the `model_lean` setting (0: not at all; see CHOICES).
 // Since 2026-11-26 corrected twice by what the runs that played it still say of each card (`sim prior --onto`): on fresh seeds
-// 2.6 floors further in Slay the Spire 2 at A7 and 3.6 in the first game at A0 (docs/strategy/simulation.md, round 4). Round 5
+// 2.6 floors further at A7 (docs/strategy/simulation.md, round 4). Round 5
 // found it had learned the model's own bugs (Grand Finale, Bone Shards, Fight Me, Fight Through, Reprogram: two dozen cards the model
 // played unlike their text, most at the +3 cap): rebuilt on the corrected model, those cards from 0. With round 5's other changes,
-// on fresh seeds: 1.8 floors further in StS2 at A8 (wins 5.7% -> 9.5%), 2.4 in the first game at A0 (17% -> 24.8%).
+// on fresh seeds: 1.8 floors further at A8 (wins 5.7% -> 9.5%).
 /// The table as it was when the program was built (read when the file itself is not there at run time).
 pub const MODEL_CARDS: &str = include_str!("run/model_cards.json");
 
@@ -336,7 +335,7 @@ pub fn model_shift(character: &str, name: &str) -> f64 {
             table
         }
     };
-    match table[games::active()][who_key(character).as_str()].get(card_key(name).as_str()) {
+    match table[who_key(character).as_str()].get(card_key(name).as_str()) {
         Some(x) => lean * x.float(),
         None => lean * 0.0,
     }
@@ -420,27 +419,24 @@ pub static CHOICES: LazyLock<IndexMap<&'static str, Vec<f64>>> = LazyLock::new(|
         ("elite_worth", vec![2.5, 6.0]),       // what an elite's rewards count for when planning a route
         ("upgrade_worth", vec![2.5, 4.0]),     // what an upgrade counts for against resting in acts 2 and 3 (act 1: strategy.UPGRADE_EARLY)
         ("pickiness", vec![-1.0, 0.0]),        // added to the rating a card reward needs to be taken
-        ("crowd", vec![0.0, 0.3, 0.6]),        // share of a card's rating from other players' runs (crowd.rs) over our table (cards._TIER); model runs: 0.6 best in StS1, worst in StS2
+        ("crowd", vec![0.0, 0.3, 0.6]),        // share of a card's rating from other players' runs (crowd.rs) over our table (cards._TIER); model runs: 0.6 the worst
         ("punch", vec![0.9, 2.7]),             // how hard a deck short of damage leans to attacks: points per damage an energy under decks.PUNCH_FLOOR (model runs at A7: 0.9 a floor ahead)
         ("weak_want", vec![0.0, 1.0]),         // rating points for a card that applies Weak while the deck holds fewer than two (decks.deck_fit)
         ("free_lean", vec![0.0, 1.0]),         // how much of its kind's start a free attack gets (learn.CardStats.shift)
         ("attack_room", vec![3.0]),            // damage cards a deck holds before that lean lets go (gone three later; 99: never): attack-heavy decks lost the act 2 boss
-        ("block_want", vec![0.0, 1.5]),        // rating points for a card with 5 Block or more while the deck holds few beyond its Defends (decks.deck_fit; model runs: 1.5 ahead in both games)
+        ("block_want", vec![0.0, 1.5]),        // rating points for a card with 5 Block or more while the deck holds few beyond its Defends (decks.deck_fit; model runs: 1.5 ahead)
         ("cards_first", vec![0.0, 1.0]),       // 1.0: an early card removal has to beat the cards on a Merchant's shelf (strategy.shop)
-        ("debuff_worth", vec![1.0, 2.0, 3.0]), // a lasting turn of Vulnerable or Weak in the combat planner, as a multiple of its old worth (model runs: 1.0 best in the first game)
-        ("model_lean", vec![0.0, 1.0, 2.0]),   // how much of what the model runs say of each card goes into its rating (model_shift; in the model 1.0 went 3-4 floors further, 2.0 a floor more in StS2)
+        ("debuff_worth", vec![1.0, 2.0, 3.0]), // a lasting turn of Vulnerable or Weak in the combat planner, as a multiple of its old worth
+        ("model_lean", vec![0.0, 1.0, 2.0]),   // how much of what the model runs say of each card goes into its rating (model_shift; in the model 1.0 went 3-4 floors further, 2.0 a floor more)
     ])
 });
-// What the model runs found best in each game (docs/strategy/simulation.md), over DEFAULTS: played with --no-tuning and by the
-// model runs' own default (DEFAULTS stay what the tests are written against). 2026-11-25, Slay the Spire 2 at A7 and the first game
-// at A0: model_lean 1 went 3-4 floors further in both on seeds its table had not seen; crowd 0.6 was the worst of three in StS2 four
-// batches running, the best in StS1; attack_room 3 about a floor ahead in StS2; cards_first 1 1.4-1.9 floors ahead in StS1, elite_worth 6 a little.
-// 2026-11-26: model_lean 2 another 0.9 +- 0.4 floors in StS2 on fresh seeds (3 fell back 0.6); in StS1 2 made no difference (+0.2 +- 0.55).
-// Round 5 (StS2 at A8): belt_spare 0, no potion for a hallway fight just because the belt is full, 1.2 +- 0.6 floors further in StS2
-// and 1.5 +- 0.65 short in StS1, so StS2's alone (not in CHOICES: the two games want opposite values).
+// What the model runs found best (docs/strategy/simulation.md), over DEFAULTS: played with --no-tuning and by the model runs' own
+// default (DEFAULTS stay what the tests are written against). 2026-11-25, at A7: model_lean 1 went 3-4 floors further on seeds its
+// table had not seen; crowd 0.6 was the worst of three four batches running; attack_room 3 about a floor ahead.
+// 2026-11-26: model_lean 2 another 0.9 +- 0.4 floors on fresh seeds (3 fell back 0.6).
+// Round 5 (A8): belt_spare 0, no potion for a hallway fight just because the belt is full, 1.2 +- 0.6 floors further (not in CHOICES).
 /// The table itself; what is in force on this thread is [`game_defaults`] (a test may change it: [`with_game_defaults`]).
-pub static GAME_DEFAULTS: LazyLock<IndexMap<&'static str, IndexMap<&'static str, f64>>> =
-    LazyLock::new(|| IndexMap::from([("sts2", IndexMap::from([("crowd", 0.3), ("attack_room", 3.0), ("model_lean", 2.0), ("belt_spare", 0.0)])), ("sts1", IndexMap::from([("elite_worth", 6.0), ("cards_first", 1.0), ("model_lean", 1.0)]))]));
+pub static GAME_DEFAULTS: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| IndexMap::from([("crowd", 0.3), ("attack_room", 3.0), ("model_lean", 2.0), ("belt_spare", 0.0)]));
 
 const MIN_RUNS: i64 = 20; // runs a setting gets before the record alone decides how often it is drawn
 const SPREAD: f64 = 12.0; // how far apart two runs of the same character usually end, in floors
@@ -449,7 +445,7 @@ thread_local! {
     // the settings in force right now
     static KNOB: RefCell<IndexMap<String, f64>> = RefCell::new(DEFAULTS.iter().map(|(k, v)| (k.to_string(), *v)).collect());
     static CHOICES_NOW: RefCell<Option<IndexMap<String, Vec<f64>>>> = const { RefCell::new(None) };
-    static GAME_DEFAULTS_NOW: RefCell<Option<IndexMap<String, IndexMap<String, f64>>>> = const { RefCell::new(None) };
+    static GAME_DEFAULTS_NOW: RefCell<Option<IndexMap<String, f64>>> = const { RefCell::new(None) };
 }
 
 /// CHOICES as in force on this thread (a copy).
@@ -458,8 +454,8 @@ pub fn choices() -> IndexMap<String, Vec<f64>> {
 }
 
 /// GAME_DEFAULTS as in force on this thread (a copy).
-pub fn game_defaults() -> IndexMap<String, IndexMap<String, f64>> {
-    GAME_DEFAULTS_NOW.with(|c| c.borrow().clone()).unwrap_or_else(|| GAME_DEFAULTS.iter().map(|(k, v)| (k.to_string(), v.iter().map(|(n, x)| (n.to_string(), *x)).collect())).collect())
+pub fn game_defaults() -> IndexMap<String, f64> {
+    GAME_DEFAULTS_NOW.with(|c| c.borrow().clone()).unwrap_or_else(|| GAME_DEFAULTS.iter().map(|(k, v)| (k.to_string(), *v)).collect())
 }
 
 /// Puts the earlier CHOICES back when dropped.
@@ -486,7 +482,7 @@ pub fn with_choices(rows: &[(&str, &[f64])]) -> ChoicesGuard {
 
 /// Puts the earlier GAME_DEFAULTS back when dropped.
 #[must_use = "the override ends when this is dropped"]
-pub struct GameDefaultsGuard(Option<IndexMap<String, IndexMap<String, f64>>>);
+pub struct GameDefaultsGuard(Option<IndexMap<String, f64>>);
 
 impl Drop for GameDefaultsGuard {
     fn drop(&mut self) {
@@ -495,31 +491,21 @@ impl Drop for GameDefaultsGuard {
     }
 }
 
-/// These games' rows of GAME_DEFAULTS replaced on this thread until the guard is dropped (`mock.patch.dict(learn.GAME_DEFAULTS, {...})`).
-pub fn with_game_defaults(rows: &[(&str, &[(&str, f64)])]) -> GameDefaultsGuard {
+/// These settings of GAME_DEFAULTS replaced on this thread until the guard is dropped (`mock.patch.dict(learn.GAME_DEFAULTS, {...})`).
+pub fn with_game_defaults(rows: &[(&str, f64)]) -> GameDefaultsGuard {
     let before = GAME_DEFAULTS_NOW.with(|c| c.borrow().clone());
     let mut now = game_defaults();
-    for (game, table) in rows {
-        now.insert(game.to_string(), table.iter().map(|(n, x)| (n.to_string(), *x)).collect());
+    for (name, x) in rows {
+        now.insert(name.to_string(), *x);
     }
     GAME_DEFAULTS_NOW.with(|c| *c.borrow_mut() = Some(now));
     GameDefaultsGuard(before)
 }
 
-/// The settings to play without tuning: DEFAULTS, with this game's (the one being played if None) from GAME_DEFAULTS.
-pub fn defaults(game: Option<&str>) -> IndexMap<String, f64> {
-    let game = match game {
-        Some(g) if !g.is_empty() => g,
-        _ => games::active(),
-    };
+/// The settings to play without tuning: DEFAULTS, with GAME_DEFAULTS over them.
+pub fn defaults() -> IndexMap<String, f64> {
     let mut out: IndexMap<String, f64> = DEFAULTS.iter().map(|(k, v)| (k.to_string(), *v)).collect();
-    let over = |out: &mut IndexMap<String, f64>, name: &str, value: f64| {
-        out.insert(name.to_string(), value);
-    };
-    match GAME_DEFAULTS_NOW.with(|c| c.borrow().as_ref().map(|t| t.get(game).cloned())) {
-        Some(table) => table.unwrap_or_default().iter().for_each(|(n, x)| over(&mut out, n, *x)),
-        None => GAME_DEFAULTS.get(game).into_iter().flatten().for_each(|(n, x)| over(&mut out, n, *x)),
-    }
+    out.extend(game_defaults());
     out
 }
 
@@ -677,16 +663,8 @@ mod tests {
         assert_eq!(Value::Array(DEFAULTS.iter().map(|(k, v)| json!([k, v])).collect()), g["DEFAULTS"]);
         assert_eq!(Value::Array(CHOICES.iter().map(|(k, v)| json!([k, v])).collect()), g["CHOICES"]);
         assert_eq!(Value::Array(choices().iter().map(|(k, v)| json!([k, v])).collect()), g["CHOICES"]);
-        assert_eq!(Value::Array(game_defaults().iter().map(|(k, v)| json!([k, pairs(v)])).collect()), g["GAME_DEFAULTS"]);
-        for row in g["defaults"].list() {
-            assert_eq!(pairs(&defaults(row[0].as_str())), row[1], "defaults {}", row[0]);
-        }
-        assert_eq!(defaults(None), defaults(Some("sts2")));
-        {
-            let _game = games::playing("sts1");
-            assert_eq!(defaults(None), defaults(Some("sts1")));
-            assert_eq!(defaults(Some("")), defaults(Some("sts1")));
-        }
+        assert_eq!(pairs(&game_defaults()), g["GAME_DEFAULTS"]);
+        assert_eq!(pairs(&defaults()), g["defaults"]);
         assert_eq!(pairs(&knobs()), g["DEFAULTS"]);
         assert_eq!(json!([WIN_BONUS, HISTORY, PRIOR_PICKS, FLOORS_PER_POINT, MAX_SHIFT, CURIOSITY, KIND_PRIOR, MAX_KIND, MIN_RUNS, SPREAD]), g["consts"]);
     }
@@ -747,15 +725,14 @@ mod tests {
     #[test]
     fn golden_model_shift() {
         let g = golden();
-        let own = json!({"sts2": {"SILENT": {"FOOTWORK": 1.5, "DEFLECT": -2.0, "WHOLE": 2}}, "sts1": {"SILENT": {"FOOTWORK": -1.0}}});
+        let own = json!({"SILENT": {"FOOTWORK": 1.5, "DEFLECT": -2.0, "WHOLE": 2}});
         let rows = g["model_shift"].list();
         for row in rows {
-            let _game = games::playing(row[1].as_str().unwrap());
             let _table = with_model(if row[0] == "own" { Some(own.clone()) } else { None });
-            let _knob = with_knobs(&[("model_lean", row[2].as_f64().unwrap())]);
-            assert_eq!(model_shift(row[3].as_str().unwrap(), row[4].as_str().unwrap()), row[5].as_f64().unwrap(), "{row}");
+            let _knob = with_knobs(&[("model_lean", row[1].as_f64().unwrap())]);
+            assert_eq!(model_shift(row[2].as_str().unwrap(), row[3].as_str().unwrap()), row[4].as_f64().unwrap(), "{row}");
         }
-        assert!(rows.len() > 1500);
+        assert!(rows.len() > 700);
         assert!(model().is_none());
         // the copy built in is the file it was built from
         assert_eq!(Value::Object(_loads(MODEL_CARDS, "", "model card table")), Value::Object(load_model_cards()));
@@ -821,12 +798,12 @@ mod tests {
                 set_knob("punch", 2.7);
             }
             assert_eq!((knob("caution"), knob("punch"), knobs().contains_key("model_table")), (1.35, 0.9, false));
-            set_knobs(&defaults(Some("sts1")));
-            assert_eq!(knob("elite_worth"), 6.0);
+            set_knobs(&defaults());
+            assert_eq!(knob("model_lean"), 2.0);
         }
         assert_eq!(knobs(), DEFAULTS.iter().map(|(k, v)| (k.to_string(), *v)).collect::<IndexMap<_, _>>());
-        let _games = with_game_defaults(&[("sts2", &[("crowd", 0.3)]), ("sts1", &[("crowd", 0.6)])]);
-        assert_eq!((defaults(Some("sts2"))["crowd"], defaults(Some("sts1"))["crowd"], defaults(Some("sts1"))["elite_worth"]), (0.3, 0.6, 2.5));
-        assert_eq!(defaults(Some("sts2"))["caution"], DEFAULTS["caution"]);
+        let _games = with_game_defaults(&[("crowd", 0.6)]);
+        assert_eq!((defaults()["crowd"], defaults()["elite_worth"], defaults()["model_lean"]), (0.6, 2.5, 2.0));
+        assert_eq!(defaults()["caution"], DEFAULTS["caution"]);
     }
 }

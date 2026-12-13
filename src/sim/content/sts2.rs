@@ -32,20 +32,23 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use crate::sim::cards::{Card, CardDef};
-use crate::sim::content::{common, fool, sts1, Character, Content, Odds};
+use crate::sim::content::{common, fool, Character, Content, Odds};
 
 const KEY: &str = "sts2";
 const ACTS: i64 = 3;
 const SHORT_REASON: bool = true; // (the mod says why a card cannot be played: "EnergyCostTooHigh")
 const KEEP_POTIONS: &[&str] = &["FAIRY_IN_A_BOTTLE"];
 
+/// An Unknown room's odds of being a fight, a shop or a chest at the start of an act (else an event; each grows by
+/// this much every time the room turns out to be something else).
 fn UNKNOWN_ODDS() -> IndexMap<String, f64> {
-    sts1::UNKNOWN_ODDS()
+    [("Monster", 0.1), ("Shop", 0.03), ("Treasure", 0.02)].into_iter().map(|(k, v)| (k.to_string(), v)).collect()
 }
 
-/// A card reward's rarity odds by fight kind, as in the first game (a boss's reward is all Rare).
+/// A card reward's rarity odds by fight kind (a boss's reward is all Rare).
 pub fn CARD_ODDS() -> Odds {
-    sts1::CARD_ODDS()
+    let row = |odds: &[(&str, f64)]| odds.iter().map(|(r, p)| (r.to_string(), *p)).collect::<Vec<_>>();
+    IndexMap::from([("monster".to_string(), row(&[("Rare", 0.03), ("Uncommon", 0.37), ("Common", 0.60)])), ("elite".to_string(), row(&[("Rare", 0.10), ("Uncommon", 0.40), ("Common", 0.50)]))])
 }
 
 /// The characters a model run may play ("Main" is not one: the data's name for the shared cards).
@@ -229,9 +232,6 @@ pub(crate) fn content() -> Content {
         AFTER: cards::AFTER(),
         POWER: powers::POWER(),
         PLAYABLE: cards::PLAYABLE(),
-        DRAWN: HashMap::new(),
-        RETAINED: HashMap::new(),
-        X_PLUS: HashSet::new(),
         EXTRA: cards::EXTRA,
         START: powers::START,
         TURN_START: powers::TURN_START,
@@ -244,7 +244,7 @@ pub(crate) fn content() -> Content {
         pool,
         colorless,
         relic_text: run::relic_text,
-        relic_pickup: sts1::run::relic_pickup,
+        relic_pickup: run::relic_pickup,
         random_relic: run::random_relic,
         random_curse: run::random_curse,
         random_potion: run::random_potion,
@@ -257,11 +257,11 @@ pub(crate) fn content() -> Content {
         make_map: run::make_map,
         encounter: run::encounter,
         spawn: run::spawn,
-        fight_won: sts1::run::fight_won,
+        fight_won: run::fight_won,
         boss_won: run::boss_won,
         fight_gold: run::fight_gold,
         card_choices: run::card_choices,
-        rest_options: sts1::run::rest_options,
+        rest_options: run::rest_options,
         shop_stock: run::shop_stock,
         event: common::event,
     }

@@ -8,7 +8,6 @@ use serde_json::{json, Value};
 
 use super::{_card_key, is_basic, key_of, parse, CardInfo};
 use crate::base::{self, fmax, fmin, JsonExt};
-use crate::games;
 use crate::run::crowd::rating as crowd_rating;
 
 /// A nudge, on the deck_value scale (+1 is about one rarity step), for cards _TIER does not rate whose text understates or overstates them.
@@ -17,11 +16,8 @@ static _KNOWN: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| IndexMap
     ("IMMOLATE", 3.0), ("DISARM", 2.0), ("REAPER", 2.0), ("CARNAGE", 1.5), ("SPOT_WEAKNESS", 1.5), ("METALLICIZE", 1.5), ("CLEAVE", 1.0), ("POWER_THROUGH", 1.0), ("GHOSTLY_ARMOR", 1.0), ("SEEING_RED", 1.0), ("INTIMIDATE", 1.0), ("COMBUST", 0.5), ("DOUBLE_TAP", 0.5),
     ("ENTRENCH", -1.5), ("CLASH", -1.0), ("SEARING_BLOW", -1.0), ("RECKLESS_CHARGE", -1.0), ("FIRE_BREATHING", -1.0), ("EVOLVE", -1.0), ("BERSERK", -0.5), ("WARCRY", -0.5), ("WILD_STRIKE", -0.5), ("DUAL_WIELD", -0.5), ("LIMIT_BREAK", -0.5),]));
 
-/// `_KNOWN`'s nudge for this card (none in the first game).
+/// `_KNOWN`'s nudge for this card.
 pub(super) fn _known_nudge(card: &Value) -> f64 {
-    if !games::uses_sts2_tables() {
-        return 0.0;
-    }
     [key_of(&card["id"].text()), key_of(&card["name"].text())].iter().find_map(|k| _KNOWN.get(k.as_str()).copied()).unwrap_or(0.0)
 }
 
@@ -77,7 +73,7 @@ static _AFFLICTION: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| Ind
 
 /// True if the card is one we have rated by hand.
 pub fn is_known(card: &Value) -> bool {
-    games::uses_sts2_tables() && _TIER.contains_key(_card_key(card).as_str())
+    _TIER.contains_key(_card_key(card).as_str())
 }
 
 /// A card's rarity as a starting point for the text estimate.
@@ -113,8 +109,7 @@ pub fn deck_value(card: &Value) -> f64 {
     // Our own rating and the crowd's, mixed (a setting under test, see learn.CHOICES).
     let mut crowd = if _OWN_VIEW.contains(key) { None } else { crowd_rating(key) };
     let mut share = if crowd.is_some() { _crowd_share() } else { 0.0 };
-    let tier = if games::uses_sts2_tables() { _TIER.get(key).copied() } else { None };
-    if let Some(tier) = tier {
+    if let Some(tier) = _TIER.get(key).copied() {
         return (1.0 - share) * tier + share * crowd.unwrap_or(0.0) + upgraded;
     }
     let info = parse(card);

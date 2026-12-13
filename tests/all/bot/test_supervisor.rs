@@ -64,12 +64,18 @@ fn test_a_crashed_child_is_not_counted_as_running() {
     std::thread::sleep(std::time::Duration::from_millis(300)); // exited, not yet collected: a zombie
     supervisor::_children(|c| c.push(Box::new(Popen { child, returncode: None })));
     {
-        let _p = supervisor::patch(|s| s.set_run(|_, _| Ok(Completed { stdout: "Z\n".to_string(), ..Default::default() })));
+        let _p = supervisor::patch(|s| {
+            s.PLATFORM = Some(supervisor::Platform::Linux); // (`ps -C`'s answer)
+            s.set_run(|_, _| Ok(Completed { stdout: "Z\n".to_string(), ..Default::default() }))
+        });
         assert!(!supervisor::game_running().unwrap());
     }
     assert!(supervisor::_children(|c| c.iter().all(|p| p.pid() != pid)));
     {
-        let _p = supervisor::patch(|s| s.set_run(|_, _| Ok(Completed { stdout: "Sl\n".to_string(), ..Default::default() })));
+        let _p = supervisor::patch(|s| {
+            s.PLATFORM = Some(supervisor::Platform::Linux);
+            s.set_run(|_, _| Ok(Completed { stdout: "Sl\n".to_string(), ..Default::default() }))
+        });
         assert!(supervisor::game_running().unwrap());
     }
 }
@@ -139,6 +145,7 @@ fn test_steam_is_started_before_the_game_when_it_is_not_running() {
     let events: Rc<RefCell<Vec<String>>> = Rc::default();
     let up = Rc::new(std::cell::Cell::new(false));
     let _p = supervisor::patch(|s| {
+        s.PLATFORM = Some(supervisor::Platform::Linux);
         let steam = Rc::clone(&up);
         s.set_process_running(move |_| steam.get());
         s.set_which(|_| Some("/usr/bin/steam".to_string()));

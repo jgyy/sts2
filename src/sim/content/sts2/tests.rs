@@ -20,9 +20,8 @@ use crate::sim::run::Run;
 /// the card table, the pools, the relic tiers and the potions.
 #[test]
 fn golden() {
-    let _playing = crate::games::playing("sts2");
     let want: Value = serde_json::from_str(include_str!("../../../../tests/golden/sim_sts2.json")).unwrap();
-    let g = crate::sim::content::content("sts2");
+    let g = crate::sim::content::content();
     let data = DATA();
     let mut checked = 0;
     let run = Run::new(&g, "IRONCLAD", 1, None, 0).unwrap();

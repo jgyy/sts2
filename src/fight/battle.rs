@@ -49,8 +49,6 @@ crate::tunables! {
     pub REACTIVE_SAFE_HP: i64 = 40;
     /// Painful Stabs (the Test Subject's second form): what each Wound from a hit that gets through costs, in points
     pub STAB_SCAR: f64 = 8.0;
-    /// a Power that takes an energy away every turn (Fasting), in POWER_VALUE's units, per energy and per copy already in play
-    pub ENERGY_DRAIN: f64 = 20.0;
     /// damage a turn every enemy is taken to do at least, in that order (as combat.THREAT_FLOOR)
     pub FOCUS_FLOOR: f64 = 6.0;
     /// the round an Aeonglass fight is over by when it is won

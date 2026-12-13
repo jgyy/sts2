@@ -189,7 +189,6 @@ mod tests {
     //! Replays tests/golden/relicworth.json: calls recorded from the original tests and model runs, every relic of the tables
     //! in each act, and the tables themselves (recorded from relicworth.rs).
     use super::*;
-    use crate::games;
     use crate::run::decks::tests::{resolve, same};
     use serde_json::json;
 
@@ -202,7 +201,6 @@ mod tests {
         for (name, rows) in g["cases"].as_object().unwrap() {
             for (n, row) in rows.as_array().unwrap().iter().enumerate() {
                 let a = resolve(&row[0], &g, cards);
-                let _game = games::playing(row[2].as_str().unwrap());
                 let got = match name.as_str() {
                     "id_of" => json!(id_of(a[0].as_str().unwrap())),
                     "spare_energy" => json!(spare_energy(a[0].as_i64().unwrap(), a[1].list(), a[2].list())),

@@ -14,7 +14,7 @@ use sts2bot::bot::{Bot, BotArgs, BotError, Progress, SharedGame, Threat};
 use sts2bot::cards::parse;
 use sts2bot::client::{Client, Game, GameUnavailable};
 use sts2bot::fight::combat::{self, SimulateArgs};
-use sts2bot::games::both::{Popen, Proc};
+use sts2bot::proc::{Popen, Proc};
 use sts2bot::logging::{self, Level, Record};
 use sts2bot::run::decks;
 use sts2bot::run::events::EventOptionValueArgs;

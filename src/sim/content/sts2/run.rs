@@ -6,12 +6,13 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
-use serde_json::json;
+use serde_json::{json, Value};
 
 use super::{foes, make, pool, Act, Data, ACTS, CARDS, CARD_ODDS, DATA, SCARCE_ODDS, UNKNOWN_ODDS};
 use crate::base;
+use crate::run::strategy;
 use crate::sim::cards::Card;
-use crate::sim::content::{common, sts1, Choice, Item, Nodes};
+use crate::sim::content::{common, Choice, Item, Nodes};
 use crate::sim::effects::Powers;
 use crate::sim::engine::{Fight, Foe, Spec};
 use crate::sim::run::{Potion, Run};
@@ -29,9 +30,85 @@ fn ROOM_WEIGHTS() -> IndexMap<String, f64> {
 
 // ------------------------------------------------------------------ relics and potions
 
-/// `sts1.COMMON + sts1.UNCOMMON + sts1.RARE`.
+/// Relics the model runs draw from, by the tier the first version of the model put them in (the data's rarity decides which tier a
+/// relic is in: `_relic_tiers`).
+const SHARED_COMMON: &[&str] = &[
+    "ANCHOR",
+    "BAG_OF_MARBLES",
+    "BAG_OF_PREPARATION",
+    "BLOOD_VIAL",
+    "BRONZE_SCALES",
+    "HAPPY_FLOWER",
+    "LANTERN",
+    "MEAL_TICKET",
+    "NUNCHAKU",
+    "ODDLY_SMOOTH_STONE",
+    "ORICHALCUM",
+    "PEN_NIB",
+    "POTION_BELT",
+    "PRESERVED_INSECT",
+    "REGAL_PILLOW",
+    "STRAWBERRY",
+    "THE_BOOT",
+    "TOY_ORNITHOPTER",
+    "VAJRA",
+    "WAR_PAINT",
+    "WHETSTONE",
+    "DREAM_CATCHER",
+    "CERAMIC_FISH",
+    "SMILING_MASK",
+    "MAW_BANK",
+];
+
+const SHARED_UNCOMMON: &[&str] = &[
+    "KUNAI",
+    "SHURIKEN",
+    "ORNAMENTAL_FAN",
+    "LETTER_OPENER",
+    "MEAT_ON_THE_BONE",
+    "MERCURY_HOURGLASS",
+    "HORN_CLEAT",
+    "PEAR",
+    "GREMLIN_HORN",
+    "PAPER_PHROG",
+    "MOLTEN_EGG",
+    "TOXIC_EGG",
+    "FROZEN_EGG",
+    "INK_BOTTLE",
+    "QUESTION_CARD",
+    "STRIKE_DUMMY",
+    "ETERNAL_FEATHER",
+    "SINGING_BOWL",
+];
+
+const SHARED_RARE: &[&str] = &[
+    "DEAD_BRANCH",
+    "GINGER",
+    "GIRYA",
+    "INCENSE_BURNER",
+    "LIZARD_TAIL",
+    "MANGO",
+    "OLD_COIN",
+    "PEACE_PIPE",
+    "PRAYER_WHEEL",
+    "SHOVEL",
+    "STONE_CALENDAR",
+    "THREAD_AND_NEEDLE",
+    "TORII",
+    "TUNGSTEN_ROD",
+    "TURNIP",
+    "CALIPERS",
+    "CAPTAIN_S_WHEEL",
+    "FOSSILIZED_HELIX",
+    "CHARON_S_ASHES",
+    "BIRD_FACED_URN",
+    "MAGIC_FLOWER",
+];
+
+
+/// `SHARED_COMMON + SHARED_UNCOMMON + SHARED_RARE`.
 fn SHARED() -> Vec<&'static str> {
-    sts1::run::COMMON.iter().chain(sts1::run::UNCOMMON).chain(sts1::run::RARE).copied().collect()
+    SHARED_COMMON.iter().chain(SHARED_UNCOMMON).chain(SHARED_RARE).copied().collect()
 }
 
 /// `_RELIC.get(key)`: (name, rarity, text).
@@ -212,7 +289,7 @@ pub(crate) fn run_start(run: &mut Run) {
             r.remove_one();
         })),
     ));
-    sts1::run::_choose(run, options);
+    _choose(run, options);
 }
 
 /// A new act: its id (act 1 drawn), and from act 2 the Ancient's heal and its choice of three relics.
@@ -233,7 +310,7 @@ pub(crate) fn act_start(run: &mut Run) {
     run.hp = run.max_hp.min(run.hp + base::trunc(heal));
     let left: Vec<String> = ANCIENT.iter().filter(|r| !run.has(r)).map(|r| r.to_string()).collect();
     let options = _relic_options(&run.rng.sample(&left, 3));
-    sts1::run::_choose(run, options);
+    _choose(run, options);
 }
 
 /// The act's row of the data (`next(a for a in DATA["acts"] if a["id"] == run.act_id)`).
@@ -368,7 +445,7 @@ pub(crate) fn card_choices(run: &mut Run, kind: &str) -> Vec<Card> {
 }
 
 pub(crate) fn shop_stock(run: &mut Run) -> Vec<Item> {
-    let mut items = sts1::run::shop_stock(run);
+    let mut items = common::shop_stock(run, &[("Common", 50), ("Uncommon", 75), ("Rare", 150)], 1.2);
     for it in items.iter_mut() {
         if it.category() == "card_removal" && run.asc >= 6 {
             let n = run.counters.val("removals");
@@ -382,6 +459,145 @@ pub(crate) fn shop_stock(run: &mut Run) -> Vec<Item> {
         }
     }
     items
+}
+
+const ENERGY: &[&str] = &["COFFEE_DRIPPER", "CURSED_KEY", "ECTOPLASM", "FUSION_HAMMER", "PHILOSOPHER_S_STONE", "RUNIC_DOME", "SOZU", "VELVET_CHOKER", "BUSTED_CROWN", "MARK_OF_PAIN", "NUCLEAR_BATTERY"];
+
+/// The starting relic a boss relic takes the place of.
+fn REPLACES(rid: &str) -> Option<&'static str> {
+    Some(match rid {
+        "BLACK_BLOOD" => "BURNING_BLOOD",
+        "RING_OF_THE_SERPENT" => "RING_OF_THE_SNAKE",
+        "FROZEN_CORE" => "CRACKED_CORE",
+        "HOLY_WATER" => "PURE_WATER",
+        _ => return None,
+    })
+}
+
+
+pub(crate) fn relic_pickup(run: &mut Run, rid: &str) {
+    let g = run.game.clone();
+    if ENERGY.contains(&rid) {
+        run.energy += 1;
+    }
+    if let Some(old) = REPLACES(rid) {
+        if let Some(at) = run.relics.iter().position(|r| r == old) {
+            run.relics.remove(at);
+        }
+    }
+    let bump = match rid {
+        "STRAWBERRY" => 7,
+        "PEAR" => 10,
+        "MANGO" => 14,
+        "TINY_HOUSE" => 5,
+        _ => 0,
+    };
+    run.max_hp += bump;
+    run.hp += bump;
+    match rid {
+        "POTION_BELT" => run.potions.extend([None, None]),
+        "OLD_COIN" => run.gold += 300,
+        "WAR_PAINT" | "WHETSTONE" => {
+            let want = if rid == "WAR_PAINT" { "Skill" } else { "Attack" };
+            common::upgrade_random(run, |c| c.r#type() == want, 2);
+        }
+        "EMPTY_CAGE" => {
+            run.remove_one();
+            run.remove_one();
+        }
+        "PANDORA_S_BOX" => {
+            let basics: Vec<Card> = run.deck.iter().filter(|c| c.d.rarity == "Basic" && matches!(c.name().trim_end_matches('+'), "Strike" | "Defend")).cloned().collect();
+            let own = (g.pool)(&run.character);
+            for c in basics {
+                run.take_card(&c);
+                let d = run.rng.choice(&own).clone();
+                run.deck.push(Card::new(&d, false));
+            }
+        }
+        "ASTROLABE" => {
+            let own = (g.pool)(&run.character);
+            for _ in 0..3 {
+                if let Some(c) = run.choose_from_deck("transform", "Choose a card to Transform.", None) {
+                    run.take_card(&c);
+                    let d = run.rng.choice(&own).clone();
+                    run.deck.push(Card::new(&d, true));
+                }
+            }
+        }
+        "CALLING_BELL" => {
+            let curse = if g.CARDS.contains_key("CURSE_OF_THE_BELL") { (g.make)("CURSE_OF_THE_BELL", false) } else { (g.random_curse)(run) };
+            run.deck.push(curse);
+            for _ in 0..3 {
+                let rid = (g.random_relic)(run, false);
+                run.gain_relic(&rid);
+            }
+        }
+        "TINY_HOUSE" => {
+            run.gold += 50;
+            run.upgrade_one();
+            let p = (g.random_potion)(run);
+            run.add_potion(p);
+            let offered = (g.card_choices)(run, "monster");
+            run.card_reward(offered, true);
+        }
+        "ORRERY" => {
+            for _ in 0..5 {
+                let offered = (g.card_choices)(run, "monster");
+                run.card_reward(offered, true);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The bot's pick among Neow's (or an Ancient's) options, done (the first when it names none).
+pub(crate) fn _choose(run: &mut Run, options: Vec<Choice>) {
+    let state = common::event_state(run, "NEOW", "Neow", &options, false);
+    let mut pick = 0;
+    for (action, params) in strategy::event(&state, &mut run.mem) {
+        if let ("choose_event_option", Some(at)) = (action.as_str(), params["index"].as_i64()) {
+            pick = at as usize;
+            break;
+        }
+    }
+    run.digest.push(format!("N{}", options[pick].0.chars().take(2).collect::<String>()));
+    if let Some(effect) = &options[pick].2 {
+        effect(run, 0);
+    }
+}
+
+pub(crate) fn fight_won(run: &mut Run, f: &Fight) {
+    let mut heal = 6 * run.has("BURNING_BLOOD") as i64 + 12 * run.has("BLACK_BLOOD") as i64 + f.pw.val("SELF_REPAIR");
+    if run.has("MEAT_ON_THE_BONE") && run.hp <= run.max_hp / 2 {
+        heal += 12;
+    }
+    run.hp = run.max_hp.min(run.hp + heal);
+    if run.has("MAW_BANK") {
+        run.gold += 12;
+    }
+}
+
+pub(crate) fn rest_options(run: &mut Run) -> Vec<Value> {
+    let mut opts: Vec<&str> = Vec::new();
+    if !run.has("COFFEE_DRIPPER") {
+        opts.push("rest");
+    }
+    if !run.has("FUSION_HAMMER") {
+        opts.push("smith");
+    }
+    if run.has("GIRYA") && run.counters.val("GIRYA") < 3 {
+        opts.push("lift");
+    }
+    if run.has("PEACE_PIPE") {
+        opts.push("toke");
+    }
+    if run.has("SHOVEL") {
+        opts.push("dig");
+    }
+    if run.has("ETERNAL_FEATHER") {
+        run.hp = run.max_hp.min(run.hp + 3 * (run.deck.len() as i64 / 5));
+    }
+    opts.iter().enumerate().map(|(i, o)| json!({"index": i, "id": o, "name": base::title(o), "is_enabled": true})).collect()
 }
 
 pub(crate) fn setup_run(run: &mut Run) {

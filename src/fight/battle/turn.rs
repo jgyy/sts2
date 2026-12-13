@@ -251,7 +251,7 @@ pub fn _set_up(playable: &[CardInfo], energy: i64) -> Option<Action> {
         let b = |flag: bool| flag as i64 as f64;
         let mut worth = if c.r#type == "Power" { _power_worth(c, true) } else { 0.0 };
         worth += (4.0 * c.channel.len() as f64 + c.summon as f64 + 1.5 * c.souls as f64) * x as f64 + 0.5 * c.forge as f64 + 2.5 * c.star_gain as f64;
-        worth += 4.0 * c.strength as f64 * b(c.strength_lasts) + 3.5 * c.dexterity as f64 * b(c.dexterity_lasts) - ENERGY_DRAIN.get() * c.energy_drain as f64;
+        worth += 4.0 * c.strength as f64 * b(c.strength_lasts) + 3.5 * c.dexterity as f64 * b(c.dexterity_lasts);
         worth += 5.0 * c.next_energy as f64 + 1.5 * c.next_draw as f64 + 0.8 * c.next_block as f64;
         if energy - cost > 0 || c.energy_gain != 0 {
             worth += 1.0 * c.draw as f64 + 2.0 * c.energy_gain as f64;

@@ -25,8 +25,7 @@ fn golden_choose_card() {
             && (!rec.has("ctx") || SimulateArgs { vulnerable: false, .._context(&state) } == args(&rec["ctx"])) // (newer than the recordings)
             && (!rec.has("describe") || json!(describe(&state)) == rec["describe"])
             && json!(expected_end_loss(&state)) == rec["end"]
-            && json!(fortifier(&state["player"])) == rec["fort"]
-            && _wrath_outlook(&state) == wrath(&rec["wrath"]);
+            && json!(fortifier(&state["player"])) == rec["fort"];
         if !same {
             if bad.len() < 5 {
                 eprintln!(

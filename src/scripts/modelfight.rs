@@ -380,9 +380,9 @@ pub(crate) fn target(act: &Action, foes: &[(&str, i64)]) -> Option<usize> {
 // NAME=VALUE
 
 /// The constants combat.rs imported from battle.rs by name ...
-const COMBAT_IMPORTS: [&str; 9] = ["BEYOND_REACH", "ENERGY_DRAIN", "LETHAL_PENALTY", "RAGE_BLOCK", "RAGE_COST", "REATTACH_REACH", "SLIP_WORTH", "WIN_BONUS", "THREAT_FLOOR"];
-/// ... and those of them the planner (combat.rs) reads. (ENERGY_DRAIN is read by both modules: a patch of either sets it for both.)
-const COMBAT_READS: [&str; 4] = ["ENERGY_DRAIN", "LETHAL_PENALTY", "RAGE_COST", "WIN_BONUS"];
+const COMBAT_IMPORTS: [&str; 8] = ["BEYOND_REACH", "LETHAL_PENALTY", "RAGE_BLOCK", "RAGE_COST", "REATTACH_REACH", "SLIP_WORTH", "WIN_BONUS", "THREAT_FLOOR"];
+/// ... and those of them the planner (combat.rs) reads.
+const COMBAT_READS: [&str; 3] = ["LETHAL_PENALTY", "RAGE_COST", "WIN_BONUS"];
 /// ... and those battle.rs never reads itself: `battle.NAME = value` changed nothing in the original.
 const BATTLE_READS_NOT: [&str; 3] = ["LETHAL_PENALTY", "RAGE_COST", "WIN_BONUS"];
 

@@ -69,7 +69,7 @@ pub fn card_reward(state: &Value, mem: &mut Memory) -> Vec<Action> {
         if let Some(stats) = &mem.card_stats {
             v += stats.borrow_mut().shift(&who, &base::str_of(&c["name"]), Some(_kind(c)));
         }
-        v += model_shift(&who, &c["name"].text()) + crate::games::sts1::achieve::lean(&who, &c["name"].text());
+        v += model_shift(&who, &c["name"].text());
         // The starter deck cannot kill anything quickly: an attack first (deck_fit sees to it once the deck is known).
         if mem.deck.is_empty() && act == Some(1) && mem.deck_size < 18 && base::str_of(&c["type"]) == "Attack" && v > 0.0 {
             v += 0.8;
@@ -109,7 +109,7 @@ const HEAL_BELOW: [(i64, f64); 2] = [(1, 0.85), (2, 0.95)];
 /// Cards that deal damage a deck needs before Girya's Strength beats an upgrade.
 const LIFT_HITTERS: i64 = 5;
 
-/// A rest site: rest or upgrade by what leaves the way to the boss better off (relic options, Recall for the Ruby Key).
+/// A rest site: rest or upgrade by what leaves the way to the boss better off (relic options).
 pub fn rest_site(state: &Value, mem: &mut Memory) -> Vec<Action> {
     note_ease(state);
     let rs = &state["rest_site"];
@@ -134,9 +134,6 @@ pub fn rest_site(state: &Value, mem: &mut Memory) -> Vec<Action> {
         heal_first = hp < 0.5 || (rest > smith && hp < 0.95) || (boss_next && hp < full);
         crate::log_debug!(LOG, "rest site at {}/{}: rest {:.1}, upgrade {:.1}", hp_now, max_hp, rest, smith);
     }
-    let keys_first = EMERALD_HOLD.get() > 0.0;
-    let burning_next = keys_first && node.is_some_and(|node| node["children"].list().iter().filter_map(pair).any(|k| mem.map_nodes.get(&k).is_some_and(|n| n["type"] == "EmeraldElite")));
-    heal_first = heal_first || (burning_next && hp < EMERALD_REST.get());
 
     let rank = |o: &Value| -> f64 {
         let oid = o["id"].or(&o["name"]).text().to_lowercase();
@@ -145,11 +142,6 @@ pub fn rest_site(state: &Value, mem: &mut Memory) -> Vec<Action> {
         }
         if oid.contains("smith") || oid.contains("upgrade") {
             return 5.0;
-        }
-        if oid == "recall" {
-            // The first game's Ruby Key, offered only while it is missing (games/sts1/keys.rs): over an upgrade, and over a rest
-            // while healthy enough (not before the boss, nor the burning elite)
-            return if keys_first && RUBY_NOW.get() > 0.0 && hp >= RUBY_NOW.get() && !boss_next && !burning_next { 11.0 } else { 5.5 };
         }
         // A relic's option beats the upgrade: Girya's Lift (Strength, for a deck that hits), Shovel's Dig, Pumpkin Candle's Kindle.
         if oid.contains("lift") {
@@ -248,7 +240,7 @@ pub fn shop(state: &Value, mem: &mut Memory, key: &str) -> Vec<Action> {
             want = w;
         } else if cat == "card" {
             let card = _shop_card(item);
-            let mut v = deck_value(&card) + deck_fit(&card, &mem.deck, act, mem.max_energy) + crate::games::sts1::achieve::lean(&player["character"].text(), &card["name"].text());
+            let mut v = deck_value(&card) + deck_fit(&card, &mem.deck, act, mem.max_energy);
             if let Some(stats) = &mem.card_stats {
                 // (what our own runs say of the card and of its kind, as at a card reward)
                 v += stats.borrow_mut().shift(&player["character"].text(), &base::str_of(&item["card_name"]), Some(_kind(&card)));

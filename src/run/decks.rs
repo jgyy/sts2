@@ -112,25 +112,9 @@ fn _TURN_ENERGY() -> [&'static regex::Regex; 4] {
     ]
 }
 
-/// The other way: a Power that takes energy away every turn (the first game's Fasting); each copy held makes the next dearer.
-fn _ENERGY_LOSS() -> &'static regex::Regex {
-    crate::re!(r"(?i)(?:gain\s+(\d+)\s+less\s+energy|lose\s+(\d+)\s+energy)\s+at\s+the\s+start\s+of\s+(?:your|each)\s+turn")
-}
-
 /// `int(text)` of a run of digits.
 fn _digits(text: &str) -> i64 {
     text.parse().unwrap_or(0)
-}
-
-/// Energy a turn that a Power takes away once it is in play (0 for anything else).
-fn energy_loss(card: &Value) -> i64 {
-    if !_is_power(card) {
-        return 0;
-    }
-    match _ENERGY_LOSS().captures(&_text(card)) {
-        Some(m) => _digits(m.get(1).or(m.get(2)).map(|g| g.as_str()).unwrap_or("0")),
-        None => 0,
-    }
 }
 
 /// Energy a turn that a Power gives once it is in play (0 for anything else).
@@ -344,10 +328,6 @@ pub fn deck_fit(card: &Value, deck: &[Value], act: Option<i64>, energy: i64) -> 
         }
         fit += gain;
     }
-    let lost = energy_loss(card);
-    if lost != 0 {
-        fit -= ENERGY_POWER * lost as f64 * (1 + 2 * deck.iter().map(energy_loss).sum::<i64>()) as f64;
-    }
     let added = turn_damage(card, deck);
     if added != 0.0 {
         fit += fmin(SCALE_CAP, SCALE_POWER * added / TURN_DAMAGE);
@@ -435,10 +415,10 @@ pub(crate) fn reward_bar(deck_size: i64, act: Option<i64>) -> f64 {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    //! Replays tests/golden/decks.json: calls recorded from the original tests and model runs of both games, and every card
+    //! Replays tests/golden/decks.json: calls recorded from the original tests and model runs, and every card
     //! of tests/golden/cards.json through each function (recorded from decks.rs).
     use super::*;
-    use crate::{games, learn};
+    use crate::learn;
 
     /// A recorded argument with its cards put back: {"$": n} is the file's pool, {"c": n} a card of cards.json, {"L": n} a list of them.
     pub(crate) fn resolve(v: &Value, g: &Value, cards: &[Value]) -> Value {
@@ -470,7 +450,6 @@ pub(crate) mod tests {
         for (name, rows) in g["cases"].as_object().unwrap() {
             for (n, row) in rows.as_array().unwrap().iter().enumerate() {
                 let a = resolve(&row[0], &g, cards);
-                let _game = games::playing(row[2].as_str().unwrap());
                 let before = learn::knobs();
                 if let Some(k) = row[1].as_u64() {
                     learn::set_knobs(&g["knobs"][k as usize].as_object().unwrap().iter().map(|(k, v)| (k.clone(), v.as_f64().unwrap())).collect());
@@ -478,7 +457,6 @@ pub(crate) mod tests {
                 let got = match name.as_str() {
                     "_stars" => json!([_stars(&a[0]).0, _stars(&a[0]).1]),
                     "_punch" => json!(_punch(&a[0])),
-                    "energy_loss" => json!(energy_loss(&a[0])),
                     "turn_energy" => json!(turn_energy(&a[0])),
                     "sadness_made" => json!(sadness_made(&a[0])),
                     "makes_joy" => json!(makes_joy(&a[0])),
@@ -500,9 +478,8 @@ pub(crate) mod tests {
         let per_card = g["per_card"].as_array().unwrap();
         assert_eq!(per_card.len(), cards.len());
         for (case, want) in cards.iter().zip(per_card) {
-            let _game = games::playing(case["g"].as_str().unwrap());
             let c = &case["card"];
-            let got = json!([[_stars(c).0, _stars(c).1], _punch(c), energy_loss(c), turn_energy(c), sadness_made(c), makes_joy(c), makes_doom(c), pays_off(c), _blocks(c), KINDS.iter().map(|w| feeds(c, w)).collect::<Vec<_>>()]);
+            let got = json!([[_stars(c).0, _stars(c).1], _punch(c), turn_energy(c), sadness_made(c), makes_joy(c), makes_doom(c), pays_off(c), _blocks(c), KINDS.iter().map(|w| feeds(c, w)).collect::<Vec<_>>()]);
             assert!(same(&got, want), "{}: {got}, the original {want}", base::json_dumps(c));
             checked += 13;
         }

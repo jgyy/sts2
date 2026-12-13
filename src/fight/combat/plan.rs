@@ -128,7 +128,6 @@ pub fn _context(state: &Value) -> SimulateArgs {
         might0: state["_might"].int(),
         holds: _has_power(player, "BARRICADE"),
         friends: 0.max(power_amount(player, "FRIENDSHIP")),
-        drained: 0.max(power_amount(player, "ENERGY_DOWN")),
         free: free_plays(state),
         doubled: _has_power(player, "DUPLICATION") || 0.max(power_amount(player, "ECHO_FORM")) > state["_plays_this_turn"].int(), // (Echo Form: the first card(s) a turn)
         taint: std::iter::once(player).chain(foes).map(|e| power_amount(e, "VITAL_SPARK")).max().unwrap_or(0),
@@ -141,10 +140,7 @@ pub fn _context(state: &Value) -> SimulateArgs {
         chord: 0.max(power_amount(player, "VIOLENT_CHORD")),
         boom: 0.max(power_amount(player, "EXPLOSIVE_ARROWS")),
         fool: fool_powers(player, state["_dislodged"].truthy()),
-        stance0: player["stance"].text(),
-        wrath: _wrath_outlook(state),
         sadness: sad_hand::outlook(state, draws),
-        mantra0: 0.max(power_amount(player, "MANTRA")),
         eruption: eruption::outlook(state),
         vulnerable: _has_power(player, "VULNERABLE"),
         fight,
@@ -152,22 +148,6 @@ pub fn _context(state: &Value) -> SimulateArgs {
         end_loss: 0,
         focus: None,
     }
-}
-
-/// For a Watcher who is in Wrath or holds a card that enters it: the chance that next turn's hand holds no way out, and each
-/// enemy's blow on the turns it attacked, as it would be outside Wrath, with how often it attacked (`_blow`, kept by the bot). Else None.
-pub fn _wrath_outlook(state: &Value) -> Option<Wrath> {
-    let player = &state["player"];
-    if player["stance"].is_null() {
-        return None; // (a game without stances)
-    }
-    let hand: Vec<CardInfo> = player["hand"].list().iter().map(parse).collect();
-    if read_stance(&player["stance"]) != "WRATH" && !hand.iter().any(|c| c.stance == "WRATH" || c.wrath_next) {
-        return None;
-    }
-    let fury = hand.iter().filter(|c| c.wrath_next).map(|c| c.next_draw).max().unwrap_or(0);
-    let blows = state["_blow"].entries().map(|(id, seen)| (id.clone(), (seen[0].float(), seen[1].float()))).collect();
-    Some((stuck_odds(player, 0), blows, if fury != 0 { stuck_odds(player, fury) } else { 1.0 }))
 }
 
 /// What `choose_card` leaves for its caller: `lost`, the HP the best line still loses; its `score`; the `line` itself.
@@ -458,8 +438,6 @@ pub fn _choose_card(state: &Value, plan: Option<&mut Plan>) -> Option<Action> {
 
 /// Ordered candidate actions for a combat state (first workable one is taken).
 pub fn actions(state: &Value) -> Vec<Action> {
-    let stalled = crate::games::sts1::achieve::stall(state); // (the attacks held back while an achievement's engine builds up)
-    let state = stalled.as_ref().unwrap_or(state);
     if LOG.enabled(Level::Debug) {
         crate::log_debug!(LOG, "combat {}", describe(state));
         if let Some(sandpit) = _sandpit(state) {
@@ -488,9 +466,6 @@ pub fn actions(state: &Value) -> Vec<Action> {
         out.push(card);
     } else if out.is_empty() && planned_loss.is_some_and(|lost| lost >= _int_or(&state["player"]["hp"], 1)) {
         out.extend(escape(&state["player"])); // dead whatever is left to do: out of the fight on a Smoke Bomb
-    }
-    if let Some(play) = crate::games::sts1::achieve::fight_play(state) {
-        out.insert(0, play); // (an achievement earned on the spot by one card: achieve.rs)
     }
     out.push(("end_turn".to_string(), json!({})));
     out

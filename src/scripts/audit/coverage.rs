@@ -1,12 +1,12 @@
-//! Every card, power, relic and monster of both games, and how the bot handles each: a rule of its own (its id named in the
+//! Every card, power, relic and monster of the game, and how the bot handles each: a rule of its own (its id named in the
 //! planner, deck or relic code: rating tables do not count), read from its text by the generic parser, or not handled at all.
 //!
 //! ```text
-//! scripts audit/coverage [sts2|sts1] [cards|powers|relics|monsters|all] [N]   (N: the unhandled to list, by use)
+//! scripts audit/coverage [cards|powers|relics|monsters|all] [N]   (N: the unhandled to list, by use)
 //! ```
 //!
-//! The game's own lists: `~/.local/state/sts2bot/loc/<game>/` (STS2's localization/eng from SlayTheSpire2.pck, extracted with
-//! the game's pack file; the first game's from desktop-1.0.jar). How often each is met: fights.jsonl decks and relics, bot.log power lines.
+//! The game's own lists: `~/.local/state/sts2bot/loc/sts2/` (the localization/eng of SlayTheSpire2.pck, extracted with the game's
+//! pack file). How often each is met: fights.jsonl decks and relics, bot.log power lines.
 //!
 //! Where the Rust differs from the first version of this script: that one walked the bot's sources for their
 //! string constants (docstrings among them). This one reads the Rust sources of the checkout the binary was built from
@@ -26,10 +26,10 @@ use crate::re;
 use crate::scripts::fightlog::{io_error, read_jsonl, read_text, state_home, upto, Counter};
 use crate::scripts::modelfight::{exit_code, out};
 
-/// Where a named id is behaviour (not a rating): the planner, deck and relic code, events, the first game's screens and stances.
+/// Where a named id is behaviour (not a rating): the planner, deck and relic code, events.
 /// Each is a module of src/: its file (`run/decks.rs`) and every file under its directory (`run/decks/`), so that a module
 /// split into files of its own is read whole.
-const BEHAVIOUR: [&str; 11] = ["fight", "run/decks", "run/strategy", "run/potions", "run/relicworth", "run/events", "games/sts1/screens", "games/sts1/stance", "games/sts1/keys", "cards", "bot"];
+const BEHAVIOUR: [&str; 8] = ["fight", "run/decks", "run/strategy", "run/potions", "run/relicworth", "run/events", "cards", "bot"];
 const RATING_TABLES: [&str; 8] = ["_TIER", "_AFFLICTION", "_RARITY", "RATING", "FOOL_RATING", "_ANCIENT", "BOSS_WORTH", "_WORTH"];
 
 fn partial(text: &str) -> bool {
@@ -274,14 +274,14 @@ fn state_file(parts: &str) -> String {
     state_home().join(parts).to_string_lossy().into_owned()
 }
 
-fn loc(game: &str, name: &str) -> Result<IndexMap<String, Value>> {
-    let value: Value = serde_json::from_str(&read_text(&state_file(&format!("loc/{game}/{name}.json")))?).map_err(|e| anyhow!("json.decoder.JSONDecodeError: {e}"))?;
+fn loc(name: &str) -> Result<IndexMap<String, Value>> {
+    let value: Value = serde_json::from_str(&read_text(&state_file(&format!("loc/sts2/{name}.json")))?).map_err(|e| anyhow!("json.decoder.JSONDecodeError: {e}"))?;
     Ok(value.as_object().map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default())
 }
 
 /// (decks that held each card, runs' fights that held each relic)
-fn deck_counts(game: &str) -> Result<(Counter, Counter)> {
-    let path = state_file(if game == "sts2" { "fights.jsonl" } else { "sts1/fights.jsonl" });
+fn deck_counts() -> Result<(Counter, Counter)> {
+    let path = state_file("fights.jsonl");
     let (mut c, mut relics) = (Counter::default(), Counter::default());
     for f in read_jsonl(&path)? {
         let names: BTreeSet<String> = f["deck"].list().iter().map(base::str_of).collect();
@@ -296,8 +296,8 @@ fn deck_counts(game: &str) -> Result<(Counter, Counter)> {
     Ok((c, relics))
 }
 
-fn power_mentions(game: &str) -> Result<Counter> {
-    let log = read_text(&state_file(if game == "sts2" { "bot.log" } else { "sts1/bot.log" }))?;
+fn power_mentions() -> Result<Counter> {
+    let log = read_text(&state_file("bot.log"))?;
     let mut c = Counter::default();
     for m in re!(r"\[([A-Z0-9_:,\-]+)\]").captures_iter(&log) {
         for part in m[1].split(',') {
@@ -320,10 +320,10 @@ fn ids(data: &IndexMap<String, Value>, keep: impl Fn(&str) -> bool) -> BTreeSet<
 }
 
 fn sts2_cards(named: &HashSet<String>) -> Result<Vec<Row>> {
-    let names = loc("sts2", "cards")?;
+    let names = loc("cards")?;
     let wiki: Value = serde_json::from_str(&read_text(&state_file("wiki.json"))?).map_err(|e| anyhow!("json.decoder.JSONDecodeError: {e}"))?;
     let wiki = &wiki["cards"];
-    let (decks, _) = deck_counts("sts2")?;
+    let (decks, _) = deck_counts()?;
     let mut rows = Vec::new();
     for cid in ids(&names, |k| k.ends_with(".title")) {
         let title = text_of(names.get(&format!("{cid}.title")), &cid);
@@ -356,133 +356,55 @@ fn sts2_cards(named: &HashSet<String>) -> Result<Vec<Row>> {
     Ok(rows)
 }
 
-fn sts1_cards(named: &HashSet<String>) -> Result<Vec<Row>> {
-    use crate::games::sts1::text;
-    let (decks, _) = deck_counts("sts1")?;
-    let mut tables: IndexMap<&str, &str> = IndexMap::new();
-    for table in [text::ironclad::CARDS(), text::silent::CARDS(), text::defect::CARDS(), text::watcher::CARDS(), text::colorless::CARDS()] {
-        tables.extend(table.iter().map(|(k, v)| (*k, *v)));
-    }
-    let names: IndexMap<String, String> = loc("sts1", "cards")?.iter().map(|(k, v)| (k.to_uppercase().replace(' ', "_"), text_of(v.get("NAME"), k))).collect();
-    let mut sorted: Vec<(&str, &str)> = tables.into_iter().collect();
-    sorted.sort();
+fn powers(named: &HashSet<String>) -> Result<Vec<Row>> {
+    let seen = power_mentions()?;
+    let data = loc("powers")?;
     let mut rows = Vec::new();
-    for (cid, text) in sorted {
-        let plain = re!(r"\(\d+\)").replace_all(text, "").into_owned();
-        let name = names.get(cid).cloned().unwrap_or_else(|| cid.to_string());
-        let info = crate::cards::parse(&json!({"id": cid, "name": name, "type": "Skill", "cost": "1", "description": plain, "target_type": "AnyEnemy"}));
-        let status = if named.contains(cid) {
-            "rule"
-        } else if info.known {
-            if partial(&plain) {
-                "partial"
-            } else {
-                "read"
-            }
-        } else {
-            "unread"
-        };
-        let used = decks.get(&name);
-        rows.push((cid.to_string(), name, status, used, plain));
+    for pid in ids(&data, |_| true) {
+        let short = pid.strip_suffix("_POWER").unwrap_or(&pid).to_string();
+        let mut described = text_of(data.get(&format!("{pid}.description")), "");
+        if described.is_empty() {
+            described = text_of(data.get(&format!("{pid}.smartDescription")), "");
+        }
+        let text = re!(r"\[/?\w+\]").replace_all(&described, "").into_owned();
+        let status = if named.contains(&short) || named.contains(&pid) { "rule" } else { "unnamed" };
+        let used = seen.get(&short);
+        rows.push((short.clone(), text_of(data.get(&format!("{pid}.title")), &short), status, used, text));
     }
     Ok(rows)
 }
 
-fn words(v: &Value) -> String {
-    upto(&v["DESCRIPTIONS"].list().iter().map(base::str_of).collect::<Vec<_>>().join(" "), 160).to_string()
-}
-
-fn powers(game: &str, named: &HashSet<String>) -> Result<Vec<Row>> {
-    let seen = power_mentions(game)?;
-    let data = loc(game, "powers")?;
-    let mut rows = Vec::new();
-    if game == "sts2" {
-        for pid in ids(&data, |_| true) {
-            let short = pid.strip_suffix("_POWER").unwrap_or(&pid).to_string();
-            let mut described = text_of(data.get(&format!("{pid}.description")), "");
-            if described.is_empty() {
-                described = text_of(data.get(&format!("{pid}.smartDescription")), "");
-            }
-            let text = re!(r"\[/?\w+\]").replace_all(&described, "").into_owned();
-            let status = if named.contains(&short) || named.contains(&pid) { "rule" } else { "unnamed" };
-            let used = seen.get(&short);
-            rows.push((short.clone(), text_of(data.get(&format!("{pid}.title")), &short), status, used, text));
-        }
-    } else {
-        let mut sorted: Vec<(&String, &Value)> = data.iter().collect();
-        sorted.sort_by(|a, b| a.0.cmp(b.0));
-        for (pid, v) in sorted {
-            let key = re!(r"[^A-Z0-9]+").replace_all(&pid.to_uppercase(), "_").trim_matches('_').to_string();
-            let squeezed = key.replace('_', "");
-            let mapped = crate::games::sts1::screens::POWER_ID.iter().find(|(k, _)| *k == squeezed).map_or(key.clone(), |(_, to)| to.to_string());
-            let status = if named.contains(&mapped) || named.contains(&key) { "rule" } else { "unnamed" };
-            let used = seen.get(&mapped) + seen.get(&key);
-            rows.push((mapped, text_of(v.get("NAME"), pid), status, used, words(v)));
-        }
-    }
-    Ok(rows)
-}
-
-fn relics(game: &str, named: &HashSet<String>) -> Result<Vec<Row>> {
+fn relics(named: &HashSet<String>) -> Result<Vec<Row>> {
     use crate::run::{events::_ANCIENT, relicworth};
-    let (_, held) = deck_counts(game)?;
+    let (_, held) = deck_counts()?;
     // (the original asked relicworth for a `_WORTH` it does not have: the Ancients' ratings and the deck-dependent ones are the rated)
     let rated: HashSet<&str> = _ANCIENT.keys().copied().chain(relicworth::_DECK.keys().copied()).collect();
     let mut rows = Vec::new();
-    if game == "sts2" {
-        let data = loc("sts2", "relics")?;
-        for rid in ids(&data, |k| k.ends_with(".title")) {
-            let status = if named.contains(&rid) {
-                "rule"
-            } else if rated.contains(rid.as_str()) {
-                "rated"
-            } else {
-                "text"
-            };
-            let text = re!(r"\[/?\w+\]").replace_all(&text_of(data.get(&format!("{rid}.description")), ""), "").into_owned();
-            let used = held.get(&rid);
-            rows.push((rid.clone(), text_of(data.get(&format!("{rid}.title")), &rid), status, used, text));
-        }
-    } else {
-        let data = loc("sts1", "relics")?;
-        let mut sorted: Vec<(&String, &Value)> = data.iter().collect();
-        sorted.sort_by(|a, b| a.0.cmp(b.0));
-        for (rid, v) in sorted {
-            let key = re!(r"[^A-Z0-9]+").replace_all(&rid.to_uppercase(), "_").trim_matches('_').to_string();
-            let status = if named.contains(&key) {
-                "rule"
-            } else if rated.contains(key.as_str()) {
-                "rated"
-            } else {
-                "text"
-            };
-            let used = held.get(&key) + held.get(rid);
-            rows.push((key, text_of(v.get("NAME"), rid), status, used, words(v)));
-        }
+    let data = loc("relics")?;
+    for rid in ids(&data, |k| k.ends_with(".title")) {
+        let status = if named.contains(&rid) {
+            "rule"
+        } else if rated.contains(rid.as_str()) {
+            "rated"
+        } else {
+            "text"
+        };
+        let text = re!(r"\[/?\w+\]").replace_all(&text_of(data.get(&format!("{rid}.description")), ""), "").into_owned();
+        let used = held.get(&rid);
+        rows.push((rid.clone(), text_of(data.get(&format!("{rid}.title")), &rid), status, used, text));
     }
     Ok(rows)
 }
 
-fn monsters(game: &str, named: &HashSet<String>) -> Result<Vec<Row>> {
+fn monsters(named: &HashSet<String>) -> Result<Vec<Row>> {
     let mut rows = Vec::new();
-    if game == "sts2" {
-        let data = loc("sts2", "monsters")?;
-        for mid in ids(&data, |k| k.ends_with(".name")) {
-            let prefix = format!("{mid}.moves.");
-            let moves: BTreeSet<String> = data.iter().filter(|(k, _)| k.starts_with(&prefix)).map(|(_, v)| base::str_of(v)).collect();
-            let text = upto(&moves.into_iter().collect::<Vec<_>>().join(", "), 160).to_string();
-            let status = if named.contains(&mid) { "rule" } else { "intents" };
-            rows.push((mid.clone(), base::str_of(&data[&format!("{mid}.name")]), status, 0, text));
-        }
-    } else {
-        let data = loc("sts1", "monsters")?;
-        let mut sorted: Vec<(&String, &Value)> = data.iter().collect();
-        sorted.sort_by(|a, b| a.0.cmp(b.0));
-        for (mid, v) in sorted {
-            let key = re!(r"[^A-Z0-9]+").replace_all(&mid.to_uppercase(), "").into_owned();
-            let status = if named.contains(&key) { "rule" } else { "intents" };
-            rows.push((key, text_of(v.get("NAME"), mid), status, 0, String::new()));
-        }
+    let data = loc("monsters")?;
+    for mid in ids(&data, |k| k.ends_with(".name")) {
+        let prefix = format!("{mid}.moves.");
+        let moves: BTreeSet<String> = data.iter().filter(|(k, _)| k.starts_with(&prefix)).map(|(_, v)| base::str_of(v)).collect();
+        let text = upto(&moves.into_iter().collect::<Vec<_>>().join(", "), 160).to_string();
+        let status = if named.contains(&mid) { "rule" } else { "intents" };
+        rows.push((mid.clone(), base::str_of(&data[&format!("{mid}.name")]), status, 0, text));
     }
     Ok(rows)
 }
@@ -501,27 +423,25 @@ fn report(title: &str, rows: &[Row], n: usize, todo: &[&str]) {
 }
 
 fn script(args: &[String]) -> Result<()> {
-    let game = args.first().map_or("sts2", String::as_str);
-    let what = args.get(1).map_or("all", String::as_str);
-    let n = match args.get(2) {
+    let what = args.first().map_or("all", String::as_str);
+    let n = match args.get(1) {
         Some(text) => crate::scripts::modelfight::int(text)?,
         None => 25,
     };
     // (`rows[:n]` with a negative n leaves that many off the end: no audit asks for that)
     let n = n.max(0) as usize;
-    crate::games::select(game).map_err(anyhow::Error::msg)?;
     let named = named_ids()?;
     if matches!(what, "cards" | "all") {
-        report(&format!("{game} cards"), &if game == "sts2" { sts2_cards(&named)? } else { sts1_cards(&named)? }, n, &["unread", "partial"]);
+        report("sts2 cards", &sts2_cards(&named)?, n, &["unread", "partial"]);
     }
     if matches!(what, "powers" | "all") {
-        report(&format!("{game} powers"), &powers(game, &named)?, n, &["unnamed"]);
+        report("sts2 powers", &powers(&named)?, n, &["unnamed"]);
     }
     if matches!(what, "relics" | "all") {
-        report(&format!("{game} relics"), &relics(game, &named)?, n, &["text"]);
+        report("sts2 relics", &relics(&named)?, n, &["text"]);
     }
     if matches!(what, "monsters" | "all") {
-        report(&format!("{game} monsters"), &monsters(game, &named)?, 0, &[]);
+        report("sts2 monsters", &monsters(&named)?, 0, &[]);
     }
     Ok(())
 }
@@ -550,11 +470,9 @@ mod tests {
 
     as_recorded! {
         sts2_as_recorded: "", [];
-        sts2_cards_as_recorded: "_sts2_cards", ["sts2", "cards", "400"];
-        sts2_powers_as_recorded: "_sts2_powers", ["sts2", "powers", "5"];
-        sts2_all_as_recorded: "_sts2_all", ["sts2", "all", "300"];
-        sts1_as_recorded: "_sts1", ["sts1"];
-        sts1_all_as_recorded: "_sts1_all", ["sts1", "all", "300"];
+        sts2_cards_as_recorded: "_sts2_cards", ["cards", "400"];
+        sts2_powers_as_recorded: "_sts2_powers", ["powers", "5"];
+        sts2_all_as_recorded: "_sts2_all", ["all", "300"];
     }
 
     #[test]

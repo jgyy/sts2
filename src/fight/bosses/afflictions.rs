@@ -260,7 +260,6 @@ mod tests {
         assert!(cases.len() >= 6000);
         let mut bad = Vec::new();
         for (n, rec) in cases.iter().enumerate() {
-            let _game = crate::games::playing(rec["g"].s());
             let c = &rec["c"];
             if json!([_aimed(c), _read(c), _iffy(c)]) != json!([rec["aimed"], rec["read"], rec["iffy"]]) {
                 bad.push(n);

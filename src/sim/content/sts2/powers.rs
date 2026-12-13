@@ -9,7 +9,7 @@ use super::cards::{_forge, _summon, number};
 use super::{foes, CARDS};
 use crate::base;
 use crate::sim::cards::{Card, CardDef};
-use crate::sim::content::sts1::cards::_pick;
+use crate::sim::content::common::_pick;
 use crate::sim::content::{fool, PowerRule};
 use crate::sim::effects::{self as fx, add, Powers};
 use crate::sim::engine::{Fight, Pile};

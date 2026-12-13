@@ -5,7 +5,6 @@ use serde_json::json;
 use super::read::immediate_text;
 use super::worth::_known_nudge;
 use super::*;
-use crate::games;
 use crate::learn;
 
 /// The fields of `info` that are not as `CardInfo::default()` has them (what tests/golden/cards.json keeps of each card).
@@ -20,7 +19,6 @@ fn golden() {
     let cases = g["cases"].as_array().unwrap();
     let mut checked = 0;
     for (n, case) in cases.iter().enumerate() {
-        let _game = games::playing(case["g"].as_str().unwrap());
         let card = &case["card"];
         let why = format!("case {n} {}", base::json_dumps(card));
         let info = parse(card);
@@ -48,7 +46,6 @@ fn golden() {
         checked += 10;
     }
     for row in g["gains"].as_array().unwrap() {
-        let _game = games::playing(row[0].as_str().unwrap());
         let (a, b) = (&cases[row[1].as_u64().unwrap() as usize]["card"], &cases[row[2].as_u64().unwrap() as usize]["card"]);
         assert_eq!(json!([upgrade_gain(a, b), upgrade_gain(b, a), upgrade_gain(a, a)]), json!([row[3], row[4], row[5]]), "upgrade_gain {a} {b}");
         checked += 3;

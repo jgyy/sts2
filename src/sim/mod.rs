@@ -16,7 +16,6 @@
 //! What it leaves out (see docs/strategy/simulation.md): events are a draw from a table of outcomes, not choices;
 //! relics and potions are a common subset; enemy move tables are written from the games' rules, not read from them.
 
-pub(crate) mod bench;
 pub(crate) mod blitz;
 pub mod cards;
 pub mod cli;

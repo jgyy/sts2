@@ -59,7 +59,7 @@ Slay the Spire    <-- CommunicationMod (stdin/stdout) --> sts2bot relay <-- HTTP
 
 ## Setup (Slay the Spire 2)
 
-Needs Linux, Rust (rustup picks the toolchain pinned in `rust-toolchain.toml`), git, the .NET SDK and the game from Steam.
+Needs Linux or macOS ([macOS](#macos) below), Rust (rustup picks the toolchain pinned in `rust-toolchain.toml`), git, the .NET SDK and the game from Steam.
 
 ```sh
 cargo build --release               # builds target/release/sts2bot (the bot), sim (model runs) and scripts (analysis)
@@ -102,6 +102,32 @@ the mod answers with the frames processed and drawn a second and the time lost t
 Ascension 5, it plays Blitz only; after that Blitz and the standard game take turns until every character has won at
 the top of both, then Dread. In each mode the character that has won least goes first. Only standard runs teach the
 card record, the settings and the relics; `runs.jsonl` marks the others with `mode`.
+
+## macOS
+
+The bot plays on a Mac (Apple silicon or Intel) with the Steam app. The commands are the same; what differs:
+
+```sh
+brew install rustup dotnet@9    # or rustup.rs; put ~/.cargo/bin on your PATH (fish: fish_add_path ~/.cargo/bin)
+cargo build --release
+scripts/install_mod.sh          # with the game closed
+target/release/sts2bot -v
+```
+
+- **Game branch.** The mod and the bot follow Steam's `public-beta` branch (right-click the game, Properties, Betas).
+  On the default `public` branch (v0.111.1 on 2026-12-13) the mod does not build: it uses Blitz, Dread, the Fool and the
+  shop calls of v0.113, which that game lacks, and `install_mod.sh` stops with compiler errors.
+- **Where things are.** The game is in `~/Library/Application Support/Steam/steamapps/common/Slay the Spire 2/`
+  (`STS2_GAME_DIR` for another library); the mod goes into `SlayTheSpire2.app/Contents/MacOS/mods/`; the game's own log
+  is `~/Library/Application Support/SlayTheSpire2/logs/godot.log` (read to tell why the game refused the mod). The bot's
+  logs stay in `~/.local/state/sts2bot`.
+- **The mods dialog, once.** After the first install start the game, accept the dialog that offers to load mods, and
+  quit the game; the bot starts it from then on. Steam is opened by the bot (`open -a Steam`) when it is not running.
+- **Not on a Mac.** `--headless` (gamescope runs on Linux only: the bot says so and stops) and `service` (systemd).
+  To keep the Mac awake while the bot plays: `caffeinate -i target/release/sts2bot -v`.
+- The game ignores a polite quit on macOS, so stopping it takes the bot's 10 s of grace and then a kill, as on Linux.
+- `cargo test` has one failure on macOS, `random_draws_what_the_record_drew`: Apple's maths library and glibc's differ in
+  the last digit of a logarithm. It touches only the exact replay of seeded model runs (`sim trace` hashes), not play.
 
 ## Slay the Spire 1
 

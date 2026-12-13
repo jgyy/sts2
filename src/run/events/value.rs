@@ -1,5 +1,5 @@
 //! What the things an event gives and takes are worth, on the scale its options are scored on (a relic is 6, an upgrade or a
-//! card removed 4): the shared prices the per-event rules (sts2.rs, sts1.rs) are built from, in one place so that every event
+//! card removed 4): the shared prices the per-event rules (sts2.rs) are built from, in one place so that every event
 //! weighs gold, HP, curses and cards alike.
 
 use std::borrow::Cow;
@@ -29,8 +29,8 @@ static GOLD_RATE: LazyLock<IndexMap<i64, f64>> = LazyLock::new(|| IndexMap::from
 const GOLD_FULL: i64 = 300;
 /// Combats a floor, on the way to the last boss.
 const FIGHTS_PER_FLOOR: f64 = 0.55;
-/// Game -> the last boss's floor.
-static LAST_FLOOR: LazyLock<IndexMap<&'static str, i64>> = LazyLock::new(|| IndexMap::from([("sts2", 48), ("sts1", 50)]));
+/// The last boss's floor.
+const LAST_FLOOR: i64 = 48;
 
 /// Curses and the like by what they cost in the deck (the generic scorer's table, events._CURSES, uses the same numbers).
 #[rustfmt::skip]
@@ -61,12 +61,8 @@ crate::defaults! {
         /// Potion slots.
         pub(super) slots: i64 = 3,
         pub(super) character: String,
-        /// "sts2" or "sts1".
-        pub(super) game: String = "sts2".to_string(),
         /// HP this event has taken already.
         pub(super) bled: i64,
-        /// The first game's keys, once act 4 is open.
-        pub(super) keys: Option<Vec<Value>>,
     }
 }
 
@@ -78,7 +74,7 @@ impl Ctx {
 
     /// Ordinary fights left in the run (at least 1).
     pub(super) fn fights_left(&self) -> f64 {
-        ((LAST_FLOOR.get(self.game.as_str()).copied().unwrap_or(48) - self.floor) as f64 * FIGHTS_PER_FLOOR).max(1.0)
+        ((LAST_FLOOR - self.floor) as f64 * FIGHTS_PER_FLOOR).max(1.0)
     }
 }
 
@@ -283,7 +279,6 @@ pub(super) fn counts(ctx: &Ctx) -> IndexMap<&'static str, i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::games;
 
     fn ctx_of(v: &Value, cards: &[Value]) -> Ctx {
         Ctx {
@@ -297,9 +292,7 @@ mod tests {
             potions: v["potions"].list().to_vec(),
             slots: v["slots"].as_i64().unwrap(),
             character: v["character"].s().into(),
-            game: v["game"].s().into(),
             bled: v["bled"].as_i64().unwrap(),
-            keys: v["keys"].as_array().cloned(),
         }
     }
 
@@ -323,28 +316,25 @@ mod tests {
             assert_eq!(json!(hits), row["nums"], "num {text:?}");
             checked += 3 + patterns.len();
         }
-        for game in ["sts2", "sts1"] {
-            let _game = games::playing(game);
-            for row in g["cards"][game].list() {
+        {
+            for row in g["cards"].list() {
                 let card = &row["c"];
-                let why = format!("{game} {card}");
+                let why = format!("{card}");
                 assert_eq!(name_of(card), row["name"].s(), "{why}");
                 assert_eq!(is_curse(card), row["curse"].as_bool().unwrap(), "{why}");
                 assert_eq!(card_worth(card), row["worth"].as_f64().unwrap(), "{why}");
                 assert_eq!(_removal_value(card), row["removal"].as_f64().unwrap(), "{why}");
                 checked += 4;
             }
-            for row in g["names"][game].list() {
+            for row in g["names"].list() {
                 let name = row[0].s();
-                assert_eq!(card_worth(name), row[1].as_f64().unwrap(), "{game} card_worth {name:?}");
+                assert_eq!(card_worth(name), row[1].as_f64().unwrap(), "card_worth {name:?}");
                 assert_eq!(card_worth(&name.to_string()), row[1].as_f64().unwrap());
                 checked += 1;
             }
         }
         for row in g["ctxs"].list() {
-            let game = if row["ctx"]["game"].s() == "sts1" { "sts1" } else { "sts2" };
-            let ctx = ctx_of(&row["ctx"], g["cards"][game].list());
-            let _game = games::playing(game);
+            let ctx = ctx_of(&row["ctx"], g["cards"].list());
             let why = format!("ctx {}", base::json_dumps(&row["ctx"]));
             assert_eq!(ctx.free_slots(), row["free_slots"].as_i64().unwrap(), "{why}");
             assert_eq!(ctx.fights_left(), row["fights_left"].as_f64().unwrap(), "{why}");

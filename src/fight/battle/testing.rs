@@ -43,9 +43,8 @@ pub fn fj(x: f64) -> Value {
     }
 }
 
-/// The game, constants, tables and settings a case was recorded under, in force until dropped.
+/// The constants, tables and settings a case was recorded under, in force until dropped.
 pub struct Env {
-    _game: games::Playing,
     _constants: Vec<crate::base::tunable::Restore>,
     _threat: Option<KnownThreatGuard>,
     _minions: Option<MainMinionsGuard>,
@@ -63,7 +62,6 @@ pub fn env(v: &Value) -> Env {
         });
     }
     Env {
-        _game: games::playing(v["g"].as_str().unwrap_or("sts2")),
         _constants: constants,
         _threat: v.get("kt").map(|t| with_known_threat(t.entries().map(|(k, x)| (k.clone(), x.float())).collect())),
         _minions: v.get("mm").map(|t| with_main_minions(&t.list().iter().map(|x| x.s()).collect::<Vec<_>>())),
@@ -71,7 +69,7 @@ pub fn env(v: &Value) -> Env {
     }
 }
 
-/// The states of tests/golden/fight/states*.json: {"g": game, "dw": the debuff_worth setting, "s": state, "r": what the original made of it}.
+/// The states of tests/golden/fight/states*.json: {"dw": the debuff_worth setting, "s": state, "r": what the original made of it}.
 pub fn states() -> Vec<Value> {
     let mut out = Vec::new();
     for text in [include_str!("../../../tests/golden/fight/states.json"), include_str!("../../../tests/golden/fight/states2.json")] {

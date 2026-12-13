@@ -80,10 +80,6 @@ impl Fight {
             shown.insert(k, v);
         }
         let mut status: Vec<Value> = shown.iter().filter(|(k, v)| **v != 0 && !INTERNAL.contains(k) && !k.starts_with('_')).map(|(k, v)| json!({"id": format!("{k}_POWER"), "amount": v, "description": ""})).collect();
-        if self.mantra != 0 {
-            status.push(json!({"id": "MANTRA_POWER", "amount": self.mantra, "description": ""}));
-            // (the game shows Mantra as a power)
-        }
         let mut player = json!({
             "character": self.run.title, "hp": self.run.hp, "max_hp": self.run.max_hp, "block": self.block, "energy": self.energy,
             "max_energy": self.run.energy, "stars": self.stars, "gold": self.run.gold, "status": status, "hand": hand,
@@ -92,14 +88,13 @@ impl Fight {
             "draw_pile_count": self.draw.len(), "discard_pile_count": self.discard.len(), "exhaust_pile_count": self.exhausted.len(),
             "potions": self.run.potion_views(), "max_potion_slots": self.run.potion_slots(), "relics": self.run.relic_views(),
             "orbs": self.orbs.iter().map(|o| json!({"id": o.kind, "passive_val": self.orb_passive(o), "evoke_val": self.orb_evoke(o)})).collect::<Vec<_>>(),
-            "orb_slots": self.orb_slots, "stance": if self.stance.is_empty() { "Neutral" } else { self.stance.as_str() },
+            "orb_slots": self.orb_slots,
         });
         if self.osty >= 0 {
             player["pets"] = json!([{"name": "Osty", "hp": self.osty, "alive": self.osty > 0}]);
         }
         let enemies: Vec<Value> = (0..self.foes.len()).filter(|i| !self.foes[*i].gone).map(|i| self.foe_view(i)).collect();
-        let threat: Map<String, Value> = self.threat.iter().map(|(k, (total, rounds, _b, _n))| (k.clone(), json!(*total as f64 / *rounds as f64))).collect();
-        let blow: Map<String, Value> = self.threat.iter().filter(|(_, (_t, _r, _b, attacks))| *attacks != 0).map(|(k, (_t, rounds, blows, attacks))| (k.clone(), json!([blows / *attacks as f64, *attacks as f64 / *rounds as f64]))).collect();
+        let threat: Map<String, Value> = self.threat.iter().map(|(k, (total, rounds))| (k.clone(), json!(*total as f64 / *rounds as f64))).collect();
         let mut costs = Map::new();
         for c in &self.run.deck {
             costs.insert(c.name(), json!(c.cost().max(0)));
@@ -108,7 +103,7 @@ impl Fight {
             "state_type": self.kind, "run": self.run.r#where(), "player": player,
             "battle": {"round": self.round, "turn": "player", "is_play_phase": true, "enemies": enemies},
             "_plays_this_turn": self.turn_cards.len(), "_played_names": self.turn_cards, "_dislodged": false, "_facing": self.facing,
-            "_revive_pending": false, "_threat": if self.kind == "monster" { Value::Object(threat) } else { json!({}) }, "_blow": blow, "_costs": costs,
+            "_revive_pending": false, "_threat": if self.kind == "monster" { Value::Object(threat) } else { json!({}) }, "_costs": costs,
         });
         if fool::playing(self) {
             let mut player = state["player"].take();
@@ -147,12 +142,6 @@ impl Fight {
             }
         }
         let mut status: Vec<Value> = f.powers.iter().filter(|(_, v)| **v != 0).map(|(k, v)| json!({"id": format!("{k}_POWER"), "amount": v, "description": ""})).collect();
-        if ["SLIME_BOSS", "ACID_SLIME_L", "SPIKE_SLIME_L"].contains(&f.key.as_str()) && !f.mem.truthy("splitting") && crate::fight::battle::SPLITS.get() {
-            status.push(json!({"id": "SPLIT_POWER", "amount": -1, "description": ""}));
-        }
-        if f.key == "THE_GUARDIAN" && !f.mem.truthy("defensive") && crate::fight::battle::MODE_SHIFTS.get() {
-            status.push(json!({"id": "MODE_SHIFT_POWER", "amount": f.mem.get("shift", 30) - f.mem.get("taken", 0), "description": ""}));
-        }
         json!({"entity_id": f.eid, "name": f.name, "hp": if f.half_dead { 0 } else { f.hp }, "max_hp": f.max_hp, "block": f.block,
                "status": status, "intents": intents})
     }

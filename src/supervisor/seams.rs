@@ -13,7 +13,7 @@ use super::KeyboardInterrupt;
 use crate::base;
 use crate::bot::{Bot, BotError};
 use crate::client::os_error_text;
-use crate::games::both::{self, Proc};
+use crate::proc::{self, Proc};
 
 /// What a finished program left (`subprocess.run(..., capture_output=True, text=True)`): its exit code (minus the signal
 /// that ended it), stdout and stderr.
@@ -58,6 +58,8 @@ macro_rules! seams {
             pub INSTALL_SCRIPT: Option<PathBuf>,
             /// the launch command (None: `DEFAULT_LAUNCH()`'s own)
             pub DEFAULT_LAUNCH: Option<String>,
+            /// the system to work for: Linux or macOS (None: the one the program was built for)
+            pub PLATFORM: Option<super::platform::Platform>,
         }
 
         impl Seams {
@@ -176,13 +178,13 @@ pub(crate) fn which(name: &str) -> Option<String> {
 /// `time.sleep(seconds)`; Err when we are told to stop meanwhile (the original's KeyboardInterrupt came out of the sleep).
 pub fn sleep(seconds: f64) -> Result<(), KeyboardInterrupt> {
     stand_in!(sleep(seconds));
-    both::sleep(seconds)
+    proc::sleep(seconds)
 }
 
 /// `time.monotonic()`.
 pub fn monotonic() -> f64 {
     stand_in!(monotonic());
-    both::monotonic()
+    proc::monotonic()
 }
 
 /// `time.time()`.
@@ -265,7 +267,7 @@ pub(crate) fn popen(argv: &[String], kw: &SpawnArgs) -> std::io::Result<Box<dyn 
             Ok(())
         });
     }
-    Ok(Box::new(both::Popen { child: cmd.spawn()?, returncode: None }))
+    Ok(Box::new(proc::Popen { child: cmd.spawn()?, returncode: None }))
 }
 
 /// `shlex.quote(s)`.

@@ -38,7 +38,7 @@ fn info<L: Borrow<CardInfo>>(c: &L) -> &CardInfo {
 pub(super) fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy], args: &SimulateArgs, focus: Option<&Focus>) -> Option<Outcome> {
     let (mut energy, mut stars, mut hp, max_hp, mut block) = (args.energy, args.stars, args.hp, args.max_hp, args.block);
     let (fight, round_no, can_block, hand_size) = (args.fight.as_str(), args.round_no, args.can_block, args.hand_size);
-    let (mut card_limit, mut buffer, mut friends, mut drained) = (args.card_limit, args.buffer, args.friends, args.drained);
+    let (mut card_limit, mut buffer, mut friends) = (args.card_limit, args.buffer, args.friends);
     let mut intangible = 0i64; // Intangible the line gives us (any we had already is in the intents the game shows)
     let (deck, taint, pet_start) = (args.deck, args.taint, args.pet);
     let (caution, debuff_worth) = (knob("caution"), knob("debuff_worth"));
@@ -79,17 +79,15 @@ pub(super) fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy],
     let (mut drawn, mut debris, mut dazed, mut tainted, mut junked) = (0i64, 0i64, 0i64, 0i64, 0i64); // cards drawn; Debris and Dazed (Personal Hive) put in our deck; Vital Spark's extra damage a hit; other statuses
     let (mut lasting, mut enduring, mut future) = (0.0, 0.0, 0.0); // worth of effects that pay off over the fight (x `span`), of what stays all fight, of all that pays off after this turn
     let (mut later, mut nexte, mut kept) = (0.0, 0i64, false); // worth of things that arrive next turn; energy next turn, and whether the hand is Retained
-    let mut mantra = args.mantra0; // the Watcher's Mantra as the line goes on
     let mut carried = 0i64; // Block the line gives us next turn (what stands against a Steam Eruption)
     let (mut sad, mut sad_rate, mut sad_draw) = (0i64, 0i64, 0i64); // Sadness the line puts in the hand, and more (or fewer) each turn from its Powers, with their draw
                                                                     // What a lasting effect is still worth: boss fights go on for a dozen turns, ordinary ones are over in four.
     let mut span = by_fight(fight, [3.0, 2.0, 1.0]);
     let late = by_fight(fight, [7, 5, 3]);
     span *= if round_no <= late { 1.0 } else { 0.4 };
-    // the Fool's Arrows, Aim, Stretch and Melodies; the Watcher's stance
+    // the Fool's Arrows, Aim, Stretch and Melodies
     let mut ft = FoolTurn::new(args.arrows, args.aiming, args.stretch, &args.tune, args.chord, args.boom, args.fool, &foes);
-    let mut st = if args.stance0.is_empty() { Stance { start: "", now: "" } } else { Stance::new(args.stance0.as_str()) };
-    let angered = if args.vulnerable { 1.5 } else { 1.0 } * TAKEN.get(st.start).copied().unwrap_or(1.0); // (_angers)
+    let angered = if args.vulnerable { 1.5 } else { 1.0 }; // (_angers)
     let mut known_dead: HashSet<Arc<str>> = foes.iter().filter(|e| !e.alive()).map(|e| e.entity_id.clone()).collect();
     let (beating, softens) = (foes.iter().any(|e| e.beat != 0), foes.iter().any(|e| e.malleable != 0)); // (the first game's Heart; its Snake Plant)
                                                                                                         // (Only Stock and Adaptable enemies come back and only crabs hand on Block: for the rest both are skipped.)
@@ -295,7 +293,6 @@ pub(super) fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy],
                     per -= args.vigor;
                 }
                 attacks += 1;
-                per = st.deal(per);
             }
             per = 0.max(per);
             dealt = per * hits;
@@ -499,15 +496,6 @@ pub(super) fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy],
         carried += c.next_block;
         nexte += c.next_energy * xs; // (energy: priced after the line)
         kept = kept || (c.keeps_hand.len() == 1 && c.keeps_hand[0] == "ANY") || c.keeps_hand.iter().any(|m| ft.tune.contains(m)); // (Ki Rest with a Wah or Cho Melody)
-        energy += st.enter(&c.stance); // (after the card's own damage: Eruption hits, then she is in Wrath)
-        if c.mantra != 0 {
-            // (the Watcher's: at 10 she enters Divinity at once, and the 10 are used up)
-            mantra += c.mantra * xs;
-            if mantra >= MANTRA_DIVINITY {
-                mantra -= MANTRA_DIVINITY;
-                energy += st.enter("DIVINITY");
-            }
-        }
         if c.dexterity != 0 {
             nimble += c.dexterity;
             if c.dexterity_lasts {
@@ -623,8 +611,6 @@ pub(super) fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy],
             // (Ennui's Sadness and draw: as fight/fool/sadness.rs works them out over the turns left.)
             let told = (c.strength_lasts && c.strength > 0) || (args.sadness.is_some() && c.sad_turn.is_some_and(|turn| turn.0 > 0));
             future += if told { 0.0 } else { again * _power_worth(&c, fight != "monster") * span * (if c.ethereal && fight != "monster" { 1.6 } else { 1.0 }) };
-            future -= c.energy_drain as f64 * ENERGY_DRAIN.get() * (1 + drained) as f64 * span;
-            drained += c.energy_drain;
         } else if c.r#type == "Status" || c.r#type == "Curse" {
             // only to use up energy nothing else can, unless playing it gets it out of the deck (Debris, Slimed)
             score += 0.1 + (if c.key == "DEBRIS" || c.key == "SLIMED" { junk_cost(fight, round_no, (deck.0 - 1, 0.max(deck.1 - 1)), 1) * dmg_value } else { 0.0 });
@@ -681,16 +667,13 @@ pub(super) fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy],
     if args.hail != 0 && held.iter().any(|o| o.0 == "FROST") {
         score += _hit_all(&mut foes, args.hail, None, chip_rate, dmg_value);
     }
-    later += 0.max(mantra - args.mantra0) as f64 * MANTRA_LATER; // (Mantra short of Divinity: on the way to it)
     if let Some(sadness) = args.sadness {
         if sad != 0 || sad_rate != 0 || sad_draw != 0 {
             later += sad_hand::worth(sadness, sad, sad_rate, sad_draw);
         }
     }
-    let fury = line.iter().any(|c| info(c).wrath_next); // Simmering Fury: next turn begins in Wrath, whatever this one ends in
-    let calm_out = if fury && st.now == "CALM" { CALM_EXIT - CALM_LATER } else { 0 }; // (... and leaves Calm for its 2 energy then)
-                                                                                      // (Aim, Stretch)
-    later += ft.later(dmg_value) + next_energy_worth(nexte + st.later_energy() + calm_out, args.room, if kept { 0.max(hand_size + drawn - line.len() as i64) } else { 0 }) * dmg_value;
+    // (Aim, Stretch)
+    later += ft.later(dmg_value) + next_energy_worth(nexte, args.room, if kept { 0.max(hand_size + drawn - line.len() as i64) } else { 0 }) * dmg_value;
     future += (lasting + enduring) * span + later;
     score += future;
     if debris != 0 {
@@ -805,9 +788,9 @@ pub(super) fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy],
         }
     }
     let survivors: Vec<&Enemy> = survivors.iter().map(|&i| &foes[i]).collect();
-    let mut incoming = base::round(survivors.iter().map(|e| e.incoming + tainted * e.incoming_hits).sum::<i64>() as f64 * st.taken()) + survivors.iter().map(|e| e.fuse).sum::<i64>();
+    let mut incoming = base::round(survivors.iter().map(|e| e.incoming + tainted * e.incoming_hits).sum::<i64>() as f64) + survivors.iter().map(|e| e.fuse).sum::<i64>();
     if intangible > 0 && battle::INTANGIBLE.get() {
-        // Intangible: every hit takes 1 HP, Wrath and all (Wraith Form's second turn is left unpriced: pricing it as Block then lost 0.26 floors in
+        // Intangible: every hit takes 1 HP (Wraith Form's second turn is left unpriced: pricing it as Block then lost 0.26 floors in
         // model runs; it is a Power valued already, and its Dexterity loss is not)
         incoming = survivors.iter().map(|e| (if e.incoming > 0 { e.incoming_hits.max(1) } else { 0 }) + e.fuse.min(1)).sum();
     }
@@ -898,13 +881,6 @@ pub(super) fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy],
         let holds = args.holds || view.blurred || line.iter().any(|c| info(c).key == "BLUR");
         let (dead, taken) = view.after(blast, weak, carried + if holds { 0.max(block - pet.max(0) - scorch - incoming) } else { 0 }, hp - lost);
         score -= eruption::BLAST_DEATH.get() * dead + taken * worth * caution;
-    }
-    if let (Some((odds, blows, odds_fury)), true) = (&args.wrath, (st.now == "WRATH" || fury) && !survivors.is_empty() && lost < hp) {
-        // Ending the turn in Wrath: next turn's blows land double unless the next hand holds a way out (2026-11-25: a Hyper Beam of 104).
-        let odds = if fury { *odds_fury } else { *odds }; // (Simmering Fury's cards drawn are more chances of a way out)
-                                                          // (a first turn: what it shows now)
-        let seen: Vec<(f64, f64)> = survivors.iter().map(|e| blows.get(&*e.entity_id).copied().unwrap_or_else(|| (e.incoming as f64 / TAKEN.get(st.start).copied().unwrap_or(1.0), 1.0))).collect();
-        score -= carry_cost(odds, base::fsum(seen.iter().map(|(b, _)| *b)), hp - lost, base::max_of(seen.iter().filter(|(b, _)| *b > 0.0).map(|(_, share)| *share)).unwrap_or(0.0));
     }
     if (line.len() as i64) < args.wither_in {
         // stopping short of the next Wither only puts it off (the count carries over) to the next turn's first card

@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::base::{self, JsonExt};
-use crate::games;
 
 fn def_of(v: &Value) -> CardDef {
     let words = |x: &Value| x.list().iter().map(|k| k.s().to_string()).collect::<Vec<_>>();
@@ -52,9 +51,8 @@ fn golden() {
     let g: Value = serde_json::from_str(include_str!("../../../tests/golden/sim_cards.json")).unwrap();
     let mut checked = 0;
     for case in g["cards"].list() {
-        let _game = games::playing(case["g"].s());
         let d = Rc::new(def_of(&case["d"]));
-        let why = format!("{} {}", case["g"].s(), d.key);
+        let why = d.key.to_string();
         for (n, up) in [false, true].into_iter().enumerate() {
             let want = &case["ups"][n];
             assert_eq!(target_type(&d, up), want["target"].s(), "{why}");

@@ -1,4 +1,4 @@
-//! What both games' content modules share: the map, the events, the shop and the card offers.
+//! What the content module's parts share: the map, the events, the shop and the card offers.
 
 use std::collections::{BTreeSet, HashSet};
 use std::rc::Rc;
@@ -7,11 +7,12 @@ use indexmap::IndexMap;
 use serde_json::{json, Map, Value};
 
 use crate::base::{self, JsonExt, Random};
+use crate::cards::CardInfo;
 use crate::run::strategy;
 use crate::sim::cards::{Card, CardDef, ViewArgs};
 use crate::sim::content::{Choice, Item, Nodes, Odds};
 use crate::sim::effects::Powers;
-use crate::sim::engine::Fight;
+use crate::sim::engine::{Fight, Pile};
 use crate::sim::run::{Potion, Run};
 
 /// An act's map: rows of rooms below the boss, columns, and the paths that climb it.
@@ -383,4 +384,24 @@ pub fn shop_stock(run: &mut Run, prices: &[(&str, i64)], colorless_mult: f64) ->
     let removal = if run.has("SMILING_MASK") { 50 } else { 75 + 25 * run.counters.val("removals") };
     add(&mut items, "card_removal", removal as f64, vec![]);
     items
+}
+
+/// `replace(i, ...)`: the card read with these fields changed.
+pub(crate) fn replace(i: &Rc<CardInfo>, change: impl FnOnce(&mut CardInfo)) -> Option<Rc<CardInfo>> {
+    let mut read = (**i).clone();
+    change(&mut read);
+    Some(Rc::new(read))
+}
+
+/// Up to n cards the bot picks from a pile (or from `pool`, part of it), each taken out and put in the hand (or by `put`).
+/// (`_pick(f, prompt, pile, pool=None, n=1, put=None)`.)
+pub(crate) fn _pick(f: &mut Fight, prompt: &str, pile: Pile, pool: Option<Vec<Card>>, n: i64, put: Option<fn(&mut Fight, Card)>) {
+    let pool = pool.unwrap_or_else(|| f.pile(pile).clone());
+    for picked in f.pile_pick(prompt, &pool, n) {
+        let Some(card) = f.take_from(pile, picked.uid) else { continue };
+        match put {
+            Some(put) => put(f, card),
+            None => f.add_card(card, "hand"),
+        }
+    }
 }

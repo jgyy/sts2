@@ -1,14 +1,14 @@
 //! `sim`: play model runs, report on them, or print a digest of every decision.
 //!
 //! ```text
-//!     sim run --game sts1 --character IRONCLAD --runs 1000 --jobs 4 --out sim-runs.jsonl
-//!     sim run --game sts2 --character all --runs 1000 --vary      # each run draws its own value of every setting
+//!     sim run --character IRONCLAD --runs 1000 --jobs 4 --out sim-runs.jsonl
+//!     sim run --character all --runs 1000 --vary                  # each run draws its own value of every setting
 //!     sim report sim-runs.jsonl [--md docs/strategy/simulation.md]
-//!     sim trace --game sts1 --runs 2                             # one hash per character: changes iff a decision does
-//!     sim prior sts2.jsonl sts1.jsonl --out src/run/model_cards.json   # the card table `model_lean` weighs in
+//!     sim trace --runs 2                                          # one hash per character: changes iff a decision does
+//!     sim prior sts2.jsonl --out src/run/model_cards.json         # the card table `model_lean` weighs in
 //!     sim prior runs.jsonl --onto src/run/model_cards.json --out new.json  # ... plus what runs that played it still say
-//!     sim run --game sts2 --vary --only model_table,caution --alt-cards new.json   # two tables (and caution) drawn per run
-//!     sim run --game sts1 --vary --only caution,belt_spare --grid caution=1,1.35       # ... caution from these two values only
+//!     sim run --vary --only model_table,caution --alt-cards new.json   # two tables (and caution) drawn per run
+//!     sim run --vary --only caution,belt_spare --grid caution=1,1.35   # ... caution from these two values only
 //! ```
 //!
 //! clap reads the command line (a subcommand and its options, the start of a long option for it as with argparse); `sim run`
@@ -36,7 +36,6 @@ use sha2::{Digest, Sha256};
 use crate::base::{self, JsonExt, Random};
 use crate::cards::key_of;
 use crate::cli::{base_float, base_int};
-use crate::games;
 use crate::learn;
 use crate::logging;
 use crate::sim::content::{self, Content};
@@ -59,7 +58,7 @@ fn grid_default() -> IndexMap<String, Vec<Value>> {
         ("cards_first", &[0.0, 1.0]),
         ("debuff_worth", &[1.0, 2.0, 3.0]),
         ("model_lean", &[0.0, 1.0, 2.0]),
-        ("belt_spare", &[0.0, 1.0]), // a full belt is a reason to drink in a hallway fight (round 5: 0 in Slay the Spire 2, 1 in the first game)
+        ("belt_spare", &[0.0, 1.0]), // a full belt is a reason to drink in a hallway fight (round 5: 0 is better)
     ];
     rows.iter().map(|(k, v)| (k.to_string(), v.iter().map(|x| json!(x)).collect())).collect()
 }
@@ -71,30 +70,24 @@ thread_local! {
     static PANIC: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
 }
 
-/// The game's content, with the game made the one being played (on this thread).
-///
-/// # Panics
-/// For a game that is not one of `games::GAMES`: a caller's mistake (the command line takes no other).
-pub fn content(game: &str) -> Rc<Content> {
-    if let Err(unknown) = games::select(game) {
-        panic!("{unknown}");
-    }
-    content::content(game)
+/// The game's content (built once per thread).
+pub fn content() -> Rc<Content> {
+    content::content()
 }
 
-/// One seeded run as `sim trace` plays it (`Run(content(game), character, seed, knobs, ascension).play()`):
+/// One seeded run as `sim trace` plays it (`Run(content(), character, seed, knobs, ascension).play()`):
 /// the digest of every decision, and the run's result (an error for a character the game does not have).
-pub fn trace_run(game: &str, character: &str, seed: i64, ascension: i64, knobs: &IndexMap<String, f64>) -> anyhow::Result<(Vec<String>, Value)> {
+pub fn trace_run(character: &str, seed: i64, ascension: i64, knobs: &IndexMap<String, f64>) -> anyhow::Result<(Vec<String>, Value)> {
     crate::logging::disable(Some(crate::logging::Level::Critical));
-    let made = Run::new(&content(game), character, seed, Some(knobs), ascension);
+    let made = Run::new(&content(), character, seed, Some(knobs), ascension);
     let played = made.map(|mut run| (run.play(), std::mem::take(&mut run.digest)));
     crate::logging::disable(None);
     let (result, digest) = played?;
     Ok((digest, result))
 }
 
-/// One run of `sim run`: (game, character, seed, knobs, ascension).
-type Job = (String, String, i64, Map<String, Value>, i64);
+/// One run of `sim run`: (character, seed, knobs, ascension).
+type Job = (String, i64, Map<String, Value>, i64);
 
 /// A name in capitals is a constant of the planner (`--set WARP_CUT=0`), not one of the bot's settings.
 fn is_constant(name: &str) -> bool {
@@ -110,7 +103,7 @@ fn floats(knobs: &Map<String, Value>) -> IndexMap<String, f64> {
 /// Err for a run that cannot start (a card table or a constant that is not there), which ends the batch as the
 /// original's exception did.
 fn job(args: &Job, tables: &Tables) -> anyhow::Result<Value> {
-    let (game, character, seed, knobs, asc) = args;
+    let (character, seed, knobs, asc) = args;
     logging::disable(Some(logging::Level::Critical));
     if !tables.is_empty() {
         let n = knobs.get("model_table").map_or(0, |v| base::trunc(v.float()));
@@ -127,8 +120,8 @@ fn job(args: &Job, tables: &Tables) -> anyhow::Result<Value> {
             bail!("{name} is not a constant that can be set by name");
         }
     }
-    let played = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Run::new(&content(game), character, *seed, Some(&floats(knobs)), *asc).map(|mut run| run.play())));
-    let failed = |message: String, place: String| json!({"game": game, "character": character, "seed": seed, "knobs": knobs, "error": message, "trace": place});
+    let played = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Run::new(&content(), character, *seed, Some(&floats(knobs)), *asc).map(|mut run| run.play())));
+    let failed = |message: String, place: String| json!({"game": content().KEY, "character": character, "seed": seed, "knobs": knobs, "error": message, "trace": place});
     Ok(match played {
         Ok(Err(e)) => failed(e.to_string(), String::new()),
         Ok(Ok(mut result)) => {
@@ -193,7 +186,7 @@ fn read_json(path: &str) -> anyhow::Result<Value> {
 
 /// `sim run`: every run's line on stdout or appended to --out, as the runs end (in any order).
 fn cmd_run(a: &RunArgs) -> anyhow::Result<i32> {
-    let game = content(&a.game);
+    let game = content();
     let mut grid = grid_default();
     let mut tables: Tables = IndexMap::new();
     if let Some(alt) = &a.alt_cards {
@@ -207,7 +200,7 @@ fn cmd_run(a: &RunArgs) -> anyhow::Result<i32> {
         grid.insert("model_table".to_string(), numbers.into_iter().map(|n| json!(n)).collect());
     }
     if let Some(only) = a.only.as_deref().filter(|o| !o.is_empty()) {
-        // --vary over these settings alone, the rest at each game's defaults
+        // --vary over these settings alone, the rest at their defaults
         let keep: Vec<&str> = only.split(',').collect();
         grid.retain(|name, _| keep.contains(&name.as_str()));
     }
@@ -226,7 +219,7 @@ fn cmd_run(a: &RunArgs) -> anyhow::Result<i32> {
             for (k, v) in fixed(a, ch)? {
                 knobs.insert(k, v);
             }
-            jobs.push((a.game.clone(), ch.clone(), a.seed + n, knobs, a.ascension));
+            jobs.push((ch.clone(), a.seed + n, knobs, a.ascension));
         }
     }
     let mut out: Box<dyn Write> = match &a.out {
@@ -297,32 +290,31 @@ fn cmd_run(a: &RunArgs) -> anyhow::Result<i32> {
 /// A hash of every decision in a few seeded runs per character: equal before and after a change iff the bot chose alike.
 fn cmd_trace(a: &TraceArgs) -> anyhow::Result<i32> {
     logging::disable(Some(logging::Level::Critical));
-    for game in a.game.split(',') {
-        let g = content(game);
-        for ch in g.CHARACTERS.keys() {
-            let mut h = Sha256::new();
-            for n in 0..a.runs {
-                let mut r = Run::new(&g, ch, a.seed + n, Some(&IndexMap::new()), a.ascension)?;
-                let result = r.play();
-                h.update((r.digest.join("|") + &base::json_dumps(&result["deck"])).as_bytes());
-            }
-            let hex: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
-            println!("{game} {ch:12} {}", &hex[..16]);
+    let g = content();
+    for ch in g.CHARACTERS.keys() {
+        let mut h = Sha256::new();
+        for n in 0..a.runs {
+            let mut r = Run::new(&g, ch, a.seed + n, Some(&IndexMap::new()), a.ascension)?;
+            let result = r.play();
+            h.update((r.digest.join("|") + &base::json_dumps(&result["deck"])).as_bytes());
         }
+        let hex: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        println!("{ch:12} {}", &hex[..16]);
     }
     Ok(0)
 }
 
-/// learn::MODEL_CARDS from run files: per game and character, the floors each card's picks gained over the runs that left the same
+/// learn::MODEL_CARDS from run files: per character, the floors each card's picks gained over the runs that left the same
 /// floor alive (report::card_table's measure), less the character's average pick, shrunk by `--prior` picks and capped. Runs that
 /// played with the table (model_lean) are left out, so that it never learns from itself.
 fn cmd_prior(a: &PriorArgs) -> anyhow::Result<i32> {
-    let mut groups: IndexMap<(String, String), Vec<Value>> = IndexMap::new();
+    let mut groups: IndexMap<String, Vec<Value>> = IndexMap::new();
     let base: Option<Value> = match &a.onto {
         Some(path) => Some(read_json(path)?),
         None => None,
     };
     let defaults = learn::game_defaults();
+    let g = content();
     for r in report::load(&a.files)? {
         let lean = match r.dict().and_then(|d| d.get("model_lean")) {
             Some(lean) => lean.clone(),
@@ -332,15 +324,15 @@ fn cmd_prior(a: &PriorArgs) -> anyhow::Result<i32> {
             },
         };
         let keep = if base.is_some() {
-            // --onto: only runs that played the base table at its game's own lean (learn::GAME_DEFAULTS)
+            // --onto: only runs that played the base table at its own lean (learn::GAME_DEFAULTS)
             lean.truthy()
-                && defaults.get(r["game"].s()).and_then(|d| d.get("model_lean")).is_some_and(|own| lean.as_f64() == Some(*own))
+                && defaults.get("model_lean").is_some_and(|own| lean.as_f64() == Some(*own))
                 && r["knobs"].dict().and_then(|k| k.get("model_table")).map_or(Some(0.0), |t| t.as_f64()) == Some(a.table as f64)
         } else {
             !lean.truthy() // (not runs that leaned on the table)
         };
-        if !r.has("error") && keep {
-            groups.entry((r["game"].s().to_string(), r["character"].s().to_string())).or_default().push(r);
+        if !r.has("error") && keep && r["game"].s() == g.KEY {
+            groups.entry(r["character"].s().to_string()).or_default().push(r);
         }
     }
     let mut out: Map<String, Value> = match &base {
@@ -348,11 +340,7 @@ fn cmd_prior(a: &PriorArgs) -> anyhow::Result<i32> {
         _ => Map::new(),
     };
     groups.sort_keys();
-    for ((game, ch), runs) in &groups {
-        if !games::GAMES.contains(&game.as_str()) {
-            bail!("No module named 'sim.content.{game}'");
-        }
-        let g = content(game);
+    for (ch, runs) in &groups {
         let mut usual: HashMap<u64, f64> = HashMap::new();
         let mut gained: IndexMap<String, Vec<f64>> = IndexMap::new();
         for r in runs {
@@ -370,7 +358,7 @@ fn cmd_prior(a: &PriorArgs) -> anyhow::Result<i32> {
         let par = base::fsum(gained.values().map(|g| base::fsum(g.iter().copied()))) / picks.max(1) as f64;
         let who = learn::who_key(&g.CHARACTERS.get(ch).ok_or_else(|| anyhow!("KeyError: {ch}"))?.title);
         // On top of a base table (--onto), what the runs that leaned on it still say: a card whose picks still gained moves up.
-        let mut table: IndexMap<String, Value> = match base.as_ref().map(|b| &b[game.as_str()][who.as_str()]) {
+        let mut table: IndexMap<String, Value> = match base.as_ref().map(|b| &b[who.as_str()]) {
             Some(Value::Object(table)) => table.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
             _ => IndexMap::new(),
         };
@@ -385,14 +373,8 @@ fn cmd_prior(a: &PriorArgs) -> anyhow::Result<i32> {
         let mut kept: Vec<(&String, &Value)> = table.iter().filter(|(_, v)| v.float().abs() >= 0.05).collect();
         kept.sort_by(|x, y| x.0.cmp(y.0));
         let kept: Map<String, Value> = kept.into_iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-        let slot = out.entry(game.clone()).or_insert_with(|| json!({}));
-        match slot.as_object_mut() {
-            Some(by_character) => {
-                by_character.insert(who, Value::Object(kept));
-            }
-            None => bail!("TypeError: the table's {game} is not a dict"),
-        }
-        eprintln!("{game} {ch}: {} runs, {picks} picks, {} cards", runs.len(), table.len());
+        out.insert(who, Value::Object(kept));
+        eprintln!("{ch}: {} runs, {picks} picks, {} cards", runs.len(), table.len());
     }
     let text = base::json_dumps_pretty(&Value::Object(out), 1, true) + "\n";
     match &a.out {
@@ -440,8 +422,6 @@ enum Cmd {
 /// `sim run`'s options.
 #[derive(Debug, clap::Args)]
 struct RunArgs {
-    #[arg(long, default_value = games::GAMES[1], value_parser = games::GAMES)]
-    game: String,
     /// a character id, several joined by commas, or all
     #[arg(long, default_value = "all")]
     character: String,
@@ -481,9 +461,6 @@ struct RunArgs {
 /// `sim trace`'s options.
 #[derive(Debug, clap::Args)]
 struct TraceArgs {
-    /// the games, comma-separated
-    #[arg(long, default_value = "sts1,sts2", value_parser = game_list)]
-    game: String,
     #[arg(long, default_value_t = 2, value_parser = base_int, allow_negative_numbers = true)]
     runs: i64,
     #[arg(long, default_value_t = 1, value_parser = base_int, allow_negative_numbers = true)]
@@ -516,20 +493,12 @@ struct PriorArgs {
     /// no card moves further than this
     #[arg(long, default_value_t = 3.0, value_parser = base_float, allow_negative_numbers = true)]
     most: f64,
-    /// add to this table what the runs that played it (at the game's default model_lean) still say
+    /// add to this table what the runs that played it (at the default model_lean) still say
     #[arg(long, value_name = "TABLE")]
     onto: Option<String>,
     /// with --onto: the runs whose model_table was this (1: run with --alt-cards TABLE)
     #[arg(long, default_value_t = 0, value_parser = base_int, allow_negative_numbers = true)]
     table: i64,
-}
-
-/// Games joined by commas, each one of `games::GAMES`.
-fn game_list(text: &str) -> Result<String, String> {
-    match text.split(',').find(|g| !games::GAMES.contains(g)) {
-        Some(other) => Err(format!("no such game: {}", base::str_repr(other))),
-        None => Ok(text.to_string()),
-    }
 }
 
 /// `args`: the command line after the program's name. Returns the exit code: clap's for help (0) and a command line it

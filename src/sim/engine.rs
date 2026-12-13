@@ -3,7 +3,7 @@
 //! The order of a round is the first game's: our turn (Block gone unless kept, energy, start-of-turn powers, draw,
 //! cards, end-of-turn powers and orbs, discard), then each enemy in turn (its Block gone, Poison, its move), then the
 //! debuffs tick down and the enemies choose their next moves. Damage is worked out the game's way: base plus
-//! Strength, times Weak, stance and Vulnerable, rounded down, Block first.
+//! Strength, times Weak and Vulnerable, rounded down, Block first.
 //!
 //! How this differs from the original (see also sim/content/mod.rs): the fight owns its run while it lasts
 //! (`Fight::new(run, foes, kind)`, `f.run`), the random generator is the run's (`f.run.rng`), enemies are named by
@@ -60,13 +60,9 @@ const INTERNAL: &[&str] = &[
     "VOID_FREE",
     "KEEP_HAND_ALWAYS",
     "SURCHARGE",
-    "MANTRA_GAINED",
     "CLAW_BONUS",
     "EXPUNGER_X",
     "DISCARDED_TURN",
-    "BLASPHEMY_DUE",
-    "SIMMERING",
-    "DEVA_ENERGY",
     "KEEP_HAND",
     "KEEP_BLOCK",
     "TURN_OVER",
@@ -133,10 +129,6 @@ pub struct Fight {
     pub orbs: Vec<Orb>,
     /// How many orbs we can hold.
     pub orb_slots: i64,
-    /// WRATH, CALM, DIVINITY, or empty for none.
-    pub stance: String,
-    /// Mantra towards Divinity (at 10).
-    pub mantra: i64,
     pub(crate) stars: i64,
     /// Osty's HP (Slay the Spire 2's Necrobinder); -1 for a character without him.
     pub osty: i64,
@@ -158,8 +150,8 @@ pub struct Fight {
     /// We are dead, or the fight ran out of rounds.
     pub lost: bool,
     pub(crate) escaped: bool,
-    /// Each foe's (damage so far, rounds, blows outside Wrath, attacks), as the bot keeps them: `note_threat`.
-    pub(crate) threat: IndexMap<String, (i64, i64, f64, i64)>,
+    /// Each foe's (damage so far, rounds), as the bot keeps them: `note_threat`.
+    pub(crate) threat: IndexMap<String, (i64, i64)>,
     /// The enemy we last targeted (Slay the Spire 2's back attacks hit harder from the others).
     pub(crate) facing: Option<String>,
     /// The trace of the planner's actions this fight: P (a card: index, target), Q (a potion: slot), E (turn ended).
@@ -209,8 +201,6 @@ impl Fight {
             temp: IndexMap::new(),
             orbs: Vec::new(),
             orb_slots,
-            stance: String::new(),
-            mantra: 0,
             stars: 0,
             osty,
             round: 0,
@@ -290,16 +280,7 @@ impl Fight {
         self.pw.val("FOCUS") + self.temp.val("FOCUS")
     }
 
-    /// Damage times our stance: Wrath 2, Divinity 3.
-    pub(crate) fn stance_mult(&self) -> f64 {
-        match self.stance.as_str() {
-            "WRATH" => 2.0,
-            "DIVINITY" => 3.0,
-            _ => 1.0,
-        }
-    }
-
-    /// What one hit of ours does before Block: Strength, Vigor, Weak, stance, and the target's Vulnerable (`plain`: none of them).
+    /// What one hit of ours does before Block: Strength, Vigor, Weak, and the target's Vulnerable (`plain`: none of them).
     pub(crate) fn attack_value(&self, base: i64, foe: Option<usize>, osty: bool, plain: bool) -> i64 {
         if plain {
             return base.max(0);
@@ -311,7 +292,6 @@ impl Fight {
         if self.pw.on("SHRINK") && !osty {
             d *= 0.7;
         }
-        d *= if osty { 1.0 } else { self.stance_mult() };
         if let Some(foe) = foe.map(|i| &self.foes[i]) {
             if foe.powers.on("VULNERABLE") {
                 d *= (if self.run.has("PAPER_PHROG") { 1.75 } else { 1.5 }) + (if self.pw.on("CRUELTY") { 0.25 } else { 0.0 });
@@ -351,9 +331,6 @@ impl Fight {
         }
         if self.pw.on("VULNERABLE") {
             d *= if self.run.has("ODD_MUSHROOM") { 1.25 } else { 1.5 };
-        }
-        if self.stance == "WRATH" {
-            d *= 2.0;
         }
         (d.floor() as i64).max(0)
     }
@@ -586,7 +563,7 @@ impl Fight {
         effects::exhausted(self, &seen);
     }
 
-    // ------------------------------------------------------------------ orbs and stances
+    // ------------------------------------------------------------------ orbs
 
     /// An orb of `kind` channelled, the oldest evoked to make room when the slots are full (nothing without slots).
     pub fn channel(&mut self, kind: &str) {
@@ -640,32 +617,6 @@ impl Fight {
                 }
             }
             _ => {}
-        }
-    }
-
-    /// Enters a stance ("EXIT" or empty: none): Calm's energy as it is left, Divinity's as it is entered.
-    pub(crate) fn enter(&mut self, stance: &str) {
-        let new = if stance == "EXIT" { "" } else { stance };
-        if new == self.stance {
-            return;
-        }
-        if self.stance == "CALM" {
-            self.energy += 2 + self.run.has("VIOLET_LOTUS") as i64;
-        }
-        if new == "DIVINITY" {
-            self.energy += 3;
-        }
-        self.stance = new.to_string();
-        effects::stance_changed(self, new);
-    }
-
-    /// Mantra gained; at 10, Divinity.
-    pub(crate) fn gain_mantra(&mut self, n: i64) {
-        self.mantra += n;
-        add(&mut self.pw, "MANTRA_GAINED", n);
-        if self.mantra >= 10 {
-            self.mantra -= 10;
-            self.enter("DIVINITY");
         }
     }
 }

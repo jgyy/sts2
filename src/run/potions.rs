@@ -10,33 +10,26 @@ use serde_json::{json, Value};
 use crate::base::{self, JsonExt};
 use crate::cards::{parse, CardInfo};
 use crate::fight::battle::{end_of_turn_block, expected_loss, osty_hp, read_enemies};
-use crate::games;
-use crate::games::sts1::stance::read as read_stance;
 use crate::learn::knob;
 use crate::run::modes;
 use crate::Action;
 
 /// The floors of Slay the Spire 2's act bosses.
 pub const BOSS_FLOORS: [i64; 3] = [17, 33, 48];
-/// The first game's: its acts are 17 floors each, the boss on the last; act 4: rest, shop, elite, the Heart.
-pub const STS1_BOSS_FLOORS: [i64; 4] = [16, 33, 50, 54];
 /// Blitz: three acts of eight floors, the elite three rooms before the boss.
 const BLITZ_BOSS_FLOORS: [i64; 3] = [8, 16, 24];
 
-/// The floors each act's boss is met on, in the game and mode being played.
+/// The floors each act's boss is met on, in the mode being played.
 pub fn boss_floors(run: &Value) -> &'static [i64] {
     if modes::of(run) == "blitz" {
         &BLITZ_BOSS_FLOORS
-    } else if games::uses_sts2_tables() {
-        &BOSS_FLOORS
     } else {
-        &STS1_BOSS_FLOORS
+        &BOSS_FLOORS
     }
 }
 
 /// Floors before each act's boss from which a full belt is no longer a reason to drink (a slot emptied there seldom fills in time).
-/// (act 4: the Spire Shield and Spear's potions are kept for the Heart unless in danger)
-const SAVE_FLOORS: [(i64, i64); 4] = [(1, 6), (2, 9), (3, 15), (4, 3)];
+const SAVE_FLOORS: [(i64, i64); 3] = [(1, 6), (2, 9), (3, 15)];
 /// Potions a boss fight is kept: more than that on the belt are drunk on the way.
 const SPARE_BEYOND: i64 = 3;
 
@@ -155,12 +148,9 @@ fn _ill_timed(text: &str, player: &Value, line: Option<&[CardInfo]>, block: i64,
     }
     if crate::re!(r"(?i)play the top \d+ cards of your draw pile").is_match(text) {
         // Distilled Chaos plays them before anything the planner means to: not while one that may come up ends the turn with
-        // cards still to play, nor one that enters Wrath with blows on the way (2026-11-29: a Watcher on 26 HP in Wrath,
-        // Byrds showing 52, drank it before her Vigilance; it played her second Conclude and the turn ended there)
+        // cards still to play
         let draw: Vec<CardInfo> = player["draw_pile"].list().iter().map(parse).collect();
-        let ends = line.is_none_or(|l| !l.is_empty()) && draw.iter().any(|c| c.ends_turn);
-        let wrath = incoming > block && player["stance"].text().to_uppercase() != "WRATH" && draw.iter().any(|c| c.stance == "WRATH");
-        return ends || wrath;
+        return line.is_none_or(|l| !l.is_empty()) && draw.iter().any(|c| c.ends_turn);
     }
     if crate::re!(r"(?i)next card is played an extra time").is_match(text) {
         return !cards.iter().any(|c| c.r#type == "Power" || c.cost >= 2); // (Duplicator: 9 of 11 doubled whatever came first)
@@ -188,8 +178,7 @@ pub fn potion_actions(state: &Value, planned_loss: Option<i64>, line: Option<&[C
     let kind = state["state_type"].as_str();
     // A full belt cannot take the next potion a fight drops, so one of them is free to use; in a hallway fight only while the
     // `belt_spare` setting says so (0: kept for an elite or the boss, a drop taken only if worth more there). Model runs, 2026-11-26:
-    // Slay the Spire 2 at A8 (two slots) 1.2 floors further with 0, the act 2 boss won 63% of the time, not 54%; the first game at
-    // A0 (three slots, act 2 and 3 hallways that end runs) 1.5 floors short with it (learn.GAME_DEFAULTS).
+    // A8 (two slots) 1.2 floors further with 0, the act 2 boss won 63% of the time, not 54% (learn.GAME_DEFAULTS).
     let slots = if player["max_potion_slots"].truthy() { player["max_potion_slots"].int() } else { 3 };
     let mut spare: i64 = if potions.len() as i64 >= slots && (kind != Some("monster") || knob("belt_spare") != 0.0) { 1 } else { 0 };
     if matches!(kind, Some("monster") | Some("elite")) && saving(&state["run"]) {
@@ -333,9 +322,6 @@ pub fn describe(state: &Value) -> String {
     if player["pets"].truthy() {
         extra += &format!(" osty {}", osty_hp(player));
     }
-    if !read_stance(&player["stance"]).is_empty() {
-        extra += &format!(" stance {}", read_stance(&player["stance"])); // (the Watcher's: intents and card numbers already show it)
-    }
     format!("r{} hp {}/{} blk {} en {}{} [{}] | {} | hand {}", shown(battle, "round"), shown(player, "hp"), shown(player, "max_hp"), shown(player, "block"), shown(player, "energy"), extra, mine, foes.join(" ; "), hand)
 }
 
@@ -380,19 +366,14 @@ mod tests {
     #[test]
     fn golden_worth_and_floors() {
         let v: Value = serde_json::from_str(include_str!("../../tests/golden/combat/potions.json")).unwrap();
-        for game in ["sts2", "sts1"] {
-            let _g = games::playing(game);
-            assert_eq!(json!(boss_floors(&Value::Null)), v["boss_floors"][game]);
-        }
+        assert_eq!(json!(boss_floors(&Value::Null)), v["boss_floors"]);
         let (worths, floors) = (v["boss_worth"].list(), v["saving"].list());
         assert!(worths.len() > 600 && floors.len() > 130);
         for rec in worths {
-            let _g = games::playing(rec["g"].s());
             assert_eq!(json!(boss_worth(&rec["p"])), rec["r"], "{}", rec["p"]);
         }
         for rec in floors {
-            let _g = games::playing(rec["g"].s());
-            assert_eq!(json!(saving(&json!({"floor": rec["floor"]}))), rec["r"], "{} floor {}", rec["g"], rec["floor"]);
+            assert_eq!(json!(saving(&json!({"floor": rec["floor"]}))), rec["r"], "floor {}", rec["floor"]);
         }
         assert_eq!((SPARE_BEYOND, SAVE_FLOORS[2], BOSS_WORTH["fortifier"], BOSS_WORTH.len()), (3, (3, 15), 8, 56));
     }

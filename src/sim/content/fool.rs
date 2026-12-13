@@ -320,11 +320,11 @@ pub fn after(f: &mut Fight, c: &mut Card, foe: Option<usize>, xs: i64, dealt: i6
         }
         "WAH_KI" => {
             let pool = f.discard.clone();
-            super::sts1::cards::_pick(f, "Choose a card to put on top of your draw pile.", Pile::Discard, Some(pool), 1, Some(|f, c| f.draw.push(c)));
+            super::common::_pick(f, "Choose a card to put on top of your draw pile.", Pile::Discard, Some(pool), 1, Some(|f, c| f.draw.push(c)));
         }
         "LOCKED_IN" => {
             let pool: Vec<Card> = f.draw.iter().filter(|h| shoots(h)).cloned().collect();
-            super::sts1::cards::_pick(f, "Choose a card to put into your hand.", Pile::Draw, Some(pool), 1, None);
+            super::common::_pick(f, "Choose a card to put into your hand.", Pile::Draw, Some(pool), 1, None);
         }
         "BLOT_OUT_THE_SKY" => {
             let pool = (f.game.pool)(&f.run.character);

@@ -1,19 +1,14 @@
-//! # A game's content, as the engine and the run hold it
+//! # The game's content, as the engine and the run hold it
 //!
-//! In the original a game's content is a MODULE handed around as `game` (`run.game.CHARACTERS`, `game.make(key)`,
-//! `game.DAMAGE[key](f, c)`, `game.relic_text(r)` ...). Here it is one [`Content`] per game, built once per thread
-//! ([`content`]`("sts1") -> Rc<Content>`) by the game's own module (`sts1::content()`, `sts2::content()`), which
-//! keeps its tables (`CARDS()`, `pool(character)` ...) in thread-locals of its own and fills the struct with:
+//! In the original the game's content is a MODULE handed around as `game` (`run.game.CHARACTERS`, `game.make(key)`,
+//! `game.DAMAGE[key](f, c)`, `game.relic_text(r)` ...). Here it is one [`Content`], built once per thread
+//! ([`content`]`() -> Rc<Content>`) by `sts2::content()`, which keeps its tables (`CARDS()`, `pool(character)` ...) in
+//! thread-locals of its own and fills the struct with:
 //!
-//! - **plain data**: `KEY`, `ACTS`, `SHORT_REASON`, `KEEP_POTIONS`, `UNKNOWN_ODDS`, `CHARACTERS`, `CARDS`,
-//!   `COMMON`, `UNCOMMON`, `X_PLUS`;
+//! - **plain data**: `KEY`, `ACTS`, `SHORT_REASON`, `KEEP_POTIONS`, `UNKNOWN_ODDS`, `CHARACTERS`, `CARDS`, `COMMON`, `UNCOMMON`;
 //! - **the card handlers** effects.rs asks for, keyed by card key (`HashMap<String, Rc<dyn Fn>>`: they are only
-//!   looked up, never iterated): `DAMAGE`, `PRE`, `AFTER`, `POWER`, `PLAYABLE`, `DRAWN`, `RETAINED`. Slay the
-//!   Spire 2 reuses the first game's by key: `sts1::cards::AFTER()` (and `PRE()`, `PLAYABLE()` ...) build the first
-//!   game's maps anew, so `sts2` takes the `Rc`s it wants out of one (`after["HAVOC"].clone()`) and adds its own;
-//! - **functions** as `fn` pointers (the original modules' functions and their `X = other.x` aliases: sts2 puts
-//!   `sts1::run::relic_pickup`, `sts1::run::fight_won`, `sts1::run::rest_options`, `common::event` and
-//!   `common::potion_card` in its own struct as they are).
+//!   looked up, never iterated): `DAMAGE`, `PRE`, `AFTER`, `POWER`, `PLAYABLE`;
+//! - **functions** as `fn` pointers (`common::event` and `common::potion_card` are put in the struct as they are).
 //!
 //! A handler is called as `(g.encounter)(run, kind)`: copy the pointer (or clone the `Rc<Content>`) out of the
 //! run or the fight first, `let g = f.game.clone();`, since the call borrows the run or the fight whole.
@@ -25,9 +20,8 @@
 //! - Enemies are indices into `f.foes` (the list only grows): `Option<usize>` for the original's `foe` or None.
 //! - A card is a value in exactly one pile (`f.hand`, `f.draw`, `f.discard`, `f.exhausted`) and is told apart by
 //!   its `uid`. The card BEING PLAYED is in no pile (as in the original between `hand.pop` and `put_away`): `PRE`,
-//!   `AFTER`, `POWER` and `EXTRA` get it as `&mut Card` next to `&mut Fight`. Rules about a card that sits in the
-//!   hand (`DRAWN`, `RETAINED`) get its `uid` and reach it with `f.card(uid)` / `f.card_mut(uid)`. `DAMAGE` and
-//!   `PLAYABLE` only read: `(&Fight, &Card)`.
+//!   `AFTER`, `POWER` and `EXTRA` get it as `&mut Card` next to `&mut Fight`. `DAMAGE` and `PLAYABLE` only read:
+//!   `(&Fight, &Card)`.
 //! - `f.hand_pick` and `f.pile_pick` return CLONES of the cards picked (same `uid`): take the real one out of
 //!   its pile with `f.take_from(Pile::Hand, uid)` or change it through `f.card_mut(uid)`.
 //! - What the original hung on the objects' `__dict__` are fields: `f.nightmares`, `f.foregone`, `run.fights_in_act`,
@@ -35,7 +29,6 @@
 
 pub(crate) mod common;
 pub(crate) mod fool;
-pub mod sts1;
 pub mod sts2;
 
 use std::cell::RefCell;
@@ -61,8 +54,6 @@ pub type AfterRule = Rc<dyn Fn(&mut Fight, &mut Card, Option<usize>, i64, i64)>;
 pub type PowerRule = Rc<dyn Fn(&mut Fight, &mut Card)>;
 /// `PLAYABLE[key](fight, card)`: "Can only be played if ...".
 pub type PlayableRule = Rc<dyn Fn(&Fight, &Card) -> bool>;
-/// `DRAWN[key](fight, card)`, `RETAINED[key](fight, card)`: the card is in the hand; its `uid` is given.
-pub type HandRule = Rc<dyn Fn(&mut Fight, u64)>;
 
 /// A character's start (`CHARACTERS[key]`; Slay the Spire 2's as its data has them).
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
@@ -115,10 +106,10 @@ impl Item {
 /// An option of an event the model makes up: (title, description, what it does to (run, act)).
 pub type Choice = (String, String, Option<Rc<dyn Fn(&mut Run, i64)>>);
 
-/// A game as the engine and the run hold it (the original's content module): its data and its rules.
+/// The game as the engine and the run hold it (the original's content module): its data and its rules.
 #[allow(non_snake_case)]
 pub struct Content {
-    /// "sts1" or "sts2".
+    /// "sts2": what the lines of a run file say the game was.
     pub(crate) KEY: &'static str,
     /// The run's acts (the last one's boss beaten, the run is won).
     pub(crate) ACTS: i64,
@@ -140,12 +131,8 @@ pub struct Content {
     pub(crate) AFTER: HashMap<String, AfterRule>,
     pub(crate) POWER: HashMap<String, PowerRule>,
     pub(crate) PLAYABLE: HashMap<String, PlayableRule>,
-    pub(crate) DRAWN: HashMap<String, HandRule>,
-    pub(crate) RETAINED: HashMap<String, HandRule>,
-    /// X cards whose upgrade adds one to X.
-    pub(crate) X_PLUS: HashSet<String>,
     // the engine's hooks
-    /// The game's own resources (Stars, Osty, Doom, Souls, Forge, Mantra): `EXTRA(f, c, foe, i, xs)`.
+    /// The game's own resources (Stars, Osty, Doom, Souls, Forge): `EXTRA(f, c, foe, i, xs)`.
     pub(crate) EXTRA: fn(&mut Fight, &mut Card, Option<usize>, &CardInfo, i64),
     /// As a fight starts.
     pub(crate) START: fn(&mut Fight),
@@ -160,7 +147,7 @@ pub struct Content {
     /// A potion that gives a card.
     pub(crate) POTION_CARD: fn(&mut Fight, &Potion),
     /// `ON(f, what, card)`: the engine's events ("play", "exhaust", "block", "stars"), for Powers read from their
-    /// text (Slay the Spire 2; the first game has none: the original's `getattr(game, "ON", None)`).
+    /// text (the original's `getattr(game, "ON", None)`).
     pub(crate) ON: Option<fn(&mut Fight, &str, Option<&Card>)>,
     // cards, relics, potions
     /// `make(key, up)`: a new card of the table.
@@ -209,20 +196,10 @@ pub struct Content {
 }
 
 thread_local! {
-    static CONTENT: RefCell<HashMap<String, Rc<Content>>> = RefCell::new(HashMap::new());
+    static CONTENT: Rc<Content> = Rc::new(sts2::content());
 }
 
-/// The content of a game ("sts1", "sts2"), built once per thread: the original's
-/// `importlib.import_module(f"sim.content.{game}")`. Any other name is a bug.
-pub fn content(game: &str) -> Rc<Content> {
-    if let Some(c) = CONTENT.with(|m| m.borrow().get(game).cloned()) {
-        return c;
-    }
-    let made = Rc::new(match game {
-        "sts1" => sts1::content(),
-        "sts2" => sts2::content(),
-        other => panic!("No module named 'sim.content.{other}'"),
-    });
-    CONTENT.with(|m| m.borrow_mut().insert(game.to_string(), made.clone()));
-    made
+/// The game's content, built once per thread: the original's `importlib.import_module("sim.content.sts2")`.
+pub fn content() -> Rc<Content> {
+    CONTENT.with(Rc::clone)
 }

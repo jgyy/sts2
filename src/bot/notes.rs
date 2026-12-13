@@ -43,9 +43,6 @@ struct RunRecord {
     deck: Vec<String>,
     /// (floor, card) for each card reward taken
     picks: Vec<(i64, String)>,
-    /// the first game's act 4 keys, once act 4 is open
-    #[serde(skip_serializing_if = "Value::is_null")]
-    keys: Value,
     /// (only outside a standard run)
     #[serde(skip_serializing_if = "Option::is_none")]
     mode: Option<Value>,
@@ -215,14 +212,6 @@ impl Bot {
                     learn::update_knobs(&modes::blitz_knobs());
                 }
             }
-            let held = &state["run"]["keys"];
-            if !held.is_null() && Some(held) != self._keys_seen.as_ref() {
-                if self._keys_seen.is_some() || held.truthy() {
-                    let names = held.list().iter().map(base::str_of).collect::<Vec<_>>().join(", ");
-                    crate::log_info!(LOG, "keys: {}", if names.is_empty() { "none" } else { &names });
-                }
-                self._keys_seen = Some(held.clone());
-            }
         }
         if kind == "game_over" {
             if !self._over_logged {
@@ -232,10 +221,6 @@ impl Bot {
             }
         } else if self._over_logged {
             self._over_logged = false;
-            // The game has run long enough to be started afresh, between two runs (2026-12-03: after two hours the first game's
-            // frame took ten times the work, 0.8 -> 8 ms, its worst frames 2.5 s, 4 GB held).
-            self.refresh_now = self.refresh_after > 0.0 && self.game_up.is_some_and(|t| t.elapsed().as_secs_f64() > self.refresh_after);
-            self._keys_seen = None;
             self.mem.reset_run();
             self._crashed.clear();
             if let Some(saved) = self._blitz_saved.take() {
@@ -323,7 +308,6 @@ impl Bot {
             deck_size: self.mem.deck_size,
             deck,
             picks: self.mem.picks.clone(),
-            keys: run["keys"].clone(),
             mode: (!standard).then(|| run["mode"].clone()),
             knobs: self._knobs_whole_run.then(learn::knobs),
         });

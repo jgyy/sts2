@@ -1,7 +1,7 @@
 //! What happens as a fight starts and as each turn starts and ends: relics, powers, orbs, statuses in the hand.
 
 use crate::base;
-use crate::sim::effects::{add, by_text, debuff_all, debuff_me, discard_from_hand, foe_hook, scry, Powers};
+use crate::sim::effects::{add, by_text, debuff_all, debuff_me, discard_from_hand, foe_hook, Powers};
 use crate::sim::engine::{Fight, Orb};
 
 /// The fight starts: the game's rule, the relics', then each enemy's own.
@@ -136,33 +136,14 @@ pub fn turn_start(f: &mut Fight) {
             passive(f, &o);
         }
     }
-    if f.pw.on("DEVOTION") {
-        f.gain_mantra(f.pw["DEVOTION"]);
-    }
-    if f.pw.on("DEVA_FORM") {
-        let n = f.pw["DEVA_FORM"];
-        f.energy += add(&mut f.pw, "DEVA_ENERGY", n);
-    }
-    if f.pw.on("BATTLE_HYMN") {
-        f.add_new("SMITE", f.pw["BATTLE_HYMN"], "hand", false);
-    }
-    if f.pw.shift_remove("SIMMERING").unwrap_or(0) != 0 {
-        f.enter("WRATH");
-    }
-    if f.pw.on("BLASPHEMY_DUE") {
-        f.lose_hp(f.run.hp, false);
-    }
     (f.game.TURN_START)(f);
 }
 
-/// After our draw: Tools of the Trade, Foresight, and the powers that make cards each turn.
+/// After our draw: Tools of the Trade, and the powers that make cards each turn.
 pub fn after_draw(f: &mut Fight) {
     if f.pw.on("TOOLS_OF_THE_TRADE") && !by_text(f, "TOOLS_OF_THE_TRADE") {
         f.draw_cards(f.pw["TOOLS_OF_THE_TRADE"]);
         discard_from_hand(f, f.pw["TOOLS_OF_THE_TRADE"]);
-    }
-    if f.pw.on("FORESIGHT") {
-        scry(f, f.pw["FORESIGHT"]);
     }
     if f.pw.on("CREATIVE_AI") || f.pw.on("HELLO_WORLD") || f.pw.on("MAYHEM") {
         (f.game.TURN_CARDS)(f);
@@ -191,9 +172,6 @@ pub fn turn_end(f: &mut Fight) {
     }
     if f.pw.on("PLATING") {
         f.gain_block(f.pw["PLATING"]);
-    }
-    if f.pw.on("LIKE_WATER") && f.stance == "CALM" {
-        f.gain_block(f.pw["LIKE_WATER"]);
     }
     if f.pw.on("COMBUST") {
         f.lose_hp(f.pw.get("COMBUST_HP").copied().unwrap_or(1), false);

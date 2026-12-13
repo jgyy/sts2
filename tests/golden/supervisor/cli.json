@@ -4,7 +4,6 @@
 "argv": [],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -18,9 +17,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -39,7 +35,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -53,9 +48,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -74,7 +66,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -88,9 +79,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -109,7 +97,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -123,9 +110,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -144,7 +128,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -158,9 +141,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -171,196 +151,6 @@
 },
 "log_dir": null,
 "verbose": true
-}
-},
-{
-"argv": [
-"--game",
-"sts1"
-],
-"columns": 80,
-"parsed": {
-"game": "sts1",
-"host": "127.0.0.1",
-"port": null,
-"character": "auto",
-"runs": null,
-"first": null,
-"no_tuning": false,
-"no_launch": false,
-"launch_cmd": null,
-"fast_mode": "instant",
-"full_graphics": false,
-"small_window": false,
-"windowed": false,
-"time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
-"f": "16.0"
-},
-"stuck_timeout": {
-"f": "300.0"
-},
-"poll": {
-"f": "0.08"
-},
-"log_dir": null,
-"verbose": false
-}
-},
-{
-"argv": [
-"--game=sts2"
-],
-"columns": 80,
-"parsed": {
-"game": "sts2",
-"host": "127.0.0.1",
-"port": null,
-"character": "auto",
-"runs": null,
-"first": null,
-"no_tuning": false,
-"no_launch": false,
-"launch_cmd": null,
-"fast_mode": "instant",
-"full_graphics": false,
-"small_window": false,
-"windowed": false,
-"time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
-"f": "16.0"
-},
-"stuck_timeout": {
-"f": "300.0"
-},
-"poll": {
-"f": "0.08"
-},
-"log_dir": null,
-"verbose": false
-}
-},
-{
-"argv": [
-"--ga",
-"both"
-],
-"columns": 80,
-"parsed": {
-"game": "both",
-"host": "127.0.0.1",
-"port": null,
-"character": "auto",
-"runs": null,
-"first": null,
-"no_tuning": false,
-"no_launch": false,
-"launch_cmd": null,
-"fast_mode": "instant",
-"full_graphics": false,
-"small_window": false,
-"windowed": false,
-"time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
-"f": "16.0"
-},
-"stuck_timeout": {
-"f": "300.0"
-},
-"poll": {
-"f": "0.08"
-},
-"log_dir": null,
-"verbose": false
-}
-},
-{
-"argv": [
-"--game",
-"both",
-"-v"
-],
-"columns": 80,
-"parsed": {
-"game": "both",
-"host": "127.0.0.1",
-"port": null,
-"character": "auto",
-"runs": null,
-"first": null,
-"no_tuning": false,
-"no_launch": false,
-"launch_cmd": null,
-"fast_mode": "instant",
-"full_graphics": false,
-"small_window": false,
-"windowed": false,
-"time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
-"f": "16.0"
-},
-"stuck_timeout": {
-"f": "300.0"
-},
-"poll": {
-"f": "0.08"
-},
-"log_dir": null,
-"verbose": true
-}
-},
-{
-"argv": [
-"--game",
-"STS1"
-],
-"columns": 80,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --game: invalid choice: 'STS1' (choose from 'sts2', 'sts1', 'both')\n"
-}
-},
-{
-"argv": [
-"--game",
-"x"
-],
-"columns": 80,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --game: invalid choice: 'x' (choose from 'sts2', 'sts1', 'both')\n"
-}
-},
-{
-"argv": [
-"--game"
-],
-"columns": 80,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --game: expected one argument\n"
-}
-},
-{
-"argv": [
-"--game="
-],
-"columns": 80,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --game: invalid choice: '' (choose from 'sts2', 'sts1', 'both')\n"
 }
 },
 {
@@ -370,7 +160,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "localhost",
 "port": null,
 "character": "auto",
@@ -384,9 +173,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -406,7 +192,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "",
 "port": null,
 "character": "auto",
@@ -420,9 +205,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -442,7 +224,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "h",
 "port": null,
 "character": "auto",
@@ -456,9 +237,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -622,7 +400,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": 1234,
 "character": "auto",
@@ -636,9 +413,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -657,7 +431,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": 0,
 "character": "auto",
@@ -671,9 +444,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -693,7 +463,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": -5,
 "character": "auto",
@@ -707,9 +476,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -729,7 +495,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": 7,
 "character": "auto",
@@ -743,9 +508,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -765,7 +527,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": 12,
 "character": "auto",
@@ -779,9 +540,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -801,7 +559,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": 1000,
 "character": "auto",
@@ -815,9 +572,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -931,7 +685,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": 99999999999,
 "character": "auto",
@@ -945,9 +698,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -979,7 +729,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": 3,
 "character": "auto",
@@ -993,9 +742,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1017,7 +763,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": 2,
 "character": "auto",
@@ -1031,9 +776,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1053,7 +795,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "IRONCLAD",
@@ -1067,9 +808,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1091,7 +829,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "Auto",
@@ -1105,9 +842,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1127,7 +861,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "cycle",
@@ -1141,9 +874,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1163,7 +893,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1177,9 +906,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1199,7 +925,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1213,9 +938,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1246,7 +968,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1260,9 +981,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1282,7 +1000,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1296,9 +1013,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1317,7 +1031,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1331,9 +1044,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1352,7 +1062,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1366,9 +1075,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1422,7 +1128,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1436,9 +1141,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1458,7 +1160,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1472,9 +1173,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1494,7 +1192,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1508,9 +1205,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1542,7 +1236,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1556,9 +1249,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1577,7 +1267,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1591,9 +1280,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1613,7 +1299,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1627,9 +1312,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1649,7 +1331,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1663,9 +1344,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1697,7 +1375,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1711,9 +1388,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1744,7 +1418,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1758,9 +1431,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1781,7 +1451,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1795,9 +1464,6 @@
 "small_window": true,
 "windowed": true,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -1827,7 +1493,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1842,57 +1507,6 @@
 "windowed": false,
 "time_scale": {
 "f": "16.0"
-},
-"sts1_time_scale": {
-"f": "16.0"
-},
-"stuck_timeout": {
-"f": "300.0"
-},
-"poll": {
-"f": "0.08"
-},
-"log_dir": null,
-"verbose": false
-}
-},
-{
-"argv": [
-"--st",
-"9"
-],
-"columns": 80,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: ambiguous option: --st could match --sts1-time-scale, --stuck-timeout\n"
-}
-},
-{
-"argv": [
-"--sts1",
-"2"
-],
-"columns": 80,
-"parsed": {
-"game": "sts2",
-"host": "127.0.0.1",
-"port": null,
-"character": "auto",
-"runs": null,
-"first": null,
-"no_tuning": false,
-"no_launch": false,
-"launch_cmd": null,
-"fast_mode": "instant",
-"full_graphics": false,
-"small_window": false,
-"windowed": false,
-"time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
-"f": "2.0"
 },
 "stuck_timeout": {
 "f": "300.0"
@@ -1911,7 +1525,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1926,9 +1539,6 @@
 "windowed": false,
 "time_scale": {
 "f": "6.0"
-},
-"sts1_time_scale": {
-"f": "16.0"
 },
 "stuck_timeout": {
 "f": "300.0"
@@ -1947,7 +1557,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1962,9 +1571,6 @@
 "windowed": false,
 "time_scale": {
 "f": "10.0"
-},
-"sts1_time_scale": {
-"f": "16.0"
 },
 "stuck_timeout": {
 "f": "300.0"
@@ -1983,7 +1589,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -1998,9 +1603,6 @@
 "windowed": false,
 "time_scale": {
 "f": "0.5"
-},
-"sts1_time_scale": {
-"f": "16.0"
 },
 "stuck_timeout": {
 "f": "300.0"
@@ -2019,7 +1621,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -2034,9 +1635,6 @@
 "windowed": false,
 "time_scale": {
 "f": "5.0"
-},
-"sts1_time_scale": {
-"f": "16.0"
 },
 "stuck_timeout": {
 "f": "300.0"
@@ -2055,7 +1653,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -2070,9 +1667,6 @@
 "windowed": false,
 "time_scale": {
 "f": "inf"
-},
-"sts1_time_scale": {
-"f": "16.0"
 },
 "stuck_timeout": {
 "f": "300.0"
@@ -2103,7 +1697,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -2118,9 +1711,6 @@
 "windowed": false,
 "time_scale": {
 "f": "nan"
-},
-"sts1_time_scale": {
-"f": "16.0"
 },
 "stuck_timeout": {
 "f": "300.0"
@@ -2139,7 +1729,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -2154,9 +1743,6 @@
 "windowed": false,
 "time_scale": {
 "f": "10.5"
-},
-"sts1_time_scale": {
-"f": "16.0"
 },
 "stuck_timeout": {
 "f": "300.0"
@@ -2199,7 +1785,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -2214,9 +1799,6 @@
 "windowed": false,
 "time_scale": {
 "f": "-2.5"
-},
-"sts1_time_scale": {
-"f": "16.0"
 },
 "stuck_timeout": {
 "f": "300.0"
@@ -2266,46 +1848,6 @@
 },
 {
 "argv": [
-"--sts1-time-scale",
-"8",
-"--stuck-timeout",
-"60",
-"--poll",
-"0.2"
-],
-"columns": 80,
-"parsed": {
-"game": "sts2",
-"host": "127.0.0.1",
-"port": null,
-"character": "auto",
-"runs": null,
-"first": null,
-"no_tuning": false,
-"no_launch": false,
-"launch_cmd": null,
-"fast_mode": "instant",
-"full_graphics": false,
-"small_window": false,
-"windowed": false,
-"time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
-"f": "8.0"
-},
-"stuck_timeout": {
-"f": "60.0"
-},
-"poll": {
-"f": "0.2"
-},
-"log_dir": null,
-"verbose": false
-}
-},
-{
-"argv": [
 "--poll",
 "abc"
 ],
@@ -2322,7 +1864,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -2336,9 +1877,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -2358,7 +1896,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -2372,9 +1909,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -2394,7 +1928,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -2408,9 +1941,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -2430,7 +1960,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -2444,9 +1973,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -2466,7 +1992,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -2480,9 +2005,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -2502,7 +2024,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -2516,9 +2037,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -2538,7 +2056,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -2552,9 +2069,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -2574,7 +2088,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -2588,9 +2101,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -2610,7 +2120,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -2624,9 +2133,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -2647,7 +2153,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -2661,9 +2166,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -2843,49 +2345,6 @@
 },
 {
 "argv": [
-"--runs",
-"2",
-"--game",
-"sts1",
-"--character",
-"WATCHER",
-"--no-launch",
-"-v",
-"--poll=0.1"
-],
-"columns": 80,
-"parsed": {
-"game": "sts1",
-"host": "127.0.0.1",
-"port": null,
-"character": "WATCHER",
-"runs": 2,
-"first": null,
-"no_tuning": false,
-"no_launch": true,
-"launch_cmd": null,
-"fast_mode": "instant",
-"full_graphics": false,
-"small_window": false,
-"windowed": false,
-"time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
-"f": "16.0"
-},
-"stuck_timeout": {
-"f": "300.0"
-},
-"poll": {
-"f": "0.1"
-},
-"log_dir": null,
-"verbose": true
-}
-},
-{
-"argv": [
 "--windowed=yes"
 ],
 "columns": 80,
@@ -2930,50 +2389,11 @@
 },
 {
 "argv": [
-"--game",
-"both",
-"--port",
-"1"
-],
-"columns": 80,
-"parsed": {
-"game": "both",
-"host": "127.0.0.1",
-"port": 1,
-"character": "auto",
-"runs": null,
-"first": null,
-"no_tuning": false,
-"no_launch": false,
-"launch_cmd": null,
-"fast_mode": "instant",
-"full_graphics": false,
-"small_window": false,
-"windowed": false,
-"time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
-"f": "16.0"
-},
-"stuck_timeout": {
-"f": "300.0"
-},
-"poll": {
-"f": "0.08"
-},
-"log_dir": null,
-"verbose": false
-}
-},
-{
-"argv": [
 "--character",
 "a b"
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "a b",
@@ -2987,9 +2407,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -3020,7 +2437,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "-c",
@@ -3034,9 +2450,6 @@
 "small_window": false,
 "windowed": false,
 "time_scale": {
-"f": "16.0"
-},
-"sts1_time_scale": {
 "f": "16.0"
 },
 "stuck_timeout": {
@@ -3056,7 +2469,6 @@
 ],
 "columns": 80,
 "parsed": {
-"game": "sts2",
 "host": "127.0.0.1",
 "port": null,
 "character": "auto",
@@ -3072,9 +2484,6 @@
 "time_scale": {
 "f": "3.0"
 },
-"sts1_time_scale": {
-"f": "16.0"
-},
 "stuck_timeout": {
 "f": "300.0"
 },
@@ -3083,148 +2492,6 @@
 },
 "log_dir": null,
 "verbose": false
-}
-},
-{
-"argv": [
-"sts1-setup"
-],
-"columns": 80,
-"parsed": {
-"port": 15527
-}
-},
-{
-"argv": [
-"sts1-setup",
-"--port",
-"15599"
-],
-"columns": 80,
-"parsed": {
-"port": 15599
-}
-},
-{
-"argv": [
-"sts1-setup",
-"--port=x"
-],
-"columns": 80,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot sts1-setup [-h] [--port PORT]\nsts2bot sts1-setup: error: argument --port: invalid int value: 'x'\n"
-}
-},
-{
-"argv": [
-"sts1-setup",
-"-h"
-],
-"columns": 80,
-"exit": {
-"code": 0,
-"stdout": "usage: sts2bot sts1-setup [-h] [--port PORT]\n\nPoint CommunicationMod (Slay the Spire) at the bot's relay.\n\noptions:\n  -h, --help   show this help message and exit\n  --port PORT\n",
-"stderr": ""
-}
-},
-{
-"argv": [
-"sts1-setup",
-"--help"
-],
-"columns": 80,
-"exit": {
-"code": 0,
-"stdout": "usage: sts2bot sts1-setup [-h] [--port PORT]\n\nPoint CommunicationMod (Slay the Spire) at the bot's relay.\n\noptions:\n  -h, --help   show this help message and exit\n  --port PORT\n",
-"stderr": ""
-}
-},
-{
-"argv": [
-"sts1-setup",
-"--p",
-"1"
-],
-"columns": 80,
-"parsed": {
-"port": 1
-}
-},
-{
-"argv": [
-"sts1-setup",
-"x"
-],
-"columns": 80,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot sts1-setup [-h] [--port PORT]\nsts2bot sts1-setup: error: unrecognized arguments: x\n"
-}
-},
-{
-"argv": [
-"sts1-setup",
-"--port"
-],
-"columns": 80,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot sts1-setup [-h] [--port PORT]\nsts2bot sts1-setup: error: argument --port: expected one argument\n"
-}
-},
-{
-"argv": [
-"sts1-setup",
-"--verbose"
-],
-"columns": 80,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot sts1-setup [-h] [--port PORT]\nsts2bot sts1-setup: error: unrecognized arguments: --verbose\n"
-}
-},
-{
-"argv": [
-"sts1-setup",
-"-v"
-],
-"columns": 80,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot sts1-setup [-h] [--port PORT]\nsts2bot sts1-setup: error: unrecognized arguments: -v\n"
-}
-},
-{
-"argv": [
-"sts1-setup",
-"--",
-"y"
-],
-"columns": 80,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot sts1-setup [-h] [--port PORT]\nsts2bot sts1-setup: error: unrecognized arguments: -- y\n"
-}
-},
-{
-"argv": [
-"sts1-setup",
-"--port",
-"1",
-"2"
-],
-"columns": 80,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot sts1-setup [-h] [--port PORT]\nsts2bot sts1-setup: error: unrecognized arguments: 2\n"
 }
 },
 {
@@ -3251,30 +2518,6 @@
 },
 {
 "argv": [
-"sts1-setup",
-"-h"
-],
-"columns": 40,
-"exit": {
-"code": 0,
-"stdout": "usage: sts2bot sts1-setup [-h]\n                          [--port PORT]\n\nPoint CommunicationMod (Slay the\nSpire) at the bot's relay.\n\noptions:\n  -h, --help   show this help message\n               and exit\n  --port PORT\n",
-"stderr": ""
-}
-},
-{
-"argv": [
-"sts1-setup",
-"x"
-],
-"columns": 40,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot sts1-setup [-h]\n                          [--port PORT]\nsts2bot sts1-setup: error: unrecognized arguments: x\n"
-}
-},
-{
-"argv": [
 "--help"
 ],
 "columns": 60,
@@ -3293,30 +2536,6 @@
 "code": 2,
 "stdout": "",
 "stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}]\n               [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL]\n               [--runs RUNS] [--first CHARACTER]\n               [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}]\n               [--full-graphics] [--small-window]\n               [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS]\n               [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT]\n               [--poll POLL] [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: --bogus\n"
-}
-},
-{
-"argv": [
-"sts1-setup",
-"-h"
-],
-"columns": 60,
-"exit": {
-"code": 0,
-"stdout": "usage: sts2bot sts1-setup [-h] [--port PORT]\n\nPoint CommunicationMod (Slay the Spire) at the bot's\nrelay.\n\noptions:\n  -h, --help   show this help message and exit\n  --port PORT\n",
-"stderr": ""
-}
-},
-{
-"argv": [
-"sts1-setup",
-"x"
-],
-"columns": 60,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot sts1-setup [-h] [--port PORT]\nsts2bot sts1-setup: error: unrecognized arguments: x\n"
 }
 },
 {
@@ -3343,30 +2562,6 @@
 },
 {
 "argv": [
-"sts1-setup",
-"-h"
-],
-"columns": 72,
-"exit": {
-"code": 0,
-"stdout": "usage: sts2bot sts1-setup [-h] [--port PORT]\n\nPoint CommunicationMod (Slay the Spire) at the bot's relay.\n\noptions:\n  -h, --help   show this help message and exit\n  --port PORT\n",
-"stderr": ""
-}
-},
-{
-"argv": [
-"sts1-setup",
-"x"
-],
-"columns": 72,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot sts1-setup [-h] [--port PORT]\nsts2bot sts1-setup: error: unrecognized arguments: x\n"
-}
-},
-{
-"argv": [
 "--help"
 ],
 "columns": 100,
@@ -3385,30 +2580,6 @@
 "code": 2,
 "stdout": "",
 "stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT] [--character CHARACTER]\n               [--ascension LEVEL] [--runs RUNS] [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD] [--fast-mode {instant,fast,normal,keep}]\n               [--full-graphics] [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL] [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: --bogus\n"
-}
-},
-{
-"argv": [
-"sts1-setup",
-"-h"
-],
-"columns": 100,
-"exit": {
-"code": 0,
-"stdout": "usage: sts2bot sts1-setup [-h] [--port PORT]\n\nPoint CommunicationMod (Slay the Spire) at the bot's relay.\n\noptions:\n  -h, --help   show this help message and exit\n  --port PORT\n",
-"stderr": ""
-}
-},
-{
-"argv": [
-"sts1-setup",
-"x"
-],
-"columns": 100,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot sts1-setup [-h] [--port PORT]\nsts2bot sts1-setup: error: unrecognized arguments: x\n"
 }
 },
 {
@@ -3435,30 +2606,6 @@
 },
 {
 "argv": [
-"sts1-setup",
-"-h"
-],
-"columns": 120,
-"exit": {
-"code": 0,
-"stdout": "usage: sts2bot sts1-setup [-h] [--port PORT]\n\nPoint CommunicationMod (Slay the Spire) at the bot's relay.\n\noptions:\n  -h, --help   show this help message and exit\n  --port PORT\n",
-"stderr": ""
-}
-},
-{
-"argv": [
-"sts1-setup",
-"x"
-],
-"columns": 120,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot sts1-setup [-h] [--port PORT]\nsts2bot sts1-setup: error: unrecognized arguments: x\n"
-}
-},
-{
-"argv": [
 "--help"
 ],
 "columns": 200,
@@ -3477,30 +2624,6 @@
 "code": 2,
 "stdout": "",
 "stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT] [--character CHARACTER] [--ascension LEVEL] [--runs RUNS] [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD] [--fast-mode {instant,fast,normal,keep}] [--full-graphics] [--small-window] [--windowed] [--time-scale TIME_SCALE] [--render-fps FPS]\n               [--sts1-time-scale STS1_TIME_SCALE] [--stuck-timeout STUCK_TIMEOUT] [--poll POLL] [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: --bogus\n"
-}
-},
-{
-"argv": [
-"sts1-setup",
-"-h"
-],
-"columns": 200,
-"exit": {
-"code": 0,
-"stdout": "usage: sts2bot sts1-setup [-h] [--port PORT]\n\nPoint CommunicationMod (Slay the Spire) at the bot's relay.\n\noptions:\n  -h, --help   show this help message and exit\n  --port PORT\n",
-"stderr": ""
-}
-},
-{
-"argv": [
-"sts1-setup",
-"x"
-],
-"columns": 200,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot sts1-setup [-h] [--port PORT]\nsts2bot sts1-setup: error: unrecognized arguments: x\n"
 }
 },
 {
@@ -3527,30 +2650,6 @@
 },
 {
 "argv": [
-"sts1-setup",
-"-h"
-],
-"columns": 30,
-"exit": {
-"code": 0,
-"stdout": "usage: sts2bot sts1-setup\n       [-h] [--port PORT]\n\nPoint CommunicationMod (Slay\nthe Spire) at the bot's\nrelay.\n\noptions:\n  -h, --help\n        show this help\n        message and exit\n  --port PORT\n",
-"stderr": ""
-}
-},
-{
-"argv": [
-"sts1-setup",
-"x"
-],
-"columns": 30,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot sts1-setup\n       [-h] [--port PORT]\nsts2bot sts1-setup: error: unrecognized arguments: x\n"
-}
-},
-{
-"argv": [
 "--help"
 ],
 "columns": 20,
@@ -3573,30 +2672,6 @@
 },
 {
 "argv": [
-"sts1-setup",
-"-h"
-],
-"columns": 20,
-"exit": {
-"code": 0,
-"stdout": "usage: sts2bot sts1-setup\n       [-h]\n       [--port PORT]\n\nPoint\nCommunicationMod\n(Slay the Spire)\nat the bot's\nrelay.\n\noptions:\n  -h, --help\n    show this help\n    message and\n    exit\n  --port PORT\n",
-"stderr": ""
-}
-},
-{
-"argv": [
-"sts1-setup",
-"x"
-],
-"columns": 20,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot sts1-setup\n       [-h]\n       [--port PORT]\nsts2bot sts1-setup: error: unrecognized arguments: x\n"
-}
-},
-{
-"argv": [
 "--help"
 ],
 "columns": 12,
@@ -3615,30 +2690,6 @@
 "code": 2,
 "stdout": "",
 "stderr": "usage: sts2bot\n       [-h]\n       [--game {sts2,sts1,both}]\n       [--host HOST]\n       [--port PORT]\n       [--character CHARACTER]\n       [--ascension LEVEL]\n       [--runs RUNS]\n       [--first CHARACTER]\n       [--no-tuning]\n       [--no-launch]\n       [--launch-cmd LAUNCH_CMD]\n       [--fast-mode {instant,fast,normal,keep}]\n       [--full-graphics]\n       [--small-window]\n       [--windowed]\n       [--time-scale TIME_SCALE]\n       [--render-fps FPS]\n       [--sts1-time-scale STS1_TIME_SCALE]\n       [--stuck-timeout STUCK_TIMEOUT]\n       [--poll POLL]\n       [--log-dir LOG_DIR]\n       [-v]\nsts2bot: error: unrecognized arguments: --bogus\n"
-}
-},
-{
-"argv": [
-"sts1-setup",
-"-h"
-],
-"columns": 12,
-"exit": {
-"code": 0,
-"stdout": "usage: sts2bot sts1-setup\n       [-h]\n       [--port PORT]\n\nPoint Commu\nnicationMod\n(Slay the\nSpire) at\nthe bot's\nrelay.\n\noptions:\n  -h, --help\n    show this\n    help\n    message and\n    exit\n  --port PORT\n",
-"stderr": ""
-}
-},
-{
-"argv": [
-"sts1-setup",
-"x"
-],
-"columns": 12,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot sts1-setup\n       [-h]\n       [--port PORT]\nsts2bot sts1-setup: error: unrecognized arguments: x\n"
 }
 }
 ],
@@ -4084,613 +3135,7 @@
 ],
 "main": [
 {
-"argv": [
-"--game",
-"both",
-"--port",
-"1"
-],
-"config": null,
-"log_dir": false,
-"columns": 80,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: --port cannot be used with --game both: each game needs its own (run the two bots separately instead)\n"
-},
-"logs": [],
-"both": [],
-"played": []
-},
-{
-"argv": [
-"--game",
-"both",
-"--log-dir",
-"x"
-],
-"config": null,
-"log_dir": false,
-"columns": 80,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: --log-dir cannot be used with --game both: each game needs its own (run the two bots separately instead)\n"
-},
-"logs": [],
-"both": [],
-"played": []
-},
-{
-"argv": [
-"--game",
-"both",
-"--launch-cmd",
-"x"
-],
-"config": null,
-"log_dir": false,
-"columns": 80,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: --launch-cmd cannot be used with --game both: each game needs its own (run the two bots separately instead)\n"
-},
-"logs": [],
-"both": [],
-"played": []
-},
-{
-"argv": [
-"--game",
-"both",
-"--port",
-"1",
-"--log-dir",
-"x",
-"--launch-cmd",
-"y",
-"-v"
-],
-"config": null,
-"log_dir": false,
-"columns": 50,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}]\n               [--host HOST] [--port PORT]\n               [--character CHARACTER]\n               [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning]\n               [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}]\n               [--full-graphics]\n               [--small-window] [--windowed]\n               [--time-scale TIME_SCALE]\n               [--render-fps FPS]\n               [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT]\n               [--poll POLL] [--log-dir LOG_DIR]\n               [-v]\nsts2bot: error: --port, --log-dir, --launch-cmd cannot be used with --game both: each game needs its own (run the two bots separately instead)\n"
-},
-"logs": [],
-"both": [],
-"played": []
-},
-{
-"argv": [
-"--game",
-"both",
-"--port",
-"0"
-],
-"config": null,
-"log_dir": false,
-"columns": 80,
-"exit": {
-"code": 2,
-"stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: --port cannot be used with --game both: each game needs its own (run the two bots separately instead)\n"
-},
-"logs": [],
-"both": [],
-"played": []
-},
-{
-"argv": [
-"--game",
-"both",
-"-v"
-],
-"config": null,
-"log_dir": false,
-"columns": 80,
-"code": 2,
-"logs": [
-[
-"ERROR",
-"CommunicationMod has no command to start (<T>/cfg/ModTheSpire/CommunicationMod/config.properties). Neither game is started: the first game's bot would wait for a relay that never starts and restart the game for ever. Run `sts2bot sts1-setup` to point CommunicationMod at the bot's relay"
-]
-],
-"both": [],
-"played": []
-},
-{
-"argv": [
-"--game",
-"both",
-"-v"
-],
-"config": "ok:15527",
-"log_dir": false,
-"columns": 80,
-"code": 0,
-"logs": [
-[
-"INFO",
-"playing Slay the Spire 2 and Slay the Spire; logs in <T>/state/sts2bot and <T>/state/sts2bot/sts1"
-]
-],
-"both": [
-[
-"--game",
-"both",
-"-v"
-]
-],
-"played": []
-},
-{
-"argv": [
-"--game=both",
-"--runs",
-"2"
-],
-"config": "ok:15599",
-"log_dir": false,
-"columns": 80,
-"code": 2,
-"logs": [
-[
-"ERROR",
-"CommunicationMod starts the relay on another port than 15527: {RELAY} --port 15599. Neither game is started: the first game's bot would wait for a relay that never starts and restart the game for ever. Run `sts2bot sts1-setup` to point CommunicationMod at the bot's relay"
-]
-],
-"both": [],
-"played": []
-},
-{
-"argv": [
-"--game",
-"both"
-],
-"config": "command=otherbot /elsewhere/main --ascension 0\nrunAtGameStart=true\n",
-"log_dir": false,
-"columns": 80,
-"code": 2,
-"logs": [
-[
-"ERROR",
-"CommunicationMod starts another program with the game: otherbot /elsewhere/main --ascension 0. Neither game is started: the first game's bot would wait for a relay that never starts and restart the game for ever. Run `sts2bot sts1-setup` to point CommunicationMod at the bot's relay"
-]
-],
-"both": [],
-"played": []
-},
-{
-"argv": [
-"--game",
-"both",
-"--no-launch"
-],
-"config": null,
-"log_dir": false,
-"columns": 80,
-"code": 0,
-"logs": [
-[
-"INFO",
-"playing Slay the Spire 2 and Slay the Spire; logs in <T>/state/sts2bot and <T>/state/sts2bot/sts1"
-]
-],
-"both": [
-[
-"--game",
-"both",
-"--no-launch"
-]
-],
-"played": []
-},
-{
-"argv": [
-"--game",
-"both",
-"--no-launch",
-"--runs",
-"1"
-],
-"config": "command=otherbot /elsewhere/main --ascension 0\nrunAtGameStart=true\n",
-"log_dir": false,
-"columns": 80,
-"code": 0,
-"logs": [
-[
-"INFO",
-"playing Slay the Spire 2 and Slay the Spire; logs in <T>/state/sts2bot and <T>/state/sts2bot/sts1"
-]
-],
-"both": [
-[
-"--game",
-"both",
-"--no-launch",
-"--runs",
-"1"
-]
-],
-"played": []
-},
-{
-"argv": [
-"--game",
-"both"
-],
-"config": "command={RELAY}\n",
-"log_dir": false,
-"columns": 80,
-"code": 0,
-"logs": [
-[
-"INFO",
-"playing Slay the Spire 2 and Slay the Spire; logs in <T>/state/sts2bot and <T>/state/sts2bot/sts1"
-]
-],
-"both": [
-[
-"--game",
-"both"
-]
-],
-"played": []
-},
-{
-"argv": [
-"--game",
-"both"
-],
-"config": "runAtGameStart=true\n",
-"log_dir": false,
-"columns": 80,
-"code": 2,
-"logs": [
-[
-"ERROR",
-"CommunicationMod has no command to start (<T>/cfg/ModTheSpire/CommunicationMod/config.properties). Neither game is started: the first game's bot would wait for a relay that never starts and restart the game for ever. Run `sts2bot sts1-setup` to point CommunicationMod at the bot's relay"
-]
-],
-"both": [],
-"played": []
-},
-{
-"argv": [
-"--game",
-"sts1"
-],
-"config": "command=otherbot /elsewhere/main --ascension 0\nrunAtGameStart=true\n",
-"log_dir": true,
-"columns": 80,
-"code": 2,
-"logs": [
-[
-"ERROR",
-"CommunicationMod starts another program with the game: otherbot /elsewhere/main --ascension 0. Not launching the game: the bot would wait for a relay that never starts and restart the game for ever. Run `sts2bot sts1-setup` to point CommunicationMod at the bot's relay"
-]
-],
-"both": [],
-"played": []
-},
-{
-"argv": [
-"--game",
-"sts1"
-],
-"config": null,
-"log_dir": true,
-"columns": 80,
-"code": 2,
-"logs": [
-[
-"ERROR",
-"CommunicationMod has no command to start (<T>/cfg/ModTheSpire/CommunicationMod/config.properties). Not launching the game: the bot would wait for a relay that never starts and restart the game for ever. Run `sts2bot sts1-setup` to point CommunicationMod at the bot's relay"
-]
-],
-"both": [],
-"played": []
-},
-{
-"argv": [
-"--game",
-"sts1"
-],
-"config": "ok:15527",
-"log_dir": true,
-"columns": 80,
-"code": 0,
-"logs": [
-[
-"INFO",
-"playing Slay the Spire; logs and run history in <T>/logs"
-],
-[
-"INFO",
-"stopped after 0 runs (0 wins)"
-]
-],
-"both": [],
-"played": [
-{
-"runs": null,
-"launch_cmd": "steam -applaunch 646570",
-"manage_game": true,
-"fast_mode": "instant",
-"light_graphics": true,
-"small_window": false,
-"fullscreen": true,
-"time_scale": "16.0",
-"boot_timeout": "240.0",
-"outage_grace": "45.0",
-"heal_mod": false,
-"host": "Slay the Spire",
-"character": "auto",
-"poll": "0.08",
-"stuck_timeout": "300.0",
-"tune": true,
-"room_pause": "0.0",
-"room_poll": "0.03",
-"log_dir": "<T>/logs",
-"base": "http://127.0.0.1:15527",
-"game": "sts1"
-}
-]
-},
-{
-"argv": [
-"--game",
-"sts1",
-"--port",
-"15599"
-],
-"config": "ok:15527",
-"log_dir": true,
-"columns": 80,
-"code": 2,
-"logs": [
-[
-"ERROR",
-"CommunicationMod starts the relay on another port than 15599: {RELAY} --port 15527. Not launching the game: the bot would wait for a relay that never starts and restart the game for ever. Run `sts2bot sts1-setup` to point CommunicationMod at the bot's relay"
-]
-],
-"both": [],
-"played": []
-},
-{
-"argv": [
-"--game",
-"sts1",
-"--port",
-"15599",
-"--runs",
-"3",
-"--windowed",
-"--sts1-time-scale",
-"4",
-"--character",
-"WATCHER"
-],
-"config": "ok:15599",
-"log_dir": true,
-"columns": 80,
-"code": 0,
-"logs": [
-[
-"INFO",
-"playing Slay the Spire; logs and run history in <T>/logs"
-],
-[
-"INFO",
-"stopped after 0 runs (0 wins)"
-]
-],
-"both": [],
-"played": [
-{
-"runs": 3,
-"launch_cmd": "steam -applaunch 646570",
-"manage_game": true,
-"fast_mode": "instant",
-"light_graphics": true,
-"small_window": false,
-"fullscreen": false,
-"time_scale": "16.0",
-"boot_timeout": "240.0",
-"outage_grace": "45.0",
-"heal_mod": false,
-"host": "Slay the Spire",
-"character": "WATCHER",
-"poll": "0.08",
-"stuck_timeout": "300.0",
-"tune": true,
-"room_pause": "0.0",
-"room_poll": "0.03",
-"log_dir": "<T>/logs",
-"base": "http://127.0.0.1:15599",
-"game": "sts1"
-}
-]
-},
-{
-"argv": [
-"--game",
-"sts1",
-"--no-launch"
-],
-"config": "command=otherbot /elsewhere/main --ascension 0\nrunAtGameStart=true\n",
-"log_dir": true,
-"columns": 80,
-"code": 0,
-"logs": [
-[
-"WARNING",
-"CommunicationMod starts another program with the game: otherbot /elsewhere/main --ascension 0; the bot cannot reach the game until you run `sts2bot sts1-setup`"
-],
-[
-"INFO",
-"playing Slay the Spire; logs and run history in <T>/logs"
-],
-[
-"INFO",
-"stopped after 0 runs (0 wins)"
-]
-],
-"both": [],
-"played": [
-{
-"runs": null,
-"launch_cmd": "steam -applaunch 646570",
-"manage_game": false,
-"fast_mode": "instant",
-"light_graphics": true,
-"small_window": false,
-"fullscreen": true,
-"time_scale": "16.0",
-"boot_timeout": "240.0",
-"outage_grace": "45.0",
-"heal_mod": false,
-"host": "Slay the Spire",
-"character": "auto",
-"poll": "0.08",
-"stuck_timeout": "300.0",
-"tune": true,
-"room_pause": "0.0",
-"room_poll": "0.03",
-"log_dir": "<T>/logs",
-"base": "http://127.0.0.1:15527",
-"game": "sts1"
-}
-]
-},
-{
-"argv": [
-"--game",
-"sts1",
-"--no-launch",
-"--first",
-"DEFECT",
-"--launch-cmd",
-"java -jar x"
-],
-"config": null,
-"log_dir": true,
-"columns": 80,
-"code": 0,
-"logs": [
-[
-"WARNING",
-"CommunicationMod has no command to start (<T>/cfg/ModTheSpire/CommunicationMod/config.properties); the bot cannot reach the game until you run `sts2bot sts1-setup`"
-],
-[
-"INFO",
-"playing Slay the Spire; logs and run history in <T>/logs"
-],
-[
-"INFO",
-"stopped after 0 runs (0 wins)"
-]
-],
-"both": [],
-"played": [
-{
-"runs": null,
-"launch_cmd": "java -jar x",
-"manage_game": false,
-"fast_mode": "instant",
-"light_graphics": true,
-"small_window": false,
-"fullscreen": true,
-"time_scale": "16.0",
-"boot_timeout": "240.0",
-"outage_grace": "45.0",
-"heal_mod": false,
-"host": "Slay the Spire",
-"character": "auto:DEFECT",
-"poll": "0.08",
-"stuck_timeout": "300.0",
-"tune": true,
-"room_pause": "0.0",
-"room_poll": "0.03",
-"log_dir": "<T>/logs",
-"base": "http://127.0.0.1:15527",
-"game": "sts1"
-}
-]
-},
-{
-"argv": [
-"--game",
-"sts1",
-"--port",
-"0"
-],
-"config": "command={RELAY} --port=15527\n",
-"log_dir": true,
-"columns": 80,
-"code": 0,
-"logs": [
-[
-"INFO",
-"playing Slay the Spire; logs and run history in <T>/logs"
-],
-[
-"INFO",
-"stopped after 0 runs (0 wins)"
-]
-],
-"both": [],
-"played": [
-{
-"runs": null,
-"launch_cmd": "steam -applaunch 646570",
-"manage_game": true,
-"fast_mode": "instant",
-"light_graphics": true,
-"small_window": false,
-"fullscreen": true,
-"time_scale": "16.0",
-"boot_timeout": "240.0",
-"outage_grace": "45.0",
-"heal_mod": false,
-"host": "Slay the Spire",
-"character": "auto",
-"poll": "0.08",
-"stuck_timeout": "300.0",
-"tune": true,
-"room_pause": "0.0",
-"room_poll": "0.03",
-"log_dir": "<T>/logs",
-"base": "http://127.0.0.1:15527",
-"game": "sts1"
-}
-]
-},
-{
-"argv": [
-"--game",
-"sts1"
-],
-"config": "command={RELAY}   --port   15528 \n",
-"log_dir": true,
-"columns": 80,
-"code": 2,
-"logs": [
-[
-"ERROR",
-"CommunicationMod starts the relay on another port than 15527: {RELAY}   --port   15528. Not launching the game: the bot would wait for a relay that never starts and restart the game for ever. Run `sts2bot sts1-setup` to point CommunicationMod at the bot's relay"
-]
-],
-"both": [],
-"played": []
-},
-{
 "argv": [],
-"config": null,
 "log_dir": true,
 "columns": 80,
 "code": 0,
@@ -4704,7 +3149,6 @@
 "stopped after 0 runs (0 wins)"
 ]
 ],
-"both": [],
 "played": [
 {
 "runs": null,
@@ -4726,8 +3170,7 @@
 "room_pause": "0.03",
 "room_poll": "0.03",
 "log_dir": "<T>/logs",
-"base": "http://127.0.0.1:15526",
-"game": "sts2"
+"base": "http://127.0.0.1:15526"
 }
 ]
 },
@@ -4737,7 +3180,6 @@
 "5",
 "-v"
 ],
-"config": null,
 "log_dir": true,
 "columns": 80,
 "code": 0,
@@ -4751,7 +3193,6 @@
 "stopped after 0 runs (0 wins)"
 ]
 ],
-"both": [],
 "played": [
 {
 "runs": 5,
@@ -4773,8 +3214,7 @@
 "room_pause": "0.03",
 "room_poll": "0.03",
 "log_dir": "<T>/logs",
-"base": "http://127.0.0.1:15526",
-"game": "sts2"
+"base": "http://127.0.0.1:15526"
 }
 ]
 },
@@ -4783,7 +3223,6 @@
 "--first",
 "IRONCLAD"
 ],
-"config": null,
 "log_dir": true,
 "columns": 80,
 "code": 0,
@@ -4797,7 +3236,6 @@
 "stopped after 0 runs (0 wins)"
 ]
 ],
-"both": [],
 "played": [
 {
 "runs": null,
@@ -4819,8 +3257,7 @@
 "room_pause": "0.03",
 "room_poll": "0.03",
 "log_dir": "<T>/logs",
-"base": "http://127.0.0.1:15526",
-"game": "sts2"
+"base": "http://127.0.0.1:15526"
 }
 ]
 },
@@ -4831,7 +3268,6 @@
 "--first",
 "REGENT"
 ],
-"config": null,
 "log_dir": true,
 "columns": 80,
 "code": 0,
@@ -4845,7 +3281,6 @@
 "stopped after 0 runs (0 wins)"
 ]
 ],
-"both": [],
 "played": [
 {
 "runs": null,
@@ -4867,8 +3302,7 @@
 "room_pause": "0.03",
 "room_poll": "0.03",
 "log_dir": "<T>/logs",
-"base": "http://127.0.0.1:15526",
-"game": "sts2"
+"base": "http://127.0.0.1:15526"
 }
 ]
 },
@@ -4879,7 +3313,6 @@
 "--first",
 "REGENT"
 ],
-"config": null,
 "log_dir": true,
 "columns": 80,
 "code": 0,
@@ -4893,7 +3326,6 @@
 "stopped after 0 runs (0 wins)"
 ]
 ],
-"both": [],
 "played": [
 {
 "runs": null,
@@ -4915,8 +3347,7 @@
 "room_pause": "0.03",
 "room_poll": "0.03",
 "log_dir": "<T>/logs",
-"base": "http://127.0.0.1:15526",
-"game": "sts2"
+"base": "http://127.0.0.1:15526"
 }
 ]
 },
@@ -4930,7 +3361,6 @@
 "--small-window",
 "--windowed"
 ],
-"config": null,
 "log_dir": true,
 "columns": 80,
 "code": 0,
@@ -4944,7 +3374,6 @@
 "stopped after 0 runs (0 wins)"
 ]
 ],
-"both": [],
 "played": [
 {
 "runs": null,
@@ -4966,8 +3395,7 @@
 "room_pause": "0.03",
 "room_poll": "0.03",
 "log_dir": "<T>/logs",
-"base": "http://127.0.0.1:15526",
-"game": "sts2"
+"base": "http://127.0.0.1:15526"
 }
 ]
 },
@@ -4988,7 +3416,6 @@
 "--launch-cmd",
 "run it"
 ],
-"config": null,
 "log_dir": true,
 "columns": 80,
 "code": 0,
@@ -5002,7 +3429,6 @@
 "stopped after 0 runs (0 wins)"
 ]
 ],
-"both": [],
 "played": [
 {
 "runs": null,
@@ -5024,21 +3450,17 @@
 "room_pause": "0.03",
 "room_poll": "0.03",
 "log_dir": "<T>/logs",
-"base": "http://localhost:1234",
-"game": "sts2"
+"base": "http://localhost:1234"
 }
 ]
 },
 {
 "argv": [
-"--game",
-"sts2",
 "--port",
 "0",
 "--launch-cmd",
 ""
 ],
-"config": null,
 "log_dir": true,
 "columns": 80,
 "code": 0,
@@ -5052,7 +3474,6 @@
 "stopped after 0 runs (0 wins)"
 ]
 ],
-"both": [],
 "played": [
 {
 "runs": null,
@@ -5074,8 +3495,7 @@
 "room_pause": "0.03",
 "room_poll": "0.03",
 "log_dir": "<T>/logs",
-"base": "http://127.0.0.1:15526",
-"game": "sts2"
+"base": "http://127.0.0.1:15526"
 }
 ]
 },
@@ -5084,7 +3504,6 @@
 "--runs",
 "0"
 ],
-"config": null,
 "log_dir": false,
 "columns": 80,
 "code": 0,
@@ -5098,7 +3517,6 @@
 "stopped after 0 runs (0 wins)"
 ]
 ],
-"both": [],
 "played": [
 {
 "runs": 0,
@@ -5120,8 +3538,7 @@
 "room_pause": "0.03",
 "room_poll": "0.03",
 "log_dir": "<T>/state/sts2bot",
-"base": "http://127.0.0.1:15526",
-"game": "sts2"
+"base": "http://127.0.0.1:15526"
 }
 ]
 }

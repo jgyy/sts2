@@ -32,9 +32,9 @@ fn drunk(floor: i64, hp: i64) -> usize {
     combat::potion_actions(&state, None, None).len()
 }
 
-/// `mock.patch.dict(learn.KNOB, learn.defaults(game))`.
-fn playing_with(game: &str) -> learn::KnobGuard {
-    let table = learn::defaults(Some(game));
+/// `mock.patch.dict(learn.KNOB, learn.defaults())`.
+fn playing_with_the_defaults() -> learn::KnobGuard {
+    let table = learn::defaults();
     learn::with_knobs(&table.iter().map(|(name, x)| (name.as_str(), *x)).collect::<Vec<_>>())
 }
 
@@ -49,14 +49,10 @@ fn test_a_full_belt_is_no_reason_to_drink_anywhere_in_act_3() {
 
 #[test]
 fn test_slay_the_spire_2_keeps_a_full_belt_from_hallway_fights() {
-    // (Model runs 2026-11-26: 1.2 floors further at A8, the act 2 boss won 63% of the time instead of 54%; the first game wants the opposite.)
-    {
-        let _knobs = playing_with("sts2");
-        assert_eq!(drunk(20, 75), 0);
-        assert!(drunk(20, 12) > 0); // (danger still gets them)
-    }
-    let _knobs = playing_with("sts1");
-    assert_eq!(drunk(20, 75), 1);
+    // (Model runs 2026-11-26: 1.2 floors further at A8, the act 2 boss won 63% of the time instead of 54%.)
+    let _knobs = playing_with_the_defaults();
+    assert_eq!(drunk(20, 75), 0);
+    assert!(drunk(20, 12) > 0); // (danger still gets them)
 }
 
 #[test]

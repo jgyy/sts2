@@ -5,17 +5,13 @@ use std::sync::LazyLock;
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{json, Value};
 
-pub mod sts1;
 pub mod sts2;
 mod value;
 
-use self::sts1 as rules_sts1;
-use self::sts2 as rules_sts2;
 pub use self::value::Ctx;
 use self::value::RELIC;
 use crate::base::{self, fmax, fmin, strip, JsonExt};
 use crate::cards::{deck_value, is_basic, is_known as _known_card};
-use crate::games::uses_sts2_tables;
 use crate::logging::{Level, Logger};
 use crate::run::potions::boss_worth;
 use crate::run::relics;
@@ -101,17 +97,6 @@ pub fn _lives_through(fights: i64, hp: i64, max_hp: i64) -> f64 {
     (1.0 - death).powf(fights as f64)
 }
 
-/// The first game's Secret Portal ("IMMEDIATELY travel to the boss"): the rest of act 3 (its rest sites, rewards, the keys still
-/// missing) for the boss now. Taken on a 0.5-0.5 tie at 39-42 HP three times (2026-11-25), each a lost boss; the last boss is
-/// won from (nearly) full HP only (strategy.boss_odds).
-fn TO_BOSS() -> &'static regex::Regex {
-    crate::re!(r"(?i)\btravel to the boss\b")
-}
-/// Under this share of Max HP the Secret Portal is priced down by TO_BOSS_PRICE (and while keys are still wanted).
-const TO_BOSS_HP: f64 = 0.9;
-/// See TO_BOSS_HP.
-const TO_BOSS_PRICE: f64 = 4.0;
-
 /// `_GOOD`'s patterns compiled: (the pattern, the same after "lose", "pay" or "give" in its sentence).
 static GOOD_RE: LazyLock<Vec<(regex::Regex, regex::Regex)>> = LazyLock::new(|| _GOOD.iter().map(|(pat, _)| (base::re::compile(pat), base::re::compile(&format!("(?:lose|pay|give)[^.]*{pat}")))).collect());
 /// `_BAD`'s patterns compiled.
@@ -139,14 +124,12 @@ pub struct EventOptionValueArgs<'a> {
     pub deck: Option<&'a [Value]>,
     /// Energy a turn, for the Ancients' energy and draw relics.
     pub energy: Option<i64>,
-    /// The first game's keys are still wanted (the Secret Portal skips the rest of act 3).
-    pub keys_wanted: bool,
 }
 
 /// The generic scorer: what an event option is worth by its text (a relic 6, an upgrade or a removal 4), against what it costs
 /// in HP, gold, Max HP, curses, potions and relics given up; -1000 or less for one that ends the run.
 pub fn _event_option_value(opt: &Value, hp: i64, max_hp: i64, args: EventOptionValueArgs) -> f64 {
-    let EventOptionValueArgs { bled, act, potions, held, deck, energy, keys_wanted } = args;
+    let EventOptionValueArgs { bled, act, potions, held, deck, energy } = args;
     let late = act.is_some_and(|a| a >= 3);
     let text = format!("{}. {}", opt["title"].text(), opt["description"].text()).to_lowercase();
     let key = crate::re!(r"[^A-Z0-9]+").replace_all(&crate::re!("['\u{2019}]").replace_all(&opt["title"].text(), "").to_uppercase(), "_").trim_matches('_').to_string();
@@ -282,9 +265,6 @@ pub fn _event_option_value(opt: &Value, hp: i64, max_hp: i64, args: EventOptionV
             score -= 2.0 + 0.5 * bled as f64; // each further bite of one event costs more, so a chain of small losses stops
         }
     }
-    if TO_BOSS().is_match(&text) && (keys_wanted || (hp as f64) < TO_BOSS_HP * max_hp as f64) {
-        score -= TO_BOSS_PRICE;
-    }
     for ((_, cost), re) in EVENT_FIGHT_HP.iter().zip(FIGHT_RE.iter()) {
         if re.is_match(&text) {
             score -= if *cost >= hp as f64 { 1000.0 } else { 12.0 * cost / hp.max(1) as f64 * (if late { ACT3_HP } else { 1.0 }) };
@@ -293,11 +273,6 @@ pub fn _event_option_value(opt: &Value, hp: i64, max_hp: i64, args: EventOptionV
     }
     score
 }
-
-/// Events whose way out costs HP however late it is taken (the first game's Knowing Skull: 6 HP to leave, and every purchase
-/// keeps us in the room): that HP is spent already, so only the purchases are priced. Priced like the rest, leaving always looked
-/// a little worse than one more purchase (2026-11-25: 47 -> 1 and 66 -> 5 HP in one visit).
-static PAID_EXIT: LazyLock<IndexMap<&'static str, &'static str>> = LazyLock::new(|| IndexMap::from([("KNOWING_SKULL", "How do I leave?")]));
 
 /// `int(x or default)`.
 fn int_or(v: &Value, default: i64) -> i64 {
@@ -332,22 +307,16 @@ pub fn context(state: &Value, mem: &Memory, bled: i64) -> Ctx {
         potions: player["potions"].list().to_vec(),
         slots: int_or(&player["max_potion_slots"], 3),
         character: player["character"].text(),
-        game: (if uses_sts2_tables() { "sts2" } else { "sts1" }).to_string(),
         bled,
-        keys: run["keys"].as_array().cloned(),
     }
 }
 
-/// The event's own rule for this option (sts2.rs, sts1.rs), or None for the generic scorer.
+/// The event's own rule for this option (sts2.rs), or None for the generic scorer.
 ///
 /// (the original catches whatever a rule raises here, logs "event rule %s failed on %s: %s" at debug and gives None: a rule that
-/// cannot read an option must not stop the run. The Rust rules raise nothing: see the top of sts1.rs.)
+/// cannot read an option must not stop the run. The Rust rules raise nothing: see the top of sts2.rs.)
 pub fn rule_value(event_id: &str, opt: &Value, ctx: &Ctx) -> Option<f64> {
-    if ctx.game == "sts2" {
-        rules_sts2::value(event_id, opt, ctx)
-    } else {
-        rules_sts1::value(event_id, opt, ctx)
-    }
+    sts2::value(event_id, opt, ctx)
 }
 
 /// An event: the option each event's own rule (or the generic scorer) values most first, a way out (`is_proceed`) before all.
@@ -360,11 +329,6 @@ pub fn event(state: &Value, mem: &mut Memory) -> Vec<Action> {
     if opts.is_empty() {
         return vec![("advance_dialogue".to_string(), json!({})), ("proceed".to_string(), json!({}))];
     }
-    if ev["event_id"] == "MATCH_AND_KEEP" && opts.len() > 1 {
-        let titles: Vec<&str> = opts.iter().map(|o| o["title"].as_str().unwrap_or("")).collect();
-        let order = sts1::match_pick(&titles, ev["match_first"].as_str());
-        return order.into_iter().map(|i| ("choose_event_option".to_string(), json!({"index": opts[i]["index"].int_or(0)}))).collect();
-    }
     let player = &state["player"];
     let (hp, max_hp) = (int_or(&player["hp"], 1), int_or(&player["max_hp"], 1));
     // One event is one floor: the same event on a later floor starts again from its own HP.
@@ -375,23 +339,11 @@ pub fn event(state: &Value, mem: &mut Memory) -> Vec<Action> {
     let bled = (mem.event_hp0 - hp).max(0);
     let act = &state["run"]["act"];
     let event_id = ev["event_id"].text();
-    let way_out = PAID_EXIT.get(event_id.as_str()).copied();
-    let held_keys = &state["run"]["keys"]; // (the first game once act 4 is open: the keys held so far)
-    let keys_held = match held_keys {
-        Value::Null => None,
-        Value::Array(a) => Some(a.len()),
-        Value::Object(m) => Some(m.len()),
-        Value::String(s) => Some(s.chars().count()),
-        _ => None,
-    };
-    let args = EventOptionValueArgs { bled, act: as_int(act), potions: Some(player["potions"].list()), held: Some(player["relics"].list()), deck: Some(&mem.deck), energy: Some(mem.max_energy), keys_wanted: keys_held.is_some_and(|n| n < 3) };
+    let args = EventOptionValueArgs { bled, act: as_int(act), potions: Some(player["potions"].list()), held: Some(player["relics"].list()), deck: Some(&mem.deck), energy: Some(mem.max_energy) };
     let priced = |o: &Value| _event_option_value(o, hp, max_hp, args);
     let ctx = context(state, mem, bled);
 
     let worth = |o: &Value| -> f64 {
-        if way_out.is_some_and(|w| o["title"].as_str() == Some(w)) {
-            return 0.5; // (0.5: an option's worth before what it gives and costs)
-        }
         match rule_value(&event_id, o, &ctx) {
             Some(own) => own,
             None => priced(o),
@@ -411,7 +363,6 @@ pub fn event(state: &Value, mem: &mut Memory) -> Vec<Action> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::games;
     use crate::learn;
 
     /// The golden files name what repeats (cards, decks, belts, options) by its place in a pool: `{"$": n}`.
@@ -436,15 +387,12 @@ pub(crate) mod tests {
             potions: v["potions"].list().to_vec(),
             slots: v["slots"].as_i64().unwrap(),
             character: v["character"].s().into(),
-            game: v["game"].s().into(),
             bled: v["bled"].as_i64().unwrap(),
-            keys: v["keys"].as_array().cloned(),
         }
     }
 
-    /// The game, the settings and the relics' record a case was computed under; the earlier ones come back when it is dropped.
+    /// The settings and the relics' record a case was computed under; the earlier ones come back when it is dropped.
     pub(crate) struct World {
-        _game: games::Playing,
         knobs: IndexMap<String, f64>,
         table: IndexMap<String, [f64; 2]>,
     }
@@ -456,8 +404,8 @@ pub(crate) mod tests {
         }
     }
 
-    pub(crate) fn world(game: &Value, knobs: &Value, table: &Value) -> World {
-        let before = World { _game: games::playing(game.s()), knobs: learn::knobs(), table: relics::_table.with_borrow(|t| t.clone()) };
+    pub(crate) fn world(knobs: &Value, table: &Value) -> World {
+        let before = World { knobs: learn::knobs(), table: relics::_table.with_borrow(|t| t.clone()) };
         if let Some(knobs) = knobs.as_object() {
             learn::set_knobs(&knobs.iter().map(|(k, x)| (k.clone(), x.as_f64().unwrap())).collect());
         }
@@ -478,11 +426,10 @@ pub(crate) mod tests {
             held: v["held"].as_array().map(|a| a.as_slice()),
             deck: v["deck"].as_array().map(|a| a.as_slice()),
             energy: v["energy"].as_i64(),
-            keys_wanted: v["keys_wanted"].truthy(),
         }
     }
 
-    /// `event`, `context`, `rule_value` and `_lives_through` as the original tests and the model runs of both games called them.
+    /// `event`, `context`, `rule_value` and `_lives_through` as the original tests and the model runs called them.
     #[test]
     fn golden_calls() {
         let g: Value = serde_json::from_str(include_str!("../../../tests/golden/events/calls.json")).unwrap();
@@ -490,7 +437,7 @@ pub(crate) mod tests {
         let (mut events_seen, mut numbers) = (0, 0);
         for case in g["event"].list() {
             let case = resolve(case, pool);
-            let _world = world(&case["game"], &case["knobs"], &case["table"]);
+            let _world = world(&case["knobs"], &case["table"]);
             let mut mem =
                 Memory { event_id: case["mem"]["event_id"].s().into(), event_hp0: case["mem"]["event_hp0"].as_i64().unwrap(), deck: case["mem"]["deck"].list().to_vec(), max_energy: case["mem"]["max_energy"].as_i64().unwrap(), ..Memory::default() };
             let got = event(&case["state"], &mut mem);
@@ -501,13 +448,12 @@ pub(crate) mod tests {
         }
         for case in g["context"].list() {
             let case = resolve(case, pool);
-            let _game = games::playing(case["game"].s());
             let mem = Memory { deck: case["deck"].list().to_vec(), ..Memory::default() };
             assert_eq!(context(&case["state"], &mem, case["bled"].as_i64().unwrap()), ctx_of(&case["out"]), "context {}", case["state"]);
         }
         for case in g["rule"].list() {
             let case = resolve(case, pool);
-            let _world = world(&case["game"], &case["knobs"], &Value::Null);
+            let _world = world(&case["knobs"], &Value::Null);
             let got = rule_value(case["event_id"].s(), &case["opt"], &ctx_of(&case["ctx"]));
             assert_eq!(got, case["out"].as_f64(), "rule_value {} {}", case["event_id"], case["opt"]);
             numbers += got.is_some() as usize;
@@ -518,22 +464,22 @@ pub(crate) mod tests {
         assert!(events_seen > 300 && g["context"].list().len() > 300 && g["rule"].list().len() > 600 && numbers > 80 && g["lives"].list().len() > 80, "{events_seen} events, {numbers} numbers");
     }
 
-    /// `_event_option_value` as the original tests and the model runs of both games called it.
+    /// `_event_option_value` as the original tests and the model runs called it.
     #[test]
     fn golden_options() {
         let g: Value = serde_json::from_str(include_str!("../../../tests/golden/events/options.json")).unwrap();
         let pool = g["pool"].list();
         for case in g["option"].list() {
             let case = resolve(case, pool);
-            let _world = world(&case["game"], &case["knobs"], &case["table"]);
+            let _world = world(&case["knobs"], &case["table"]);
             let got = _event_option_value(&case["opt"], case["hp"].as_i64().unwrap(), case["max_hp"].as_i64().unwrap(), args_of(&case));
             assert_eq!(got, case["out"].as_f64().unwrap(), "{case}");
         }
         assert!(g["option"].list().len() > 600);
     }
 
-    /// `_event_option_value` over every option text on record (hand-written for each branch, the tests', the model runs', both
-    /// games' rules') in a grid of HP, acts, belts, relics held and decks, under both games.
+    /// `_event_option_value` over every option text on record (hand-written for each branch, the tests', the model runs',
+    /// rules') in a grid of HP, acts, belts, relics held and decks.
     #[test]
     fn golden_grid() {
         let g: Value = serde_json::from_str(include_str!("../../../tests/golden/events/grid.json")).unwrap();
@@ -541,11 +487,11 @@ pub(crate) mod tests {
         let args = resolve(&g["args"], pool);
         let mut checked = 0;
         for block in g["blocks"].list() {
-            let _world = world(&block["game"], &block["knobs"], &block["table"]);
+            let _world = world(&block["knobs"], &block["table"]);
             for (opt, want) in g["texts"].list().iter().zip(block["out"].list()) {
                 for (a, want) in args.list().iter().zip(want.list()) {
                     let got = _event_option_value(opt, a["hp"].as_i64().unwrap(), a["max_hp"].as_i64().unwrap(), args_of(a));
-                    assert_eq!(got, want.as_f64().unwrap(), "{} {opt} with {a}", block["game"]);
+                    assert_eq!(got, want.as_f64().unwrap(), "{opt} with {a}");
                     checked += 1;
                 }
             }
@@ -565,8 +511,7 @@ pub(crate) mod tests {
         let mut junk = _JUNK_NAMES.to_vec();
         junk.sort();
         assert_eq!(json!(junk), g["junk"]);
-        assert_eq!(Value::Object(PAID_EXIT.iter().map(|(k, x)| (k.to_string(), json!(x))).collect()), g["paid_exit"]);
         assert_eq!(_CURSE_GAIN().as_str(), g["curse_gain"].s());
-        assert_eq!(json!([RELIC, ACT3_HP, FIGHT_DEATH_LOW, FIGHT_DEATH_HIGH, TO_BOSS_HP, TO_BOSS_PRICE]), g["consts"]);
+        assert_eq!(json!([RELIC, ACT3_HP, FIGHT_DEATH_LOW, FIGHT_DEATH_HIGH]), g["consts"]);
     }
 }

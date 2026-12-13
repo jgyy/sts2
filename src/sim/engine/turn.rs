@@ -175,10 +175,7 @@ impl Fight {
         if self.round > 1 && !self.pw.on("BARRICADE") && self.pw.shift_remove("KEEP_BLOCK").unwrap_or(0) == 0 {
             self.block = if self.run.has("CALIPERS") { (self.block - 15).max(0) } else { 0 };
         }
-        if self.stance == "DIVINITY" {
-            self.enter("");
-        }
-        self.energy = (self.run.energy - self.pw.val("ENERGY_DOWN")).max(0) + self.pw.shift_remove("ENERGY_NEXT_TURN").unwrap_or(0);
+        self.energy = self.run.energy.max(0) + self.pw.shift_remove("ENERGY_NEXT_TURN").unwrap_or(0);
         effects::turn_start(self);
         let mut draw = 5 + self.pw.shift_remove("DRAW_CARDS_NEXT_TURN").unwrap_or(0);
         draw += effects::extra_draw(self);
@@ -206,7 +203,6 @@ impl Fight {
             let ethereal = hexed || c.has("Ethereal");
             if c.has("Retain") || kept.contains(&uid) || keep_all && !matches!(c.r#type(), "Status" | "Curse") && !ethereal {
                 c.retained += 1;
-                effects::retained(self, uid);
                 continue;
             }
             let Some(c) = self.take_from(Pile::Hand, uid) else { continue };
@@ -312,20 +308,15 @@ impl Fight {
         }
     }
 
-    /// Each foe's damage a turn so far and its blows, as the bot keeps them (`_threat`, `_blow`; a blow as it is outside Wrath).
+    /// Each foe's damage a turn so far, as the bot keeps it (`_threat`).
     pub(crate) fn note_threat(&mut self) {
         for i in 0..self.foes.len() {
             if self.foes[i].alive() {
                 let m = self.foes[i].r#move();
                 let hit = if m.dmg != 0 && m.kind.is_empty() { self.foe_hit(i, effects::move_damage(self, i, &m)) * effects::move_hits(self, i, &m) } else { 0 };
-                let wrath = self.stance == "WRATH";
-                let seen = self.threat.entry(self.foes[i].eid.clone()).or_insert((0, 0, 0.0, 0));
+                let seen = self.threat.entry(self.foes[i].eid.clone()).or_insert((0, 0));
                 seen.0 += hit;
                 seen.1 += 1;
-                if hit != 0 {
-                    seen.2 += hit as f64 / if wrath { 2.0 } else { 1.0 };
-                    seen.3 += 1;
-                }
             }
         }
     }

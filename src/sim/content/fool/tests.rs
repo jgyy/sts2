@@ -5,8 +5,8 @@ use crate::scripts::audit::simcards;
 use crate::sim::content;
 
 fn fight() -> Fight {
-    let g = content::content("sts2");
-    let mut f = simcards::fight(&g, "sts2", "FOOL").unwrap();
+    let g = content::content();
+    let mut f = simcards::fight(&g, "FOOL").unwrap();
     f.hand.clear();
     f.foes[0].hp = 200;
     f.foes[0].max_hp = 200;
@@ -25,7 +25,6 @@ fn eid(f: &Fight) -> String {
 
 #[test]
 fn a_shot_stands_in_its_target_until_three_hits_and_yah_pays_once() {
-    let _g = crate::games::playing("sts2");
     let mut f = fight();
     assert_eq!((f.pw.val("_ARROWS"), f.pw.val("AIM")), (1, 6), "the Song Bow's Aim");
     f.pw.put("YAH", 1);
@@ -52,7 +51,6 @@ fn a_shot_stands_in_its_target_until_three_hits_and_yah_pays_once() {
 
 #[test]
 fn melodies_pay_once_and_count_for_the_cards_that_read_them() {
-    let _g = crate::games::playing("sts2");
     let mut f = fight();
     f.pw.put("SONG_PATH", 5);
     f.pw.put("MOTIF", 1);
@@ -74,7 +72,6 @@ fn melodies_pay_once_and_count_for_the_cards_that_read_them() {
 
 #[test]
 fn stretch_goes_on_the_first_block_and_sadness_is_made_and_kept() {
-    let _g = crate::games::playing("sts2");
     let mut f = fight();
     f.pw.put("ALL_IS_WELL", 4);
     let e = eid(&f);

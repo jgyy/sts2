@@ -10,7 +10,6 @@ use super::{Bot, TurnKey, LOG, MAX_PLAYS_PER_TURN, NOT_OURS};
 use crate::base::{self, JsonExt};
 use crate::cards;
 use crate::fight::combat;
-use crate::games::sts1::stance;
 use crate::logging::Level;
 use crate::run::strategy;
 use crate::Action;
@@ -45,16 +44,11 @@ impl Bot {
             if Some(at) != self._threat_fight {
                 (self._threat_fight, self._threat) = (Some(at), IndexMap::new());
             }
-            let calm = stance::TAKEN.get(stance::read(&player["stance"])).copied().unwrap_or(1.0); // (the first game's intents show Wrath's doubling)
             for e in battle["enemies"].list() {
-                let seen = self._threat.entry(base::str_of(&e["entity_id"])).or_insert((0, 0, 0.0, 0));
+                let seen = self._threat.entry(base::str_of(&e["entity_id"])).or_insert((0, 0));
                 let hit: i64 = e["intents"].list().iter().map(combat::intent_damage).sum();
                 seen.0 += hit;
                 seen.1 += 1;
-                if hit != 0 {
-                    // its blows, as they would be outside Wrath (what ending a turn in Wrath risks)
-                    (seen.2, seen.3) = (seen.2 + hit as f64 / calm, seen.3 + 1);
-                }
             }
         }
         self._turn_energy = player["energy"].int();
@@ -74,9 +68,7 @@ impl Bot {
             self._revive_fight = if standing.iter().any(|e| combat::power_amount(e, "ADAPTABLE") != 0) { Some(at) } else { None };
         }
         let revive = standing.is_empty() && self._revive_fight == Some(at);
-        let threat: Map<String, Value> = self._threat.iter().map(|(k, (total, rounds, _b, _n))| (k.clone(), json!(*total as f64 / *rounds as f64))).collect();
-        // (its blow, how often it attacks)
-        let blow: Map<String, Value> = self._threat.iter().filter(|(_, t)| t.3 != 0).map(|(k, (_t, rounds, blows, attacks))| (k.clone(), json!([*blows / *attacks as f64, *attacks as f64 / *rounds as f64]))).collect();
+        let threat: Map<String, Value> = self._threat.iter().map(|(k, (total, rounds))| (k.clone(), json!(*total as f64 / *rounds as f64))).collect();
         let mut costs = Map::new(); // (as the fight began: Void Form hides them)
         for c in &self.mem.deck {
             costs.insert(base::str_of(&c["name"]), json!(cards::_cost(&c["cost"])));
@@ -88,7 +80,6 @@ impl Bot {
         fight_state["_facing"] = self._facing.clone();
         fight_state["_revive_pending"] = json!(revive);
         fight_state["_threat"] = Value::Object(threat);
-        fight_state["_blow"] = Value::Object(blow);
         fight_state["_costs"] = Value::Object(costs);
         let wanted = combat::actions(&fight_state);
         self._fight_state = Some(fight_state);

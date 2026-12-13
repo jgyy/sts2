@@ -12,7 +12,7 @@ const GOLDEN: &str = include_str!("../golden/trace.jsonl");
 fn compare(want: &Value) -> Option<String> {
     let (game, character, seed, asc) = (want["game"].s(), want["character"].s(), want["seed"].int(), want["ascension"].int());
     let who = format!("{game} {character} seed {seed} ascension {asc}");
-    let (digest, result) = trace_run(game, character, seed, asc, &IndexMap::new()).unwrap();
+    let (digest, result) = trace_run(character, seed, asc, &IndexMap::new()).unwrap();
     let golden: Vec<&str> = want["digest"].list().iter().map(|d| d.s()).collect();
     if golden.len() < 10 || digest.is_empty() {
         return Some(format!("{who}: {} decisions here, {} in the golden run", digest.len(), golden.len()));
@@ -42,10 +42,10 @@ fn compare(want: &Value) -> Option<String> {
     None
 }
 
-/// Every golden run of `game`, on a few threads; the runs that differ.
-fn check(game: &str) {
-    let lines: Vec<Value> = GOLDEN.lines().filter(|l| !l.trim().is_empty()).map(|l| serde_json::from_str::<Value>(l).unwrap()).filter(|v| v["game"].s() == game).collect();
-    assert!(!lines.is_empty(), "no golden runs of {game}");
+/// Every golden run, on a few threads; the runs that differ.
+fn check() {
+    let lines: Vec<Value> = GOLDEN.lines().filter(|l| !l.trim().is_empty()).map(|l| serde_json::from_str::<Value>(l).unwrap()).collect();
+    assert!(!lines.is_empty(), "no golden runs");
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).min(8);
     let per = lines.len().div_ceil(threads);
     let failures: Vec<String> = std::thread::scope(|s| {
@@ -55,14 +55,9 @@ fn check(game: &str) {
     assert!(failures.is_empty(), "{} of {} runs differ:\n{}", failures.len(), lines.len(), failures.join("\n"));
 }
 
-#[test]
-fn test_the_first_games_runs_are_the_the_recorded() {
-    check("sts1");
-}
-
 /// More seeded runs than trace.jsonl holds, kept as the start of the SHA-256 of each run's digest and of its result:
-/// the first game's (seeds 5..44 at Ascension 0 and at Ascension 15), and Slay the Spire 2's (seeds 5..44 at Ascension 0
-/// and 8, seeds 100..119 with each run's own settings, `knobs_for(seed, True)`: the line's "knobs"; seeds 200..203 at Ascension 10, and at 9 with drawn settings).
+/// seeds 5..44 at Ascension 0 and 8, seeds 100..119 with each run's own settings, `knobs_for(seed, True)`: the line's "knobs";
+/// seeds 200..203 at Ascension 10, and at 9 with drawn settings.
 fn more(golden: &str, every: usize) {
     use sha2::{Digest, Sha256};
     let hash = |text: &str| Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>()[..16].to_string();
@@ -73,7 +68,7 @@ fn more(golden: &str, every: usize) {
     let per = lines.len().div_ceil(threads);
     let one = |want: &Value| -> Option<String> {
         let knobs: IndexMap<String, f64> = want["knobs"].entries().map(|(k, v)| (k.clone(), v.float())).collect();
-        let (digest, mut result) = trace_run(want["game"].s(), want["character"].s(), want["seed"].int(), want["ascension"].int(), &knobs).unwrap();
+        let (digest, mut result) = trace_run(want["character"].s(), want["seed"].int(), want["ascension"].int(), &knobs).unwrap();
         result.as_object_mut().unwrap().shift_remove("secs");
         let got = (digest.len() as i64, hash(&digest.join("|")), hash(&base::json_dumps(&result)));
         let wanted = (want["n"].int(), want["digest"].s().to_string(), want["result"].s().to_string());
@@ -86,20 +81,7 @@ fn more(golden: &str, every: usize) {
     assert!(failures.is_empty(), "{} of {} runs differ:\n{}", failures.len(), lines.len(), failures.join("\n"));
 }
 
-const MORE_STS1: &str = include_str!("../golden/trace_sts1_more.jsonl");
 const MORE_STS2: &str = include_str!("../golden/trace_sts2_more.jsonl");
-
-/// (One run in four, so that the tests stay quick: the next test plays them all.)
-#[test]
-fn test_more_of_the_first_games_runs_are_the_the_recorded() {
-    more(MORE_STS1, 4);
-}
-
-#[test]
-#[ignore = "all 320 runs: half a minute or more (cargo test -- --ignored test_all_the_more_runs)"]
-fn test_all_the_more_runs_of_the_first_game_are_the_the_recorded() {
-    more(MORE_STS1, 1);
-}
 
 /// (One run in seven: both ascensions, every character, default settings and drawn ones.)
 #[test]
@@ -115,10 +97,10 @@ fn test_all_the_more_runs_of_slay_the_spire_2_are_the_the_recorded() {
 
 #[test]
 fn test_slay_the_spire_2s_runs_are_the_the_recorded() {
-    check("sts2");
+    check();
 }
 
-/// Writes the three golden files again from what the code plays now: for a change that is meant to alter decisions
+/// Writes the two golden files again from what the code plays now: for a change that is meant to alter decisions
 /// (`cargo test --release -- --ignored rewrite_the_golden_runs`, then read `git diff --stat tests/golden`).
 #[test]
 #[ignore = "rewrites tests/golden/trace*.jsonl from the runs as they are played now"]
@@ -126,7 +108,7 @@ fn rewrite_the_golden_runs() {
     use sha2::{Digest, Sha256};
     let hash = |text: &str| Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>()[..16].to_string();
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
-    for (name, hashed) in [("trace.jsonl", false), ("trace_sts1_more.jsonl", true), ("trace_sts2_more.jsonl", true)] {
+    for (name, hashed) in [("trace.jsonl", false), ("trace_sts2_more.jsonl", true)] {
         let path = dir.join(name);
         let text = std::fs::read_to_string(&path).unwrap();
         let lines: Vec<Value> = text.lines().filter(|l| !l.trim().is_empty()).map(|l| serde_json::from_str::<Value>(l).unwrap()).collect();
@@ -134,7 +116,7 @@ fn rewrite_the_golden_runs() {
         let per = lines.len().div_ceil(threads);
         let one = |want: &Value| -> String {
             let knobs: IndexMap<String, f64> = want["knobs"].entries().map(|(k, v)| (k.clone(), v.float())).collect();
-            let (digest, mut result) = trace_run(want["game"].s(), want["character"].s(), want["seed"].int(), want["ascension"].int(), &knobs).unwrap();
+            let (digest, mut result) = trace_run(want["character"].s(), want["seed"].int(), want["ascension"].int(), &knobs).unwrap();
             let mut line = want.clone();
             if hashed {
                 result.as_object_mut().unwrap().shift_remove("secs");

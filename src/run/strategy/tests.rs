@@ -1,5 +1,4 @@
 use super::*;
-use crate::games;
 use crate::learn;
 
 /// A case as it was recorded: `{"$r": n}` stands for `blobs[n]` (with `"$i"`, a dict whose first key is that index).
@@ -127,7 +126,7 @@ fn i(v: &Value) -> i64 {
     v.as_i64().unwrap()
 }
 
-/// Every handler and helper as the original tests and the model runs of both games called them (see the capture notes in the
+/// Every handler and helper as the original tests and the model runs called them (see the capture notes in the
 /// commit that added tests/golden/strategy/): the same actions, the same numbers, the same Memory afterwards.
 fn replay(text: &str) -> usize {
     let g: Value = serde_json::from_str(text).unwrap();
@@ -136,8 +135,7 @@ fn replay(text: &str) -> usize {
     for case in g["cases"].list() {
         let case = resolve(case, blobs);
         let name = case["fn"].s();
-        let _game = games::playing(case["game"].s());
-        let _newer = (EMERALD_HOLD.set(0.0), crate::run::sphere::SPHERE_AIM.set(false), ELITE_MORE.set(0.0), ELITE_COST.set(1.0)); // (the recordings are older than these rules)
+        let _newer = (crate::run::sphere::SPHERE_AIM.set(false), ELITE_MORE.set(0.0), ELITE_COST.set(1.0)); // (the recordings are older than these rules)
         let knob: IndexMap<String, f64> = case["knob"].entries().map(|(k, v)| (k.clone(), v.float())).collect();
         let before = learn::knobs();
         learn::set_knobs(&knob);

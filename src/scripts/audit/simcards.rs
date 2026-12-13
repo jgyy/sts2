@@ -2,10 +2,10 @@
 //! model fight, and what changed (our HP, powers and piles, the enemy's powers, Osty, orb slots); then the cards whose Strength or
 //! Dexterity differ from what the planner's parse says. A clause that changes nothing is one the engine leaves out, and the card
 //! table (`sim prior`) then learns the model's bug (2026-11-26: Grand Finale playable with a full draw pile, Bone Shards' Osty
-//! never dying, Fight Me's Strength for the enemy, Fight Through's Wounds; the first game's Reprogram counted twice).
+//! never dying, Fight Me's Strength for the enemy, Fight Through's Wounds, Reprogram counted twice).
 //!
 //! ```text
-//!     scripts audit_simcards [sts2|sts1] [CARD ...]
+//!     scripts audit_simcards [CARD ...]
 //! ```
 //!
 //! Clauses that need a pile to act on (a card from the discard pile, next turn) are played with a few cards in each pile.
@@ -18,11 +18,10 @@ use indexmap::IndexMap;
 
 use crate::base;
 use crate::cards::parse;
-use crate::games;
 use crate::learn;
 use crate::scripts::modelfight::{exit_code, out, quiet};
 use crate::sim::cards::{Card, CardDef, ViewArgs};
-use crate::sim::content::{self, sts1, sts2, Content};
+use crate::sim::content::{self, sts2, Content};
 use crate::sim::engine::Fight;
 use crate::sim::run::Run;
 
@@ -33,16 +32,13 @@ fn CLAUSE() -> &'static regex::Regex {
     ))
 }
 
-/// `FOE`: the games the script knows ("sts2": a Nibbit, "sts1": a Jaw Worm).
-const FOE: [&str; 2] = ["sts2", "sts1"];
-
-/// A model fight against the game's foe (see `FOE`) on the character's start, its turn begun with 6 energy, Osty at 5 HP and
-/// the first three cards of the starting deck in the discard pile.
-pub(crate) fn fight(g: &Rc<Content>, game: &str, character: &str) -> Result<Fight> {
+/// A model fight against a Nibbit on the character's start, its turn begun with 6 energy, Osty at 5 HP and the first three
+/// cards of the starting deck in the discard pile.
+pub(crate) fn fight(g: &Rc<Content>, character: &str) -> Result<Fight> {
     let mut run = Run::new(g, character, 1, Some(&IndexMap::new()), 0)?;
     run.act_id = "OVERGROWTH".to_string();
     run.note_deck();
-    let foe = if game == "sts2" { sts2::_new("NIBBIT", 0, &mut run, 0, false, None) } else { sts1::_new("JAW_WORM", 0, &mut run, "monster", None) };
+    let foe = sts2::_new("NIBBIT", 0, &mut run, 0, false, None);
     let mut f = Fight::new(run, vec![foe], "monster");
     f.start();
     f.player_turn_start();
@@ -89,9 +85,9 @@ fn snap(f: &Fight) -> Snap {
 }
 
 /// What playing the card in a model fight changed, as one line.
-fn played(g: &Rc<Content>, game: &str, key: &str) -> Result<String> {
+fn played(g: &Rc<Content>, key: &str) -> Result<String> {
     let d = g.CARDS.get(key).with_context(|| format!("KeyError: {key}"))?.clone();
-    let mut f = fight(g, game, &owner(g, &d)?)?;
+    let mut f = fight(g, &owner(g, &d)?)?;
     let before = snap(&f);
     let c = Card::new(&d, false);
     f.hand.push(c.clone());
@@ -131,7 +127,7 @@ fn played(g: &Rc<Content>, game: &str, key: &str) -> Result<String> {
 }
 
 /// Cards whose Strength or Dexterity in the model is not what the parse reads: (key, parse's Strength and Dexterity, the model's, text).
-fn doubled(g: &Rc<Content>, game: &str) -> Result<Vec<(String, i64, i64, i64, i64, String)>> {
+fn doubled(g: &Rc<Content>) -> Result<Vec<(String, i64, i64, i64, i64, String)>> {
     let mut rows = Vec::new();
     let mut keys: Vec<&String> = g.CARDS.keys().collect();
     keys.sort();
@@ -140,7 +136,7 @@ fn doubled(g: &Rc<Content>, game: &str) -> Result<Vec<(String, i64, i64, i64, i6
         if matches!(d.r#type.as_str(), "Status" | "Curse" | "Power") || !crate::re!(r"(?i)\b(strength|dexterity)\b").is_match(&d.text) {
             continue;
         }
-        let mut f = fight(g, game, &owner(g, d)?)?;
+        let mut f = fight(g, &owner(g, d)?)?;
         let c = Card::new(d, false);
         let i = parse(&c.view(ViewArgs { index: Some(0), ..Default::default() }));
         let (s0, d0) = (f.strength(), f.dexterity());
@@ -163,15 +159,10 @@ fn head(text: &str, n: usize) -> String {
 }
 
 fn script(argv: &[String]) -> Result<()> {
-    let game = match argv.first() {
-        Some(first) if FOE.contains(&first.as_str()) => first.as_str(),
-        _ => "sts2",
-    };
-    let keys: Vec<String> = argv.iter().skip(1).filter(|a| !FOE.contains(&a.as_str())).map(|a| a.to_uppercase()).collect();
+    let keys: Vec<String> = argv.iter().map(|a| a.to_uppercase()).collect();
     quiet();
     learn::update_knobs(&learn::DEFAULTS.iter().map(|(k, v)| (k.to_string(), *v)).collect());
-    games::select(game).map_err(anyhow::Error::msg)?;
-    let g = content::content(game);
+    let g = content::content();
     let mut pools: BTreeSet<String> = ["RED", "GREEN", "BLUE", "PURPLE", "COLORLESS"].iter().map(|c| c.to_string()).collect();
     for c in g.CHARACTERS.keys() {
         pools.insert(c.clone());
@@ -179,7 +170,7 @@ fn script(argv: &[String]) -> Result<()> {
     }
     let all = keys.is_empty();
     let keys = if all {
-        let mut keys: Vec<String> = g.CARDS.iter().filter(|(_, d)| CLAUSE().is_match(&d.text) && (pools.contains(&d.color.to_uppercase()) || game == "sts1")).map(|(k, _)| k.clone()).collect();
+        let mut keys: Vec<String> = g.CARDS.iter().filter(|(_, d)| CLAUSE().is_match(&d.text) && pools.contains(&d.color.to_uppercase())).map(|(k, _)| k.clone()).collect();
         keys.sort();
         keys
     } else {
@@ -187,11 +178,11 @@ fn script(argv: &[String]) -> Result<()> {
     };
     for key in &keys {
         let d = g.CARDS.get(key).with_context(|| format!("KeyError: {}", base::str_repr(key)))?;
-        out!("{key:22} {}\n    {}", played(&g, game, key)?, head(&d.text, 150));
+        out!("{key:22} {}\n    {}", played(&g, key)?, head(&d.text, 150));
     }
     if all {
         out!("\nStrength or Dexterity unlike the parse's:");
-        for (key, ps, pd, ds, dd, text) in doubled(&g, game)? {
+        for (key, ps, pd, ds, dd, text) in doubled(&g)? {
             out!("  {key:22} parse {ps:+}/{pd:+}, model {ds:+}/{dd:+} | {}", head(&text, 100));
         }
     }
@@ -212,9 +203,9 @@ mod tests {
 
     #[test]
     fn as_recorded() {
-        for command in ["sts2", "sts1", "sts2 bone_shards FIGHT_ME hyperbeam", "sts1 REPROGRAM"] {
-            let _playing = crate::games::playing("sts2");
-            golden(main, &command.split(' ').collect::<Vec<_>>(), section(GOLDEN, command));
+        // (the recorded sections are named by the command line of the time: its first word was the game)
+        for (command, section_name) in [("", "sts2"), ("bone_shards FIGHT_ME hyperbeam", "sts2 bone_shards FIGHT_ME hyperbeam")] {
+            golden(main, &command.split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>(), section(GOLDEN, section_name));
         }
     }
 }

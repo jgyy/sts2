@@ -6,7 +6,6 @@ use std::rc::Rc;
 use indexmap::IndexMap;
 use serde_json::{json, Value};
 use sts2bot::cards::kind;
-use sts2bot::games;
 use sts2bot::learn;
 use sts2bot::run::strategy;
 
@@ -137,7 +136,7 @@ fn test_a_card_on_the_shelf_is_rated_with_its_record_too() {
 
 #[test]
 fn test_the_table_counts_only_as_far_as_the_setting_says() {
-    let table = json!({"sts2": {"SILENT": {"FOOTWORK": 1.5, "DEFLECT": -2.0}}, "sts1": {"SILENT": {"FOOTWORK": -1.0}}});
+    let table = json!({"SILENT": {"FOOTWORK": 1.5, "DEFLECT": -2.0}});
     {
         let _m = learn::with_model(Some(table));
         {
@@ -150,11 +149,9 @@ fn test_the_table_counts_only_as_far_as_the_setting_says() {
             assert_eq!(learn::model_shift("THE_SILENT", "Deflect"), -2.0); // (the menu's spelling of her)
             assert_eq!(learn::model_shift("The Silent", "Neutralize"), 0.0); // a card the table leaves out
             assert_eq!(learn::model_shift("The Defect", "Footwork"), 0.0); // ... and a character
-            let _g = games::playing("sts1");
-            assert_eq!(learn::model_shift("The Silent", "Footwork"), -1.0); // each game its own table
         }
         let _k = learn::with_knobs(&[("model_lean", 2.0)]);
-        assert_eq!(learn::model_shift("The Silent", "Deflect"), -4.0); // (twice as far: Slay the Spire 2's default)
+        assert_eq!(learn::model_shift("The Silent", "Deflect"), -4.0); // (twice as far: the default)
     }
     assert_eq!(learn::DEFAULTS["model_lean"], 0.0);
 }
@@ -163,33 +160,23 @@ fn test_the_table_counts_only_as_far_as_the_setting_says() {
 fn test_the_shipped_table_reads() {
     let table = learn::load_model_cards();
     assert!(!table.is_empty(), "run `sim prior` to make src/run/model_cards.json");
-    for (game, chars) in &table {
-        assert!(["sts1", "sts2"].contains(&game.as_str()));
-        for (who, cards) in chars.as_object().unwrap() {
-            assert_eq!(*who, learn::who_key(who));
-            assert!(cards.as_object().unwrap().values().all(|v| v.as_f64().unwrap().abs() <= 3.0), "{who}");
-        }
+    for (who, cards) in &table {
+        assert_eq!(*who, learn::who_key(who));
+        assert!(cards.as_object().unwrap().values().all(|v| v.as_f64().unwrap().abs() <= 3.0), "{who}");
     }
 }
 
 // GameDefaults
 
 #[test]
-fn test_each_game_plays_its_own_best_settings_without_tuning() {
-    let _d = learn::with_game_defaults(&[("sts2", &[("crowd", 0.3)]), ("sts1", &[("crowd", 0.6)])]);
-    assert_eq!(learn::defaults(Some("sts2"))["crowd"], 0.3);
-    assert_eq!(learn::defaults(Some("sts1"))["crowd"], 0.6);
-    {
-        let _g = games::playing("sts1");
-        assert_eq!(learn::defaults(None), learn::defaults(Some("sts1")));
-    }
-    assert_eq!(learn::defaults(Some("sts2"))["caution"], learn::DEFAULTS["caution"]);
+fn test_the_game_plays_its_best_settings_without_tuning() {
+    let _d = learn::with_game_defaults(&[("crowd", 0.6)]);
+    assert_eq!(learn::defaults()["crowd"], 0.6);
+    assert_eq!(learn::defaults()["caution"], learn::DEFAULTS["caution"]);
     // (the rest as DEFAULTS)
 }
 
 #[test]
 fn test_every_game_default_is_a_setting() {
-    for (game, table) in learn::GAME_DEFAULTS.iter() {
-        assert!(table.keys().all(|k| learn::DEFAULTS.contains_key(k)), "{game}");
-    }
+    assert!(learn::GAME_DEFAULTS.keys().all(|k| learn::DEFAULTS.contains_key(k)));
 }

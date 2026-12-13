@@ -1,5 +1,5 @@
-//! A bot that plays Slay the Spire 2 (or the first Slay the Spire) around the clock, and the model runs (`sim`)
-//! that play whole runs of either game with the bot's own code.
+//! A bot that plays Slay the Spire 2 around the clock, and the model runs (`sim`) that play whole runs of the game with
+//! the bot's own code.
 
 #![deny(missing_docs)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
@@ -14,8 +14,8 @@ pub mod cli;
 pub mod client;
 pub mod fight;
 pub mod fightrecord;
-pub mod games;
 pub mod learn;
+pub mod proc;
 pub mod run;
 pub mod scripts;
 pub mod sim;

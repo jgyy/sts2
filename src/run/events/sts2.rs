@@ -3,7 +3,7 @@
 //! the generic scorer's scale (events._event_option_value: a relic 6, an upgrade 4), or None to leave it to that scorer, which
 //! reads the text; `COVERED` lists every event and the ones whose generic score was checked and found right.
 //!
-//! The shape is sts1.rs's: a rule is a plain function `fn(opt: &Value, ctx: &Ctx) -> Option<f64>` (`Rule`), named as in
+//! A rule is a plain function `fn(opt: &Value, ctx: &Ctx) -> Option<f64>` (`Rule`), named as in
 //! the original; `RULES` maps an event's id to its rule (an `IndexMap` in the original's row order); `value(event_id, opt, ctx)` looks the
 //! rule up and calls it. (the original's `events.rule_value` catches any exception of a rule and gives None: these rules raise nothing
 //! on options, decks and potions made of JSON objects; only a number too long for an i64 in a text would panic, in `value::num`.)
@@ -14,13 +14,20 @@ use std::sync::LazyLock;
 use indexmap::IndexMap;
 use serde_json::{json, Value};
 
-use super::sts1::{_text, Rule};
 use super::value::{counts, curse, gold, heal, hp_cost, max_hp_gain, max_hp_loss, num, potions_gained, random_upgrades, removals, transforms, Ctx, CARD_REWARD, POTION, RANDOM_CURSE, RELIC, UPGRADE};
-use crate::base::{self, fmax, fmin, JsonExt};
+use crate::base::{self, fmax, fmin, strip, JsonExt};
 use crate::run::relicworth::{id_of as relic_id, worth as relic_worth};
 
 /// An option's worth before what it gives and costs (as the generic scorer).
 const BASE: f64 = 0.5;
+
+/// An event's rule: the option's score, or None to leave it to the generic scorer.
+pub(super) type Rule = fn(&Value, &Ctx) -> Option<f64>;
+
+/// An option's (title, lowercase and trimmed; description).
+pub(super) fn _text(opt: &Value) -> (String, String) {
+    (strip(&opt["title"].text()).to_lowercase(), opt["description"].text())
+}
 /// The chance the next act's map leads us to the War Historian the Lantern Key opens: not known (it never has been kept); at 0.35
 /// the key is still returned for its gold, as before. Raise it once a kept key is seen to bring the event.
 const MEET_WAR_HISTORIAN: f64 = 0.35;
@@ -788,7 +795,7 @@ mod tests {
     use crate::run::events::tests::{ctx_of, resolve, world};
 
     /// Every rule over the options of its own event in a grid of contexts (hand-written, and the decks, belts and relics of the
-    /// model runs), and over every other option text on record in a few: as the original, under both games.
+    /// model runs), and over every other option text on record in a few: as the original.
     #[test]
     fn golden() {
         let g: Value = serde_json::from_str(include_str!("../../../tests/golden/events/sts2.json")).unwrap();
@@ -797,27 +804,24 @@ mod tests {
         let opts = g["opts"].list();
         let small: Vec<usize> = g["small"].list().iter().map(|n| n.as_u64().unwrap() as usize).collect();
         let (mut checked, mut numbers) = (0, 0);
-        for game in ["sts2", "sts1"] {
-            let knobs: serde_json::Map<String, Value> = crate::learn::defaults(Some(game)).into_iter().map(|(k, x)| (k, json!(x))).collect();
-            let _world = world(&json!(game), &Value::Object(knobs), &Value::Null);
-            for row in g["own"][game].list() {
-                let (event, opt) = (row[0].s(), &opts[row[1].as_u64().unwrap() as usize]);
-                let over: Vec<usize> = if game == "sts2" { (0..ctxs.len()).collect() } else { small.clone() };
-                assert_eq!(over.len(), row[2].list().len());
-                for (c, want) in over.iter().zip(row[2].list()) {
-                    assert_eq!(value(event, opt, &ctxs[*c]), want.as_f64(), "{game} {event} {opt} in {}", g["ctxs"][*c]);
-                    checked += 1;
-                    numbers += want.is_number() as usize;
-                }
+        let knobs: serde_json::Map<String, Value> = crate::learn::defaults().into_iter().map(|(k, x)| (k, json!(x))).collect();
+        let _world = world(&Value::Object(knobs), &Value::Null);
+        for row in g["own"].list() {
+            let (event, opt) = (row[0].s(), &opts[row[1].as_u64().unwrap() as usize]);
+            assert_eq!(ctxs.len(), row[2].list().len());
+            for (c, want) in ctxs.iter().zip(row[2].list()) {
+                assert_eq!(value(event, opt, c), want.as_f64(), "{event} {opt} in {c:?}");
+                checked += 1;
+                numbers += want.is_number() as usize;
             }
-            let cross: IndexMap<(&str, usize), &Value> = g["cross"][game].list().iter().map(|row| ((row[0].s(), row[1].as_u64().unwrap() as usize), &row[2])).collect();
-            for event in RULES.keys().copied().chain(["NOT_AN_EVENT", "BUGSLAYER", ""]) {
-                for (n, opt) in opts.iter().enumerate() {
-                    let want = cross.get(&(event, n));
-                    for (at, c) in small.iter().enumerate() {
-                        assert_eq!(value(event, opt, &ctxs[*c]), want.and_then(|w| w[at].as_f64()), "{game} {event} {opt} in {}", g["ctxs"][*c]);
-                        checked += 1;
-                    }
+        }
+        let cross: IndexMap<(&str, usize), &Value> = g["cross"].list().iter().map(|row| ((row[0].s(), row[1].as_u64().unwrap() as usize), &row[2])).collect();
+        for event in RULES.keys().copied().chain(["NOT_AN_EVENT", "BUGSLAYER", ""]) {
+            for (n, opt) in opts.iter().enumerate() {
+                let want = cross.get(&(event, n));
+                for (at, c) in small.iter().enumerate() {
+                    assert_eq!(value(event, opt, &ctxs[*c]), want.and_then(|w| w[at].as_f64()), "{event} {opt} in {}", g["ctxs"][*c]);
+                    checked += 1;
                 }
             }
         }

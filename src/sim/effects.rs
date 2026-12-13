@@ -1,7 +1,7 @@
 //! What cards, powers, potions and enemy moves do, for the engine (engine::Fight).
 //!
 //! A card does what its text says as the planner reads it (crate::cards::parse): damage, Block, debuffs, draw,
-//! energy, Strength, Poison, orbs, stances. Cards whose text says more than that, or says it under a condition,
+//! energy, Strength, Poison, orbs. Cards whose text says more than that, or says it under a condition,
 //! have a handler in the game's content: `PRE[key](fight, card, foe, info) -> info` adjusts what is read
 //! before it is done, `AFTER[key](fight, card, foe, x, dealt)` adds the rest, `DAMAGE[key](fight, card) -> base`
 //! works out damage the text does not print. Powers are kept in `fight.pw` under their ids and act through the
@@ -109,19 +109,10 @@ pub fn can_play(f: &Fight, c: &Card) -> bool {
     }
 }
 
-/// A move's damage a hit before Strength: the number the monster's rules set for it, else the table's (plus the first
-/// game's tenth at Ascension 2 to 4).
+/// A move's damage a hit before Strength: the number the monster's rules set for it, else the table's.
 pub fn move_damage(f: &Fight, foe: usize, m: &Move) -> i64 {
     let foe = &f.foes[foe];
-    // The first game's Ascension 2, 3 and 4 (enemies, elites, bosses "are deadlier"): about a tenth more a hit (Jaw Worm 11 to 12,
-    // Lagavulin 18 to 20, the Champ 16 to 18, Hyper Beam 45 to 50), where the damage is the table's own.
-    let level = match f.kind.as_str() {
-        "boss" => 4,
-        "elite" => 3,
-        _ => 2,
-    };
-    let deadlier = if f.game.KEY == "sts1" && f.run.asc >= level { (m.dmg + 5) / 10 } else { 0 };
-    foe.mem.dmg.get(&foe.move_name).copied().unwrap_or(m.dmg + deadlier)
+    foe.mem.dmg.get(&foe.move_name).copied().unwrap_or(m.dmg)
 }
 
 /// A move's hits: the number the monster's rules set for it, else the table's.
@@ -143,7 +134,7 @@ pub fn resolve(f: &mut Fight, c: &mut Card, foe: Option<usize>, x: i64) {
         }
     }
     let is_x = c.printed_cost() == -1;
-    let xs = if is_x { (x + if c.up && g.X_PLUS.contains(c.key()) { 1 } else { 0 }).max(0) } else { 1 }; // (1 for a card that is not X)
+    let xs = if is_x { x.max(0) } else { 1 }; // (1 for a card that is not X)
     let mut dealt = 0;
     let base = base_damage(f, c);
     if let Some(base) = base {
@@ -222,9 +213,6 @@ pub fn resolve(f: &mut Fight, c: &mut Card, foe: Option<usize>, x: i64) {
     if i.dexterity != 0 {
         add(if i.dexterity_lasts || power { &mut f.pw } else { &mut f.temp }, "DEXTERITY", i.dexterity);
     }
-    if i.energy_drain != 0 {
-        add(&mut f.pw, "ENERGY_DOWN", i.energy_drain);
-    }
     if i.energy_gain != 0 {
         f.energy += i.energy_gain * xs;
     }
@@ -245,9 +233,6 @@ pub fn resolve(f: &mut Fight, c: &mut Card, foe: Option<usize>, x: i64) {
             f.evoke(i.evoke_all, false);
         }
     }
-    if !i.stance.is_empty() {
-        f.enter(&i.stance);
-    }
     if i.next_energy != 0 {
         add(&mut f.pw, "ENERGY_NEXT_TURN", i.next_energy * xs);
     }
@@ -265,7 +250,7 @@ pub fn resolve(f: &mut Fight, c: &mut Card, foe: Option<usize>, x: i64) {
     if i.draw != 0 {
         f.draw_cards(i.draw * xs);
     }
-    (g.EXTRA)(f, c, foe, &i, xs); // the game's own resources (Stars, Osty, Doom, Souls, Forge, Mantra)
+    (g.EXTRA)(f, c, foe, &i, xs); // the game's own resources (Stars, Osty, Doom, Souls, Forge)
     after(f, c, foe, xs, dealt);
 }
 
@@ -525,21 +510,11 @@ pub fn drawn(f: &mut Fight, uid: u64) {
             card.cost_fight = Some(cost);
         }
     }
-    let g = f.game.clone();
-    if let Some(rule) = g.DRAWN.get(c.key()) {
-        rule(f, uid);
-    }
 }
 
 /// A card Exhausted: what reacts to it (Feel No Pain, Dark Embrace, Sentinel, Charon's Ashes, Dead Branch ...).
 pub fn exhausted(f: &mut Fight, c: &Card) {
     f.game_hook("exhaust", Some(c));
-    if f.pw.on("FEEL_NO_PAIN") && f.game.KEY == "sts1" {
-        f.gain_block(f.pw["FEEL_NO_PAIN"]);
-    }
-    if f.pw.on("DARK_EMBRACE") && f.game.KEY == "sts1" {
-        f.draw_cards(f.pw["DARK_EMBRACE"]);
-    }
     if c.key() == "SENTINEL" {
         f.energy += if c.up { 3 } else { 2 };
     }
@@ -596,67 +571,6 @@ pub fn discard_from_hand(f: &mut Fight, n: i64) -> i64 {
 /// We gained Block: what reacts to it (Juggernaut, Wave of the Hand ...).
 pub fn block_gained(f: &mut Fight, _n: i64) {
     f.game_hook("block", None);
-    if f.pw.on("JUGGERNAUT") && !f.alive().is_empty() && f.game.KEY == "sts1" {
-        let alive = f.alive();
-        let at = *f.run.rng.choice(&alive);
-        f.hurt(at, f.pw["JUGGERNAUT"], false);
-    }
-    if f.pw.on("WAVE_OF_THE_HAND") {
-        debuff_all(f, "WEAK", f.pw["WAVE_OF_THE_HAND"]);
-    }
-}
-
-/// We entered a stance: Mental Fortress, Rushdown.
-pub fn stance_changed(f: &mut Fight, new: &str) {
-    if f.pw.on("MENTAL_FORTRESS") {
-        f.gain_block(f.pw["MENTAL_FORTRESS"]);
-    }
-    if new == "WRATH" && f.pw.on("RUSHDOWN") {
-        f.draw_cards(f.pw["RUSHDOWN"]);
-    }
-}
-
-/// A card kept in the hand as the turn ends (`uid`).
-pub fn retained(f: &mut Fight, uid: u64) {
-    let g = f.game.clone();
-    let Some(key) = f.card(uid).map(|c| c.key().to_string()) else { return };
-    if let Some(rule) = g.RETAINED.get(&key) {
-        rule(f, uid);
-    }
-    let n = f.pw.val("ESTABLISHMENT");
-    if n != 0 {
-        if let Some(c) = f.card_mut(uid) {
-            if c.cost() > 0 {
-                c.cost_fight = Some((c.cost() - n).max(0));
-            }
-        }
-    }
-}
-
-/// Look at the top n cards: the dead ones (statuses, curses, Strikes and Defends when the deck is fine) go.
-pub fn scry(f: &mut Fight, n: i64) {
-    if n <= 0 {
-        return;
-    }
-    f.refill();
-    let from = f.draw.len().saturating_sub(n as usize);
-    let top: Vec<(u64, bool)> = f.draw[from..].iter().map(|c| (c.uid, matches!(c.r#type(), "Status" | "Curse"))).collect();
-    for (uid, dead) in top {
-        if dead {
-            if let Some(c) = f.take_from(Pile::Draw, uid) {
-                f.discard.push(c);
-            }
-        }
-    }
-    if f.pw.on("NIRVANA") {
-        f.gain_block(f.pw["NIRVANA"]);
-    }
-    let weaves: Vec<u64> = f.discard.iter().filter(|c| c.key() == "WEAVE").map(|c| c.uid).collect();
-    for uid in weaves {
-        if let Some(c) = f.take_from(Pile::Discard, uid) {
-            f.add_card(c, "hand");
-        }
-    }
 }
 
 /// Our HP is gone: a Fairy in a Bottle or the Lizard Tail brings us back, else the fight is lost.

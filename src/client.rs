@@ -491,7 +491,8 @@ mod tests {
     fn a_game_that_is_not_there_is_unavailable() {
         let port = TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap().port();
         let client = Client::on_port(port);
-        assert_eq!(client.state(), Err(GameUnavailable("[Errno 111] Connection refused".to_string())));
+        // (the errno is the system's: 111 on Linux, 61 on macOS)
+        assert_eq!(client.state(), Err(GameUnavailable(format!("[Errno {}] Connection refused", libc::ECONNREFUSED))));
         assert!(!client.ping());
         // a game that accepts and says nothing: the timeout applies to the read
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();

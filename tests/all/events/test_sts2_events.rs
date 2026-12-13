@@ -2,7 +2,6 @@
 //! is covered by a rule or was checked against the generic scorer.
 
 use serde_json::{json, Value};
-use sts2bot::games;
 use sts2bot::run::events::{self, sts2, EventOptionValueArgs};
 use sts2bot::run::strategy;
 
@@ -54,7 +53,6 @@ impl Default for Pick {
 
 /// The title of the option the bot takes.
 fn pick(event_id: &str, options: &[(&str, &str)], p: Pick) -> String {
-    let _game = games::playing("sts2");
     let mut mem = strategy::Memory::new();
     mem.deck = p.deck;
     let opts: Vec<Value> = options.iter().enumerate().map(|(i, (t, d))| json!({"index": i, "title": t, "description": d})).collect();
@@ -201,7 +199,6 @@ fn test_luminous_choir_two_removals_for_spore_mind() {
 
 #[test]
 fn test_a_rule_that_fails_leaves_the_option_to_the_generic_scorer() {
-    let _game = games::playing("sts2");
     let ctx = events::context(&json!({"player": {"hp": 50, "max_hp": 80}, "run": {"act": 1, "floor": 3}}), &strategy::Memory::new(), 0);
     assert_eq!(events::rule_value("NOT_AN_EVENT", &json!({"title": "x"}), &ctx), None);
     assert_eq!(events::rule_value("ABYSSAL_BATHS", &json!({"title": null, "description": null}), &ctx), None);

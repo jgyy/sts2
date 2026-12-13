@@ -42,11 +42,10 @@ pub fn menu(state: &Value, mem: &mut Memory, character: &str) -> Vec<Action> {
         // The lowest in this mode first: standard by the ascension unlocked (then a win at it), epochs owed before that.
         let mode = modes::of(state);
         let unlocked = |id: &str| mem.max_ascension.iter().find(|(k, _)| k.to_uppercase() == id.to_uppercase()).map_or(0, |(_, v)| *v);
-        let climb = crate::games::sts1::achieve::climb(mem.runs_finished, &mem.max_ascension.iter().map(|(k, v)| (k.clone(), *v)).collect::<Vec<_>>()).filter(|c| mode == "standard" && ids.contains(c));
-        let pin = mem.pin_ascension.filter(|_| mode == "standard" && climb.is_none());
+        let pin = mem.pin_ascension.filter(|_| mode == "standard");
         let levels: IndexMap<String, i64> = ids.iter().map(|id| (id.clone(), if pin.is_some() { 0 } else { mem.modes.level(mode, id, unlocked(id)) })).collect();
         let (epochs, recent) = if mode == "standard" { (pin.is_none().then_some(&mem.epochs), &mem.recent[..]) } else { (None, mem.modes.recent.get(mode).map_or(&[][..], |r| &r[..])) };
-        let want = climb.or_else(|| choose_character(character, &ids, mem.runs_finished, Some(&levels), epochs, Some(recent)));
+        let want = choose_character(character, &ids, mem.runs_finished, Some(&levels), epochs, Some(recent));
         let select: Vec<Action> = match &want {
             Some(w) if !w.is_empty() => vec![act_("menu_select", json!({"option": w}))],
             _ => vec![],

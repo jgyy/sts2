@@ -461,7 +461,7 @@ impl Run {
     pub fn play(&mut self) -> Value {
         let t0 = Instant::now();
         let g = self.game.clone();
-        let mut knobs = learn::defaults(Some(g.KEY));
+        let mut knobs = learn::defaults();
         if self.blitz {
             knobs.extend(crate::run::modes::blitz_knobs()); // (as the bot plays Blitz; --set still has the last word)
         }

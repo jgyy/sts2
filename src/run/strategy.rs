@@ -49,25 +49,6 @@ crate::tunables! {
     EASE_BELOW: i64 = 5;
     /// How much the trial upgrade table (`UPG_TABLE`) weighs in an upgrade's rank.
     UPG_W: f64 = 1000.0;
-    /// The first game's Emerald Key (user, 2026-11-28: "focus even more to get key"; 0: all of this off): from EMERALD_HOLD of
-    /// Max HP up the route keeps the burning elite in reach, whatever the path values say, taking the best way through it, and
-    /// steps into it from EMERALD_GO; below that the values decide. In act 3 (the last chance) from EMERALD_LAST_HOLD and
-    /// EMERALD_LAST. Met from 85% up it had killed 2 of 71 in act 1 and 1 of 15 in act 2, yet the values left it behind from
-    /// full HP: they count a death again at every fight that follows one. EMERALD_GO 0.8 -> 0.6 (user 2026-11-28 16:00, "focus
-    /// more on getting keys"): 4 of the 5 runs that beat the act 3 boss without all three keys lacked the Emerald, mostly
-    /// after passing a burning elite next on 60-79% (none of 8 met in act 1 on 50-69% died; a decline got it later 5 times in 9).
-    pub EMERALD_HOLD: f64 = 0.5;
-    /// See EMERALD_HOLD.
-    pub EMERALD_GO: f64 = 0.6;
-    /// See EMERALD_HOLD.
-    EMERALD_LAST_HOLD: f64 = 0.4;
-    /// See EMERALD_HOLD.
-    EMERALD_LAST: f64 = 0.5;
-    /// ... a rest site with the burning elite next heals under this share
-    EMERALD_REST: f64 = 0.9;
-    /// ... and from this share up one Recalls (the Ruby Key) rather than rest, unless the boss or the burning elite is next
-    /// (0: Recall only over an upgrade)
-    RUBY_NOW: f64 = 0.7;
 }
 
 /// `_where(state)`: (the act, the floor) as the state gives them (None for one that is missing).
@@ -169,9 +150,9 @@ thread_local! {
     static EASE: Cell<f64> = const { Cell::new(0.0) };
 }
 
-/// How much of ELITE_COST and ELITE_MORE applies (1 at Ascension 0; 0 from EASE_BELOW, in the first game, and with no ascension on screen); set by the screens that walk the map.
+/// How much of ELITE_COST and ELITE_MORE applies (1 at Ascension 0; 0 from EASE_BELOW, and with no ascension on screen); set by the screens that walk the map.
 fn note_ease(state: &Value) {
-    let asc = as_int(&state["run"]["ascension"]).filter(|_| crate::games::active() == "sts2");
+    let asc = as_int(&state["run"]["ascension"]);
     EASE.with(|e| e.set(asc.map_or(0.0, |asc| (1.0 - asc as f64 / EASE_BELOW.get().max(1) as f64).clamp(0.0, 1.0))));
 }
 

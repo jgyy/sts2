@@ -80,14 +80,6 @@ pub fn drink(f: &mut Fight, pot: &Potion, foe: Option<usize>) {
     if n != 0 {
         f.add_new("SHIV", n, "hand", true);
     }
-    if low.contains("miracles") {
-        f.add_new("MIRACLE", 2 * sacred, "hand", false);
-    }
-    if low.contains("enter divinity") {
-        f.enter("DIVINITY");
-    } else if low.contains("enter calm or wrath") {
-        f.enter("WRATH");
-    }
     if low.contains("next card is played twice") {
         add(&mut f.pw, "DUPLICATION", sacred);
     }

@@ -18,7 +18,7 @@ use crate::cards;
 use crate::client::{Game, GameUnavailable};
 use crate::fight::bossfight::BossWatch;
 use crate::fightrecord::FightWatch;
-use crate::games::both::{self, KeyboardInterrupt};
+use crate::proc::{self, KeyboardInterrupt};
 use crate::learn;
 use crate::logging::Logger;
 use crate::run::strategy::{self, Memory, Where};
@@ -60,7 +60,7 @@ pub enum BotError {
     /// The game (or the bridge mod inside it) is not answering.
     #[error(transparent)]
     GameUnavailable(#[from] GameUnavailable),
-    /// Ctrl+C, or SIGTERM from systemd (the original's KeyboardInterrupt: `games::both::stopped()`).
+    /// Ctrl+C, or SIGTERM from systemd (the original's KeyboardInterrupt: `proc::stopped()`).
     #[error(transparent)]
     Interrupted(#[from] KeyboardInterrupt),
     /// The machine failed us: a program that could not be run, started or stopped (`ps`, `pkill`, the game itself).
@@ -113,7 +113,7 @@ fn in_combat(kind: &Value) -> bool {
     kind.as_str().is_some_and(|k| COMBAT_STATES.contains(&k))
 }
 
-/// The game the bot plays through: the bridge mod's client, the first game's, or a test's fake game. Shared: the supervisor
+/// The game the bot plays through: the bridge mod's client, or a test's fake game. Shared: the supervisor
 /// pings and configures the same game, and a test reads what its fake game was asked (`Rc::new(RefCell::new(FakeGame::new()))`).
 pub type SharedGame = Rc<RefCell<dyn Game>>;
 
@@ -123,8 +123,8 @@ type TurnKey = (Where, Value);
 /// (act, floor, action, its parameters as JSON): a request, where it was made.
 pub type Sent = (Value, Value, String, String);
 
-/// What an enemy has done in this fight: (damage it has aimed at us, rounds seen, its blows, the turns it attacked).
-pub type Threat = (i64, i64, f64, i64);
+/// What an enemy has done in this fight: (damage it has aimed at us, rounds seen).
+pub type Threat = (i64, i64);
 
 /// `Bot.progress()`: (runs finished, act, floor) — without the act and floor before the first room is seen. Prints as the original's tuple.
 #[derive(Clone, Debug, PartialEq)]
@@ -177,7 +177,7 @@ pub struct Bot {
     pub log_dir: Option<PathBuf>,
     /// seconds between looks when there is nothing to send (and the longest any look waits)
     pub poll: f64,
-    // Pauses after leaving a room or buying, and between looks while a room loads: faster crashed StS2 (StS1's are ~0: cli.rs).
+    // Pauses after leaving a room or buying, and between looks while a room loads: faster crashed StS2.
     // 0.4 and 0.15 until 2026-11-26 (user: "reduce the delay to select the next floor"): the map shows 0.25 s after a proceed and
     // a floor took 2.3 s, a quarter of it between the rewards and the next room; the mod has guarded its scene walks since.
     /// seconds of pause after leaving a room, buying or embarking
@@ -230,12 +230,6 @@ pub struct Bot {
     pub _strikes: HashMap<(String, String), i64>,
     _dead_buys: HashMap<(String, String, String), i64>,       // purchases accepted that changed nothing, by (act, floor, item): never forgiven
     _repeats: HashMap<(String, String, String, String), i64>, // actions accepted outside fights, by (act, floor, action, params): a loop past REPEAT_LIMIT
-    /// seconds a game may run before it is started afresh between two runs (0: never; set for the first game)
-    pub refresh_after: f64,
-    /// when the supervisor last started the game (or first saw it)
-    pub game_up: Option<Instant>,
-    /// a run has just ended on a game older than `refresh_after`: the supervisor starts it afresh
-    pub refresh_now: bool,
     _last_fp: String,
     _last_change: f64,
     _last_retry: f64,
@@ -259,7 +253,6 @@ pub struct Bot {
     /// (act, floor) of the last room seen
     pub _last_where: Option<Where>,
     _seen_powers: HashSet<String>,
-    _keys_seen: Option<Value>, // (the first game's act 4 keys, as last logged)
     _wins_seen: Option<i64>,   // the game's win counter when we last looked
     _wins_asked: bool,         // asked once for a run already under way
     _timeline_idle: i64,       // Timeline clicks in a row that changed nothing
@@ -280,10 +273,10 @@ impl Bot {
     /// `Bot(client, character="auto", log_dir=None, poll=0.4, settle=3.0, stuck_timeout=300.0, tune=False, clock=time.monotonic, sleep=time.sleep)`.
     pub fn new(client: SharedGame, args: BotArgs) -> Bot {
         let BotArgs { character, ascension, log_dir, poll, settle, stuck_timeout, tune, clock, sleep } = args;
-        let clock: Box<dyn Fn() -> f64> = clock.unwrap_or_else(|| Box::new(both::monotonic));
+        let clock: Box<dyn Fn() -> f64> = clock.unwrap_or_else(|| Box::new(proc::monotonic));
         let sleep: Box<dyn Fn(f64)> = sleep.unwrap_or_else(|| {
             Box::new(|seconds| {
-                let _ = both::sleep(seconds); // (left early when we are told to stop: the loop then sees `both::stopped()`)
+                let _ = proc::sleep(seconds); // (left early when we are told to stop: the loop then sees `proc::stopped()`)
             })
         });
 
@@ -353,9 +346,6 @@ impl Bot {
             _strikes: HashMap::new(),
             _dead_buys: HashMap::new(),
             _repeats: HashMap::new(),
-            refresh_after: 0.0,
-            game_up: None,
-            refresh_now: false,
             _last_fp: String::new(),
             _last_change,
             _last_retry,
@@ -374,7 +364,6 @@ impl Bot {
             _turns: Vec::new(),
             _last_where: None,
             _seen_powers: HashSet::new(),
-            _keys_seen: None,
             _wins_seen: None,
             _wins_asked: false,
             _timeline_idle: 0,
@@ -525,7 +514,7 @@ impl Bot {
             pause = pause.max(0.5);
         }
         while self.clock() < deadline {
-            if both::stopped() {
+            if proc::stopped() {
                 return Err(KeyboardInterrupt.into());
             }
             let t = Instant::now();
@@ -691,10 +680,10 @@ impl Bot {
 
     /// True once the requested number of runs is over and its end screen is dismissed.
     fn _done(&self) -> bool {
-        (self.max_runs.is_some_and(|max_runs| self.runs_finished >= max_runs) || self.refresh_now) && !self._over_logged
+        self.max_runs.is_some_and(|max_runs| self.runs_finished >= max_runs) && !self._over_logged
     }
 
-    /// Play until `max_runs` runs have finished (forever if None). Told to stop (Ctrl+C, SIGTERM: `games::both::stopped()`),
+    /// Play until `max_runs` runs have finished (forever if None). Told to stop (Ctrl+C: `proc::stopped()`),
     /// it leaves between two steps with `BotError::Interrupted`, where the original's KeyboardInterrupt came out of the loop.
     pub fn run(&mut self, max_runs: Option<i64>) -> Result<(), BotError> {
         self.max_runs = max_runs;
@@ -702,7 +691,7 @@ impl Bot {
         self.forget();
         let (mut steps, mut since) = (0, Instant::now());
         while !self._done() {
-            if both::stopped() {
+            if proc::stopped() {
                 return Err(KeyboardInterrupt.into());
             }
             self.step()?;

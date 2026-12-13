@@ -3,7 +3,6 @@
 
 use super::*;
 use crate::fight::battle::testing::card_from_json;
-use crate::games;
 
 /// The tables the cases refer to: whole cards, relics and potions of the states (`atoms`), parsed cards, and the settings in force.
 pub struct Golden {
@@ -29,9 +28,8 @@ pub fn golden() -> Golden {
     Golden { atoms, cards: rows(&meta, "cards").iter().map(card_from_json).collect(), knobs }
 }
 
-/// The game and settings a case was recorded under, in force until dropped.
+/// The settings a case was recorded under, in force until dropped.
 pub struct Env {
-    _game: games::Playing,
     _knobs: crate::learn::KnobGuard,
     /// (the recordings are older than these rules: they are off for them)
     _newer: [crate::base::tunable::Restore; 9],
@@ -41,7 +39,6 @@ impl Golden {
     pub fn env(&self, v: &Value) -> Env {
         let knobs: Vec<(&str, f64)> = self.knobs[v["k"].int() as usize].iter().map(|(name, x)| (name.as_str(), *x)).collect();
         Env {
-            _game: games::playing(v["g"].s()),
             _knobs: crate::learn::with_knobs(&knobs),
             _newer: [
                 eruption::ERUPTION.set(false),
@@ -96,13 +93,6 @@ impl Golden {
     pub fn line(&self, ids: &Value) -> Option<Vec<CardInfo>> {
         ids.as_array().map(|ids| ids.iter().map(|id| self.cards[id.int() as usize].clone()).collect())
     }
-}
-
-pub fn wrath(v: &Value) -> Option<Wrath> {
-    if v.is_null() {
-        return None;
-    }
-    Some((v[0].float(), v[1].entries().map(|(id, seen)| (id.clone(), (seen[0].float(), seen[1].float()))).collect(), v[2].float()))
 }
 
 /// `simulate`'s keywords from the ones a case gives (the rest: the defaults).
@@ -180,7 +170,6 @@ pub fn args(v: &Value) -> SimulateArgs {
             "holds" => a.holds = x.truthy(),
             "strip" => a.strip = two(x),
             "friends" => a.friends = whole(x),
-            "drained" => a.drained = whole(x),
             "free" => a.free = whole(x),
             "doubled" => a.doubled = x.truthy(),
             "fortify" => a.fortify = whole(x),
@@ -193,10 +182,7 @@ pub fn args(v: &Value) -> SimulateArgs {
             "chord" => a.chord = whole(x),
             "boom" => a.boom = whole(x),
             "fool" => a.fool = if x.is_null() { None } else { Some((whole(&x[0]), whole(&x[1]), whole(&x[2]), whole(&x[3]), whole(&x[4]))) },
-            "stance0" => a.stance0 = x.s().to_string(),
-            "wrath" => a.wrath = wrath(x),
             "sadness" => a.sadness = if x.is_null() { None } else { Some((whole(&x[0]), whole(&x[1]), whole(&x[2]), x[3].float(), x[4].float())) },
-            "mantra0" => a.mantra0 = whole(x),
             other => panic!("no keyword {other}"),
         }
     }

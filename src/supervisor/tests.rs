@@ -63,7 +63,10 @@ fn the_game_files_give_the_same_fingerprint() {
     for case in golden("game_fingerprint") {
         let d = tempfile::tempdir().unwrap();
         let game = d.path().join("game");
-        let _p = patch(|s| s.environ = Some(env(&[("STS2_GAME_DIR", json!(game.to_string_lossy()))])));
+        let _p = patch(|s| {
+            s.PLATFORM = Some(Platform::Linux);
+            s.environ = Some(env(&[("STS2_GAME_DIR", json!(game.to_string_lossy()))]));
+        });
         if let Some(layout) = case["layout"].as_array() {
             std::fs::create_dir(&game).unwrap();
             for row in layout {
@@ -138,7 +141,10 @@ fn the_mod_is_rebuilt_as_recorded() {
 fn a_running_process_is_told_from_a_zombie() {
     for case in golden("process_running") {
         let stdout = case["stdout"].as_str().unwrap().to_string();
-        let _p = patch(|s| s.set_run(move |_, _| Ok(Completed { stdout: stdout.clone(), ..Default::default() })));
+        let _p = patch(|s| {
+            s.PLATFORM = Some(Platform::Linux);
+            s.set_run(move |_, _| Ok(Completed { stdout: stdout.clone(), ..Default::default() }))
+        });
         assert_eq!(json!(_process_running("x").unwrap()), case["want"], "{case}");
     }
 }
@@ -235,6 +241,7 @@ fn the_game_is_found_as_recorded() {
         let d = tempfile::tempdir().unwrap();
         if !case["game_dir"].is_null() {
             let _p = patch(|s| {
+                s.PLATFORM = Some(Platform::Linux);
                 let mut e = env(&[("STS2_GAME_DIR", case["folder"].clone())]);
                 e.insert("HOME".to_string(), "/home/someone".to_string());
                 s.environ = Some(e);
@@ -243,7 +250,10 @@ fn the_game_is_found_as_recorded() {
             continue;
         }
         let folder = d.path().join(case["folder"].as_str().unwrap());
-        let _p = patch(|s| s.environ = Some(env(&[("STS2_GAME_DIR", json!(folder.to_string_lossy()))])));
+        let _p = patch(|s| {
+            s.PLATFORM = Some(Platform::Linux);
+            s.environ = Some(env(&[("STS2_GAME_DIR", json!(folder.to_string_lossy()))]));
+        });
         std::fs::create_dir(&folder).unwrap();
         let path = folder.join("SlayTheSpire2");
         match case["exe"].as_str() {
@@ -290,6 +300,7 @@ impl World {
 
     fn patch(world: &Rc<RefCell<World>>) -> Patched {
         patch(|s| {
+            s.PLATFORM = Some(Platform::Linux);
             let w = Rc::clone(world);
             s.set_run(move |argv, _| {
                 let mut w = w.borrow_mut();
@@ -473,6 +484,7 @@ impl Scripted {
 
     fn patch(world: &Rc<RefCell<Scripted>>, script: &Path, stamp: &Path) -> Patched {
         patch(|s| {
+            s.PLATFORM = Some(Platform::Linux);
             let w = Rc::clone(world);
             s.set_run(move |argv, _| {
                 let mut w = w.borrow_mut();

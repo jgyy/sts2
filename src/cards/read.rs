@@ -295,21 +295,10 @@ pub(super) fn _parse(card: &Value) -> CardInfo {
     let aoe = target == "AllEnemies" || found!(r"all\s+enemies", text);
     let random_target = found!(r"random\s+enemy", text);
     let (aim, stretch) = (int!(r"gain\s+(\d+)\s+aim", text), int!(r"gain\s+(\d+)\s+stretch", text));
-    let mantra = int!(r"gain\s+(\d+)\s+mantra", text);
     let intangible = int!(r"gain\s+(\d+)\s+intangible", full_text); // (at once, a Power too: Wraith Form)
-    let stance = match search!(r"\benter\s+(wrath|calm|divinity)\b", text) {
-        Some(m) => m[1].to_uppercase(),
-        None => {
-            if found!(r"\bexit\s+your\s+stance\b", text) {
-                "EXIT".to_string()
-            } else {
-                String::new()
-            }
-        }
-    };
     let known = [damage, block, vulnerable, weak, draw, energy_gain, strength, enemy_strength_loss, poison, doom, shivs, aim, stretch, melody_block, impaled_only as i64]
         .iter()
-        .chain([star_gain, forge, summon, dexterity, channel.len() as i64, evoke, evoke_all, next_energy, next_draw, next_block, enemy_hp_loss, souls, heal, !stance.is_empty() as i64, mantra].iter())
+        .chain([star_gain, forge, summon, dexterity, channel.len() as i64, evoke, evoke_all, next_energy, next_draw, next_block, enemy_hp_loss, souls, heal].iter())
         .any(|x| *x != 0);
     let can_play = card.get("can_play").map(|c| c.truthy()).unwrap_or(true);
     let keywords = card["keywords"].list();
@@ -384,9 +373,6 @@ pub(super) fn _parse(card: &Value) -> CardInfo {
             Some(m) => crate::re!(r"(?i)(\w+)\s+melody").captures_iter(m.as_str()).map(|w| w[1].to_uppercase()).collect(),
             None => Vec::new(),
         },
-        energy_drain: if ctype == "Power" { int!(r"gain\s+(\d+)\s+less\s+energy\s+at\s+the\s+start\s+of\s+(?:your|each)\s+turn", full_text) } else { 0 },
-        stance,
-        wrath_next: found!(r"\bnext\s+turn,\s*enter\s+wrath\b", next_text),
         verse: match search!(r"the\s+next\s+(?:(\d+)\s+)?\W*wah\W+(?:or\s+\W*)?cho\W*(?:,?\s*or\s+\W*ki\W*)?\s*cards?\s+you\s+play\s+this\s+turn\s+(?:is|are)\s+played\s+an\s+additional\s+time", full_text) {
             Some(m) => m.get(1).map(|n| to_int(n.as_str())).unwrap_or(1),
             None => 0,
@@ -406,7 +392,6 @@ pub(super) fn _parse(card: &Value) -> CardInfo {
         enemy_strength_gain: int!(r"\bthe\s+enem(?:y|ies)\s+gains?\s+(\d+)\s+strength", full_text),
         bound: keywords.iter().any(|k| k.is_object() && base::str_of(&k["name"]).to_lowercase() == "bound"),
         short: !can_play && card["unplayable_reason"].truthy() && base::str_of(&card["unplayable_reason"]).split(',').all(|r| matches!(r.trim(), "EnergyCostTooHigh" | "StarCostTooHigh")),
-        mantra,
         sadness: _sadness(text),
         sad_turn: if ctype == "Power" { _sad_turn(full_text) } else { None },
         intangible,

@@ -7,8 +7,8 @@ use std::sync::LazyLock;
 
 use serde_json::{json, Value};
 
-use super::seams::{environ, environ_or, executable, home, monotonic, os_error, popen, ran, run, shlex_quote, shlex_split, sleep, which, SpawnArgs, SEAMS};
-use super::{_children, _reap, log, Host, Supervisor};
+use super::seams::{environ, environ_or, executable, monotonic, os_error, popen, ran, run, shlex_quote, shlex_split, sleep, which, SpawnArgs, SEAMS};
+use super::{_children, _reap, log, platform, Host, Platform, Supervisor};
 use crate::base::{self, splitlines, strip, JsonExt};
 use crate::bot::BotError;
 use crate::client::Game;
@@ -16,22 +16,21 @@ use crate::{log_debug, log_error, log_info, log_warning};
 
 /// The game's id on Steam.
 pub const STEAM_APP_ID: i64 = 2868840;
-/// Starts the game through Steam.
+/// Starts the game through Steam on Linux (`Platform::steam_launch` has each system's).
 pub const STEAM_LAUNCH: &str = "steam -applaunch 2868840";
 pub(super) const STEAM_SETTLE: f64 = 10.0; // after Steam's UI is up: logging in takes a moment longer
-pub(super) const PROCESS_NAME: &str = "SlayTheSpire2";
+
 // SteamAppId lets the directly started game attach to Steam. (No STS2_DEV_SKIP: it kept what the Timeline unlocks locked.)
 pub(super) const GAME_ENV: [(&str, &str); 2] = [("SteamAppId", "2868840"), ("SteamGameId", "2868840")];
 
-/// Where the game is installed (`$STS2_GAME_DIR`, else Steam's default library).
+/// Where the game is installed (`$STS2_GAME_DIR`, else Steam's default library on this system).
 pub(crate) fn game_dir() -> PathBuf {
     match environ_or("STS2_GAME_DIR") {
         Some(dir) => PathBuf::from(dir),
-        None => home().join(".local/share/Steam/steamapps/common/Slay the Spire 2"),
+        None => platform().default_game_dir(),
     }
 }
 
-// The bridge mod is built against the game's code: rebuilt when a game update changed it, or the game's log says it failed to load.
 // The bridge mod is built against the game's code: rebuilt when a game update changed it, or the game's log says it failed to load.
 pub(super) const MOD_NAME: &str = "STS2_MCP";
 
@@ -47,13 +46,7 @@ pub(super) fn MOD_STAMP() -> PathBuf {
 
 /// The game's log. (As the environment was when it was first asked for: the original's was set at import.)
 pub(super) fn GAME_LOG() -> PathBuf {
-    static REAL: LazyLock<PathBuf> = LazyLock::new(|| {
-        let base = std::env::var("XDG_DATA_HOME").ok().filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| {
-            let home = std::env::var("HOME").map(PathBuf::from).unwrap_or_else(|_| home());
-            home.join(".local/share")
-        });
-        base.join("SlayTheSpire2").join("logs").join("godot.log")
-    });
+    static REAL: LazyLock<PathBuf> = LazyLock::new(|| Platform::current().user_dir().join("logs").join("godot.log"));
     SEAMS.with(|s| s.borrow().GAME_LOG.clone()).unwrap_or_else(|| REAL.clone())
 }
 
@@ -61,14 +54,15 @@ pub(super) fn GAME_LOG() -> PathBuf {
 pub(super) fn game_fingerprint() -> Option<String> {
     stand_in!(game_fingerprint());
     use std::os::unix::fs::MetadataExt;
-    let mut names: Vec<String> = match std::fs::read_dir(game_dir()) {
+    let root = game_dir().join(platform().data_root());
+    let mut names: Vec<String> = match std::fs::read_dir(&root) {
         Ok(entries) => entries.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with("data_sts2_")).collect(),
         Err(_) => Vec::new(),
     };
     names.sort();
     let mut parts = Vec::new();
     for name in names {
-        if let Ok(st) = std::fs::metadata(game_dir().join(&name).join("sts2.dll")) {
+        if let Ok(st) = std::fs::metadata(root.join(&name).join("sts2.dll")) {
             parts.push(format!("{}:{}:{}", name, st.size(), st.mtime() as i128 * 1_000_000_000 + st.mtime_nsec() as i128));
         }
     }
@@ -161,11 +155,11 @@ pub(super) fn rebuild_mod() -> bool {
 
 /// Start the game binary directly when we can find it, else go through Steam.
 pub(crate) fn default_launch() -> String {
-    let exe = game_dir().join(PROCESS_NAME);
+    let exe = game_dir().join(platform().game_exe());
     if executable(&exe) {
         shlex_quote(&exe.to_string_lossy())
     } else {
-        STEAM_LAUNCH.to_string()
+        platform().steam_launch().to_string()
     }
 }
 
@@ -187,7 +181,7 @@ pub fn game_running() -> anyhow::Result<bool> {
         return Ok((f.borrow_mut())());
     }
     _reap();
-    _process_running(PROCESS_NAME)
+    _process_running(platform().process_name())
 }
 
 /// True if a live (not zombie) process of that name exists.
@@ -195,7 +189,18 @@ pub(super) fn _process_running(name: &str) -> anyhow::Result<bool> {
     if let Some(f) = seam!(_process_running) {
         return Ok((f.borrow_mut())(name));
     }
-    let out = ran(&["ps", "-C", name, "-o", "stat="])?.stdout;
+    let out = match platform() {
+        Platform::Linux => ran(&["ps", "-C", name, "-o", "stat="])?.stdout,
+        // (macOS's ps has no -C and no way to match a name: pgrep finds the processes, then ps says how each is doing)
+        Platform::MacOs => {
+            let found = ran(&["pgrep", "-x", name])?.stdout;
+            let pids: Vec<&str> = splitlines(&found).into_iter().map(strip).filter(|pid| !pid.is_empty()).collect();
+            if pids.is_empty() {
+                return Ok(false);
+            }
+            ran(&["ps", "-o", "stat=", "-p", &pids.join(",")])?.stdout
+        }
+    };
     Ok(splitlines(&out).iter().any(|line| !strip(line).is_empty() && !strip(line).starts_with('Z')))
 }
 
@@ -207,13 +212,14 @@ pub(super) fn _failed(result: &Value) -> bool {
 /// Kill the game: politely, then after `grace` seconds by force. (the original's default: `grace=10.0`.)
 pub fn kill_game(grace: f64) -> Result<(), BotError> {
     stand_in!(kill_game(grace) => Ok(()));
-    ran(&["pkill", "-x", PROCESS_NAME])?;
+    let name = platform().process_name();
+    ran(&["pkill", "-x", name])?;
     let deadline = monotonic() + grace;
     while monotonic() < deadline && game_running()? {
         sleep(0.5)?;
     }
     if game_running()? {
-        ran(&["pkill", "-9", "-x", PROCESS_NAME])?;
+        ran(&["pkill", "-9", "-x", name])?;
         sleep(1.0)?;
     }
     Ok(())
@@ -327,21 +333,29 @@ pub fn _spawn(argv: &[String], kw: SpawnArgs) -> std::io::Result<()> {
 /// Start the Steam client if it is not running and wait until it is ready (without it the game never loads the mod).
 /// (the original's default: `timeout=180.0`.)
 pub(super) fn ensure_steam(timeout: f64) -> Result<bool, BotError> {
-    if _process_running("steam")? {
+    let (client, helper) = platform().steam_processes();
+    if _process_running(client)? {
         return Ok(true);
     }
-    let Some(steam) = which("steam").filter(|s| !s.is_empty()) else {
-        log_error!(log, "Steam is not running and no `steam` command was found to start it");
-        return Ok(false);
+    // (on a Mac there is no `steam` command: the Steam app is opened, without bringing its window to the front)
+    let (program, argv) = match platform() {
+        Platform::Linux => {
+            let Some(steam) = which("steam").filter(|s| !s.is_empty()) else {
+                log_error!(log, "Steam is not running and no `steam` command was found to start it");
+                return Ok(false);
+            };
+            (steam.clone(), vec![steam, "-silent".to_string()])
+        }
+        Platform::MacOs => ("open".to_string(), ["open", "-g", "-a", "Steam", "--args", "-silent"].iter().map(|w| w.to_string()).collect()),
     };
     log_info!(log, "Steam is not running; starting it");
-    if let Err(e) = _spawn(&[steam.clone(), "-silent".to_string()], SpawnArgs::default()) {
-        log_error!(log, "could not start Steam: {}", os_error(&e, &steam));
+    if let Err(e) = _spawn(&argv, SpawnArgs::default()) {
+        log_error!(log, "could not start Steam: {}", os_error(&e, &program));
         return Ok(false);
     }
     let deadline = monotonic() + timeout;
     while monotonic() < deadline {
-        if _process_running("steam")? && _process_running("steamwebhelper")? {
+        if _process_running(client)? && _process_running(helper)? {
             // (its UI: up once Steam has updated itself)
             sleep(STEAM_SETTLE)?;
             log_info!(log, "Steam is up");
@@ -360,8 +374,9 @@ pub fn launch_game(cmd: &str) -> Result<(), BotError> {
     let argv = shlex_split(cmd)?;
     let Some(first) = argv.first() else { return Err(anyhow::anyhow!("the launch command is empty").into()) };
     // (the game among the words, where a wrapper such as --headless's gamescope comes first)
-    let exe = PathBuf::from(argv.iter().find(|a| Path::new(a).file_name().is_some_and(|n| n == PROCESS_NAME)).unwrap_or(first));
-    if exe.file_name().is_some_and(|n| n == PROCESS_NAME) {
+    let name = platform().process_name();
+    let exe = PathBuf::from(argv.iter().find(|a| Path::new(a).file_name().is_some_and(|n| n == name)).unwrap_or(first));
+    if exe.file_name().is_some_and(|n| n == name) {
         ensure_steam(180.0)?; // `steam -applaunch ...` starts Steam by itself
     }
     log_info!(log, "launching game: {}", cmd);
@@ -415,7 +430,7 @@ impl Host for Sts2Host {
     /// True if the game came up without the Steam client it needs (its log says so).
     /// (A `ps` that cannot be run counts as Steam running: this only chooses a hint.)
     fn missing_steam(&self, since: f64) -> bool {
-        !_process_running("steam").unwrap_or(true) && _game_log(since).contains("Steam is probably not running")
+        !_process_running(platform().steam_processes().0).unwrap_or(true) && _game_log(since).contains("Steam is probably not running")
     }
 
     fn no_api_hint(&self) -> String {

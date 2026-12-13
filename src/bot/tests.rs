@@ -89,10 +89,8 @@ fn mask(text: &str) -> String {
 
 fn replay(golden: &str) {
     let g: Value = serde_json::from_str(golden).unwrap();
-    let game = g["game"].as_str().unwrap();
-    let _playing = crate::games::playing(game);
     strategy::set_session(Some(12345)); // (the draw of who plays next: as the recorder set it)
-    learn::set_knobs(&learn::defaults(Some(game)));
+    learn::set_knobs(&learn::defaults());
     let _older = (crate::fight::battle::BARRICADE_HOLDS.set(false), crate::run::sphere::SPHERE_AIM.set(false), strategy::ELITE_MORE.set(0.0), strategy::ELITE_COST.set(1.0)); // (the recordings are older than these rules)
     for op in g["pre"].list() {
         assert!(op[0] == "tunable" && op[1] == "SKIP_THRESHOLD");
@@ -213,7 +211,7 @@ fn replay(golden: &str) {
         "max_ascension": map(bot.mem.max_ascension.iter().map(|(k, v)| (k, json!(v)))), "epochs": map(bot.mem.epochs.iter().map(|(k, v)| (k, json!(v)))), "knobs": map(learn::knobs().iter().map(|(k, v)| (k, json!(v)))), "abandon_next": bot.abandon_next,
         "selected": bot.mem.selected.iter().collect::<Vec<_>>(), "timeline_done": bot.mem.timeline_done,
         "turns": bot._turns.iter().map(|t| json!([t.0, t.1])).collect::<Vec<_>>(),
-        "threat": bot._threat.iter().map(|(k, v)| (k.clone(), json!([v.0, v.1, v.2, v.3]))).collect::<Map<String, Value>>(), "fight_kind": bot._fight_kind,
+        "threat": bot._threat.iter().map(|(k, v)| (k.clone(), json!([v.0, v.1]))).collect::<Map<String, Value>>(), "fight_kind": bot._fight_kind,
         "last_result": bot.mem.last_result,
     });
     for (k, theirs) in g["summary"].entries() {
@@ -237,7 +235,7 @@ macro_rules! sessions {
     )*};
 }
 
-sessions!(fake_runs3, fake_skip, fake_lose, fake_resume, fake_abandon, fake_tune, fake_long, fake_sts1, frozen, deaf_shop, idle_scale, crash_shop, travel, screens, screens_deaf, sim_a, sim_c, sim_d);
+sessions!(fake_runs3, fake_skip, fake_lose, fake_resume, fake_abandon, fake_tune, fake_long, frozen, deaf_shop, idle_scale, crash_shop, travel, screens, screens_deaf, sim_a, sim_c);
 
 #[test]
 fn fingerprints() {

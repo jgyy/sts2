@@ -19,13 +19,12 @@ use crate::fight::battle::{self, _pick_target_among, by_fight};
 pub use crate::fight::battle::{
     _angers, _bare_block, _draw_worth, _escape_odds, _fated, _has_power, _hit, _hit_count, _is_attack, _next_wither, _pick_target, _poison_total, _power_worth, _progress, _rage_blocks, _resists, _respawns, _sandpit, _set_up, _wither_bill,
     _would_kill, cards_left_this_turn, clone, constrict, deck_count, end_of_turn_block, end_of_turn_loss, expected_loss, free_plays, hand_burns, intent_damage, intent_hits, junk_cost, kill_reach, loss_cap, next_energy_worth, osty_hp, power_amount,
-    reacted, read_enemies, Enemy, BEYOND_REACH, ENERGY_DRAIN, LETHAL_PENALTY, ORB_VALUES, POWER_VALUE, RAGE_BLOCK, RAGE_COST, REATTACH_REACH, SLIP_WORTH, THREAT_FLOOR, WIN_BONUS,
+    reacted, read_enemies, Enemy, BEYOND_REACH, LETHAL_PENALTY, ORB_VALUES, POWER_VALUE, RAGE_BLOCK, RAGE_COST, REATTACH_REACH, SLIP_WORTH, THREAT_FLOOR, WIN_BONUS,
 };
 use crate::fight::bosses::{closing, eruption, sandpit as pit};
 use crate::fight::fool::sadness as sad_hand;
 use crate::fight::fool::turn::{arrows_owned, concerns, fool_powers, impaled_pool, played_melodies, FoolTurn, Powers};
 use crate::fight::{artifact, triggers};
-use crate::games::sts1::stance::{carry_cost, read as read_stance, stuck_odds, Stance, CALM_EXIT, CALM_LATER, MANTRA_DIVINITY, MANTRA_LATER, TAKEN};
 use crate::learn::knob;
 use crate::logging::{Level, Logger};
 pub use crate::run::potions::{describe, escape, fortifier, potion_actions};
@@ -167,10 +166,6 @@ pub enum Focus {
     Last(String),
 }
 
-/// `_wrath_outlook`'s: (the chance next turn's hand has no way out of Wrath, each enemy's (blow, share of turns it attacked) so far,
-/// the same chance with Simmering Fury's cards drawn).
-pub type Wrath = (f64, IndexMap<String, (f64, f64)>, f64);
-
 crate::defaults! {
     /// The keywords of `simulate`, `Default` giving the original's defaults (its five without one, energy to block: 0).
     #[derive(Clone, Debug, PartialEq)]
@@ -255,8 +250,6 @@ crate::defaults! {
         pub strip: (f64, f64),
         /// Friendships in play
         pub friends: i64,
-        /// energy a turn already taken away by Powers (Fasting)
-        pub drained: i64,
         /// Void Form's free plays
         pub free: i64,
         /// the next card is played twice
@@ -281,14 +274,8 @@ crate::defaults! {
         pub boom: i64,
         /// ... and his other Powers (`fool_powers`)
         pub fool: Option<Powers>,
-        /// the Watcher's stance now ("" for none)
-        pub stance0: String,
-        /// for a Watcher (`_wrath_outlook`)
-        pub wrath: Option<Wrath>,
         /// the Fool's Sadness and what is to come of it (fight/fool/sadness.rs `outlook`)
         pub sadness: Option<sad_hand::View>,
-        /// the Watcher's Mantra
-        pub mantra0: i64,
         /// the Waterfall Giant's Steam Eruption: what the next hand can do about the blast (fight/eruption.rs `outlook`)
         pub eruption: Option<eruption::View>,
         /// we are Vulnerable already (the shown blows have it in them)

@@ -1,6 +1,6 @@
 //! Against the original: tests/golden/supervisor/cli.json holds what the first version made of some two hundred
 //! command lines (the settings parsed, or the exit code and what was printed), of `service` command lines, and of
-//! whole `main` calls with the games' side faked (what was logged, what `both.run` and the supervisor were given).
+//! whole `main` calls with the game's side faked (what was logged, what the supervisor was given).
 //! clap words help and errors its own way: of what argparse printed when it left early, only the exit code is compared.
 
 use super::*;
@@ -59,10 +59,9 @@ fn the_command_line_is_read_as_the_record_read_it() {
         let argv = words(&case["argv"]);
         let _world = world(&case["columns"], &[]);
         let got: Result<Value, i32> = match parse(&argv) {
-            Ok(Cli { command: Some(Command::Sts1Setup { port }), .. }) => Ok(json!({"port": port})),
-            Ok(Cli { command: None, args: a }) => Ok(json!({"game": a.game, "host": a.host, "port": a.port, "character": a.character, "runs": a.runs, "first": a.first, "no_tuning": a.no_tuning,
+            Ok(Cli { command: None, args: a }) => Ok(json!({"host": a.host, "port": a.port, "character": a.character, "runs": a.runs, "first": a.first, "no_tuning": a.no_tuning,
                    "no_launch": a.no_launch, "launch_cmd": a.launch_cmd, "fast_mode": a.fast_mode, "full_graphics": a.full_graphics, "small_window": a.small_window, "windowed": a.windowed,
-                   "time_scale": float(a.time_scale), "sts1_time_scale": float(a.sts1_time_scale), "stuck_timeout": float(a.stuck_timeout), "poll": float(a.poll),
+                   "time_scale": float(a.time_scale), "stuck_timeout": float(a.stuck_timeout), "poll": float(a.poll),
                    "log_dir": a.log_dir.map(|d| d.to_string_lossy().into_owned()), "verbose": a.verbose})),
             Ok(other) => panic!("{argv:?} read as {other:?}"),
             Err(e) => Err(e.exit_code()),
@@ -89,46 +88,25 @@ fn the_command_line_is_read_as_the_record_read_it() {
 #[test]
 fn the_bots_options_keep_their_defaults() {
     let a = parse(&[]).unwrap().args;
-    assert_eq!((a.ascension, a.render_fps, a.time_scale, a.sts1_time_scale), (None, DEFAULT_RENDER_FPS, DEFAULT_TIME_SCALE, DEFAULT_STS1_TIME_SCALE));
-    let a = parse(&["--asc", "0", "--render-fps=165", "--game=sts1"].map(String::from)).unwrap().args;
-    assert_eq!((a.ascension, a.render_fps, a.game.as_str()), (Some(0), 165.0, "sts1"));
+    assert_eq!((a.ascension, a.render_fps, a.time_scale), (None, DEFAULT_RENDER_FPS, DEFAULT_TIME_SCALE));
+    let a = parse(&["--asc", "0", "--render-fps=165"].map(String::from)).unwrap().args;
+    assert_eq!((a.ascension, a.render_fps), (Some(0), 165.0));
     // --mouse: watched, so the games' own speed, unless asked otherwise
     let a = parse(&[]).unwrap().args;
     assert_eq!((a.mouse, a.fast_mode.as_str()), (false, "instant"));
     let a = parse(&["--mouse"].map(String::from)).unwrap().args;
-    assert_eq!((a.mouse, a.time_scale, a.sts1_time_scale, a.fast_mode.as_str()), (true, 1.0, 1.0, "fast"));
-    let a = parse(&["--mouse", "--time-scale", "4", "--sts1-time-scale=3", "--fast-mode", "instant"].map(String::from)).unwrap().args;
-    assert_eq!((a.time_scale, a.sts1_time_scale, a.fast_mode.as_str()), (4.0, 3.0, "instant"));
-    // what CommunicationMod is told to start (host.rs, `write_comm_config`)
-    let relay = parse(&["relay", "--port", "15599"].map(String::from)).unwrap();
-    assert!(matches!(relay.command, Some(Command::Relay(relay::RelayArgs { port: 15599 }))));
+    assert_eq!((a.mouse, a.time_scale, a.fast_mode.as_str()), (true, 1.0, "fast"));
+    let a = parse(&["--mouse", "--time-scale", "4", "--fast-mode", "instant"].map(String::from)).unwrap().args;
+    assert_eq!((a.time_scale, a.fast_mode.as_str()), (4.0, "instant"));
     // a subcommand is the first word, as before
     assert_eq!(parse(&["-v", "service", "status"].map(String::from)).unwrap_err().exit_code(), 2);
 }
 
 #[test]
 fn headless_wraps_the_games_command() {
-    let two = hidden("sts2", "/g/SlayTheSpire2");
+    let two = hidden("/g/SlayTheSpire2");
     assert!(two.starts_with("gamescope --backend headless ") && two.ends_with(" STS2BOT_MUTE=1 /g/SlayTheSpire2 --audio-driver Dummy"), "{two}");
-    // (the first game's host adds our mods where it finds `--mods`, which the wrapping must leave whole)
-    let one = hidden("sts1", "java -jar M.jar --mods basemod,CommunicationMod");
-    assert!(one.ends_with(" ALSOFT_DRIVERS=null STS2BOT_MUTE=1 java -jar M.jar --mods basemod,CommunicationMod"), "{one}");
     assert!(parse(&["--headless", "--mouse"].map(String::from)).is_err());
-}
-
-/// `--game both` starts a bot for each game with the rest of its command line (games/both.rs: `--game GAME` and the
-/// words that were not about the game): each child's reads as the parent's.
-#[test]
-fn the_bots_of_both_games_read_their_command_lines() {
-    let cases: [(&[&str], &[&str]); 3] =
-        [(&["-v", "--game", "both", "--runs", "2"], &["-v", "--runs", "2"]), (&["--ga", "both", "--asc", "3", "--no-t"], &["--asc", "3", "--no-t"]), (&["--game=both", "--render-fps=165", "--poll", "0.1"], &["--render-fps=165", "--poll", "0.1"])];
-    for (raw, rest) in cases {
-        let parent = parse(&raw.iter().map(|w| w.to_string()).collect::<Vec<_>>()).unwrap().args;
-        for game in games::GAMES {
-            let child = parse(&["--game", game].iter().chain(rest).map(|w| w.to_string()).collect::<Vec<_>>()).unwrap().args;
-            assert_eq!(child, Args { game: game.to_string(), ..parent.clone() }, "{raw:?}");
-        }
-    }
 }
 
 #[test]
@@ -163,43 +141,25 @@ fn main_starts_what_the_record_started() {
     let golden = golden();
     let cases = golden["main"].as_array().unwrap();
     assert!(cases.len() >= 31);
-    let relay = format!("{} relay", sts1_host::executable());
     for case in cases {
         let tmp = tempfile::tempdir().unwrap();
         let t = tmp.path().canonicalize().unwrap().to_string_lossy().into_owned();
         let _world = world(&case["columns"], &[("XDG_CONFIG_HOME", format!("{t}/cfg")), ("XDG_STATE_HOME", format!("{t}/state"))]);
-        let _game = games::playing("sts2");
         let _knobs = learn::with_knobs(&[]);
-        let both_calls: Rc<RefCell<Vec<Vec<String>>>> = Rc::default();
         let played: Rc<RefCell<Vec<Value>>> = Rc::default();
-        let (seen_both, seen_play) = (Rc::clone(&both_calls), Rc::clone(&played));
+        let seen_play = Rc::clone(&played);
         let _hooks = patch(|h| {
             h.basic_config = Some(Rc::new(|_, _| {}));
-            h.both_run = Some(Rc::new(move |raw| {
-                seen_both.borrow_mut().push(raw.to_vec());
-                0
-            }));
             h.play = Some(Rc::new(move |sup, max_runs| {
                 let b = &sup.bot;
                 seen_play.borrow_mut().push(json!({"runs": max_runs, "launch_cmd": sup.launch_cmd, "manage_game": sup.manage_game, "fast_mode": sup.fast_mode, "light_graphics": sup.light_graphics,
                     "small_window": sup.small_window, "fullscreen": sup.fullscreen, "time_scale": base::float_repr(sup.time_scale), "boot_timeout": base::float_repr(sup.boot_timeout),
                     "outage_grace": base::float_repr(sup.outage_grace), "heal_mod": sup.heal_mod, "host": sup.host.name(), "character": b.character, "poll": base::float_repr(b.poll),
                     "stuck_timeout": base::float_repr(b.stuck_timeout), "tune": b.tune, "room_pause": base::float_repr(b.room_pause), "room_poll": base::float_repr(b.room_poll),
-                    "log_dir": b.log_dir.as_ref().map(|d| d.to_string_lossy().into_owned()), "game": games::active()}));
+                    "log_dir": b.log_dir.as_ref().map(|d| d.to_string_lossy().into_owned())}));
                 Ok(())
             }));
         });
-        if let Some(config) = case["config"].as_str() {
-            match config.strip_prefix("ok:") {
-                Some(port) => {
-                    sts1_host::write_comm_config(port.parse().unwrap(), None).unwrap();
-                }
-                None => {
-                    std::fs::create_dir_all(sts1_host::comm_config_path().parent().unwrap()).unwrap();
-                    std::fs::write(sts1_host::comm_config_path(), config.replace("{RELAY}", &relay)).unwrap();
-                }
-            }
-        }
         let mut argv = words(&case["argv"]);
         if case["log_dir"] == true {
             argv.extend(["--log-dir".to_string(), format!("{t}/logs")]);
@@ -207,7 +167,7 @@ fn main_starts_what_the_record_started() {
         let (ended, records) = logging::capture(|| try_main(argv));
         let logs: Vec<Value> = records.iter().filter(|r| r.logger == "sts2bot").map(|r| json!([r.level.name(), r.message])).collect();
         let mut got: Map<String, Value> = Map::new();
-        for key in ["argv", "config", "log_dir", "columns"] {
+        for key in ["argv", "log_dir", "columns"] {
             got.insert(key.to_string(), case[key].clone());
         }
         match ended {
@@ -215,9 +175,8 @@ fn main_starts_what_the_record_started() {
             Err(e) => got.insert("exit".to_string(), json!({"code": exit_code(&e)})),
         };
         got.insert("logs".to_string(), json!(logs));
-        got.insert("both".to_string(), json!(*both_calls.borrow()));
         got.insert("played".to_string(), json!(*played.borrow()));
-        let got: Value = serde_json::from_str(&Value::Object(got).to_string().replace(&t, "<T>").replace(&relay, "{RELAY}")).unwrap();
+        let got: Value = serde_json::from_str(&Value::Object(got).to_string().replace(&t, "<T>")).unwrap();
         // (which address the client was given cannot be read back through the shared game: left out here)
         let mut want = case.clone();
         for run in want["played"].as_array_mut().unwrap() {

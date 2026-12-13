@@ -65,13 +65,6 @@ const SPOILS: &str = "Spoils:";
 const SPOILS_GOLD: i64 = 600;
 /// What the Spoils Map's gold is worth beyond the shops on the way.
 const SPOILS_BONUS: f64 = 3.0;
-/// The first game's burning elite, which holds the Emerald Key for act 4 (games/sts1/keys.rs): the key comes first (user, 2026-11-25:
-/// "focus more collecting all keys"), and in acts 1-2 its elite kills seldom (3 of 58 fights) where act 3's kill one in six. Raised
-/// 2026-11-26 (user: "focus even more on getting keys"): of 87 runs since act 4 opened the Ruby came in 72, the Emerald in 44; of the
-/// 53 map choices with the burning elite on offer it was taken 28 times, and some of the rest went to a hallway fight by 2-13 points.
-/// Raised again the same evening ("sts1 help focus even more to collect key"): the route aims for it from each act's first row; the
-/// elite HP penalties and ELITE_FLOOR still keep it from being fought badly hurt (a run that dies collects no key).
-pub static EMERALD_WORTH: LazyLock<IndexMap<i64, f64>> = LazyLock::new(|| IndexMap::from([(1, 30.0), (2, 32.0), (3, 28.0)]));
 /// The most ways on the route walks before it judges the rest by the way so far.
 pub(super) const MAX_PATHS: i64 = 1500;
 /// The act 2 boss win chance by the HP it is met on, as a share of that from full HP (even HP above 85% counts there).
@@ -154,9 +147,6 @@ pub fn path_value<S: AsRef<str>>(rooms: &[(S, Option<i64>)], hp: f64, max_hp: i6
         if let Some(rest) = kind.strip_prefix(SPOILS) {
             (score, gold, kind) = (score + SPOILS_BONUS, gold + SPOILS_GOLD, rest);
         }
-        if kind == "EmeraldElite" {
-            (score, kind) = (score + EMERALD_WORTH.get(&act).copied().unwrap_or(EMERALD_WORTH[&3]), "Elite");
-        }
         if kind == "Monster" || kind == "Elite" {
             let elite = kind == "Elite";
             let mut cost = if elite { costs.1 } else { costs.0 } as f64;
@@ -232,16 +222,12 @@ pub fn path_value<S: AsRef<str>>(rooms: &[(S, Option<i64>)], hp: f64, max_hp: i6
 /// (`key`: None for Memory's "no node"; `budget`: the original's one-item list, the paths still to be walked.)
 pub(super) fn best_onward(nodes: &IndexMap<(i64, i64), Value>, key: Option<(i64, i64)>, rooms: &[(String, Option<i64>)], hp: f64, max_hp: i64, gold: i64, act: i64, budget: &mut i64) -> f64 {
     let mut way: Vec<(Cow<str>, Option<i64>)> = rooms.iter().map(|(kind, row)| (Cow::Borrowed(kind.as_str()), *row)).collect();
-    _onward(nodes, key, &mut way, hp, max_hp, gold, act, budget, false)
+    _onward(nodes, key, &mut way, hp, max_hp, gold, act, budget)
 }
 
-/// (`burning`: only ways through the burning elite: a way not yet through it goes on only to where it still lies ahead.)
-fn _onward<'a>(nodes: &'a IndexMap<(i64, i64), Value>, key: Option<(i64, i64)>, rooms: &mut Vec<(Cow<'a, str>, Option<i64>)>, hp: f64, max_hp: i64, gold: i64, act: i64, budget: &mut i64, burning: bool) -> f64 {
+fn _onward<'a>(nodes: &'a IndexMap<(i64, i64), Value>, key: Option<(i64, i64)>, rooms: &mut Vec<(Cow<'a, str>, Option<i64>)>, hp: f64, max_hp: i64, gold: i64, act: i64, budget: &mut i64) -> f64 {
     let node = key.and_then(|k| nodes.get(&k));
     let mut kids: Vec<(i64, i64)> = node.map_or(&[][..], |n| n["children"].list()).iter().filter_map(pair).filter(|k| nodes.contains_key(k)).collect();
-    if burning && !rooms.iter().any(|(kind, _)| kind == "EmeraldElite") {
-        kids.retain(|k| nodes[k]["type"] == "EmeraldElite" || _burning_after(nodes, *k, &mut HashSet::new()));
-    }
     if kids.is_empty() || *budget <= 0 {
         *budget -= 1;
         // A route is also judged by how it goes when fights cost a good deal more than average.
@@ -251,7 +237,7 @@ fn _onward<'a>(nodes: &'a IndexMap<(i64, i64), Value>, key: Option<(i64, i64)>, 
     for (n, k) in kids.into_iter().enumerate() {
         let kind = &nodes[&k]["type"];
         rooms.push((kind.as_str().map_or_else(|| Cow::Owned(base::str_of(kind)), Cow::Borrowed), Some(k.1)));
-        let v = _onward(nodes, Some(k), rooms, hp, max_hp, gold, act, budget, burning);
+        let v = _onward(nodes, Some(k), rooms, hp, max_hp, gold, act, budget);
         rooms.pop();
         if n == 0 || v > best {
             best = v;
@@ -260,13 +246,8 @@ fn _onward<'a>(nodes: &'a IndexMap<(i64, i64), Value>, key: Option<(i64, i64)>, 
     best
 }
 
-/// Whether the burning elite is on some way on from node `key` (`seen`: nodes already looked past).
-fn _burning_after(nodes: &IndexMap<(i64, i64), Value>, key: (i64, i64), seen: &mut HashSet<(i64, i64)>) -> bool {
-    nodes[&key]["children"].list().iter().filter_map(pair).any(|k| nodes.contains_key(&k) && seen.insert(k) && (nodes[&k]["type"] == "EmeraldElite" || _burning_after(nodes, k, seen)))
-}
-
-/// Which node to walk to next: every way on from each option valued by `path_value` (with the burning elite kept in
-/// reach for the Emerald Key, see EMERALD_HOLD), best first; notes the map and whether the boss is next in `mem`.
+/// Which node to walk to next: every way on from each option valued by `path_value`, best first; notes the map and whether
+/// the boss is next in `mem`.
 pub fn map_screen(state: &Value, mem: &mut Memory) -> Vec<Action> {
     note_ease(state);
     let m = &state["map"];
@@ -303,7 +284,7 @@ pub fn map_screen(state: &Value, mem: &mut Memory) -> Vec<Action> {
         let v = match col_row(opt).filter(|key| nodes.contains_key(key)) {
             Some(key) => {
                 let mut way = vec![(Cow::Owned(base::str_of(&nodes[&key]["type"])), Some(key.1))];
-                _onward(&nodes, Some(key), &mut way, hp_now as f64, max_hp, gold, act.unwrap_or(1), &mut budget, false)
+                _onward(&nodes, Some(key), &mut way, hp_now as f64, max_hp, gold, act.unwrap_or(1), &mut budget)
             }
             None => {
                 let mut ahead: Option<f64> = None;
@@ -322,25 +303,6 @@ pub fn map_screen(state: &Value, mem: &mut Memory) -> Vec<Action> {
     if hp < ELITE_FLOOR.get() && scored.iter().any(|(_, o)| !is_elite(o)) {
         // Badly hurt, every road "dies" on paper and the values no longer tell them apart: not an elite.
         scored = scored.into_iter().map(|(v, o)| (v - if is_elite(o) { 1000.0 } else { 0.0 }, o)).collect();
-    }
-    if EMERALD_HOLD.get() > 0.0 {
-        let (hold, go) = if act == Some(3) { (EMERALD_LAST_HOLD.get(), EMERALD_LAST.get()) } else { (EMERALD_HOLD.get(), EMERALD_GO.get()) };
-        // each option's best value along a way through the burning elite, with HP enough to keep it in reach
-        let through: Vec<Option<f64>> = scored
-            .iter()
-            .map(|(_, o)| {
-                let key = col_row(o).filter(|key| nodes.contains_key(key))?;
-                let burning = nodes[&key]["type"] == "EmeraldElite";
-                if hp < if burning { go } else { hold } || !(burning || _burning_after(&nodes, key, &mut HashSet::new())) {
-                    return None;
-                }
-                let mut way = vec![(Cow::Owned(base::str_of(&nodes[&key]["type"])), Some(key.1))];
-                Some(_onward(&nodes, Some(key), &mut way, hp_now as f64, max_hp, gold, act.unwrap_or(1), &mut MAX_PATHS.clone(), true))
-            })
-            .collect();
-        if through.iter().any(Option::is_some) {
-            scored = scored.into_iter().zip(through).map(|((v, o), t)| (t.unwrap_or(v - 1e6), o)).collect();
-        }
     }
     let mut ranked = scored.clone();
     base::sort_by_key_rev(&mut ranked, |t| t.0);

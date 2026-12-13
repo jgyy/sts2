@@ -217,20 +217,12 @@ crate::defaults! {
         pub melody_twice: Vec<String>,
         /// Ki Verse: "The next (2) "Wah" or "Cho" card(s) you play this turn ... played an additional time" (before v0.114: "Wah", "Cho", or "Ki")
         pub verse: i64,
-        /// the first game's Watcher: the stance the card puts her in (WRATH, CALM, DIVINITY, EXIT; games/sts1/stance.rs)
-        pub stance: String,
-        /// Simmering Fury: "At the start of your next turn, enter Wrath" (the next turn begins in it, as one ended in Wrath)
-        pub wrath_next: bool,
-        /// a Power's energy taken away at the start of every turn from now on (the first game's Fasting)
-        pub energy_drain: i64,
-        /// the first game's Watcher: Mantra gained (at 10 she enters Divinity)
-        pub mantra: i64,
         /// the Fool's Sadness it puts in the hand when played (Sorrowful Strike 2, Mourning Blow itself), less those it turns into Joy
         pub sadness: i64,
         /// a Power's (Sadness, cards drawn) added at the start of every turn: Ennui (1, 2); Ecstasy's Joy (-1, 0) (fight/fool/sadness.rs) (the original: that pair, or the empty tuple: None here)
         #[serde(with = "pair")]
         pub sad_turn: Option<(i64, i64)>,
-        /// the first game's Intangible gained ("Gain 2 Intangible": every hit takes 1 HP, this enemy turn and the next; Wraith Form, Apparition, Ghost in a Jar)
+        /// Intangible gained ("Gain 2 Intangible": every hit takes 1 HP, this enemy turn and the next; Wraith Form, Apparition, Ghost in a Jar)
         #[serde(skip)]
         pub intangible: i64,
     }

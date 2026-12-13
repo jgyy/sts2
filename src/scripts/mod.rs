@@ -49,13 +49,12 @@ macro_rules! scripts {
 }
 
 scripts! {
-    "every card, power, relic and monster of both games, and how the bot handles each" AuditCoverage "audit/coverage" "audit_coverage" => audit::coverage::main;
+    "every card, power, relic and monster of the game, and how the bot handles each" AuditCoverage "audit/coverage" "audit_coverage" => audit::coverage::main;
     "cards played for nothing" AuditNoeffect "audit/noeffect" "audit_noeffect" => audit::noeffect::main;
     "card text the parser misreads" AuditParseVsText "audit/parse_vs_text" "audit_parse_vs_text" => audit::parse_vs_text::main;
     "what the model runs do with each card's text" AuditSimcards "audit/simcards" "audit_simcards" => audit::simcards::main;
     "model fights: Aeonglass (act 3 boss)" BossesAeonfight "bosses/aeonfight" "bosses_aeonfight" => bosses::aeonfight::main;
     "model fights: Bowlbug Rock and Bowlbug Nectar (an act 2 hallway fight)" BossesBowlfight "bosses/bowlfight" "bosses_bowlfight" => bosses::bowlfight::main;
-    "the first game's act 2 and 3 bosses against the decks the live bot brought" BossesDeckbench "bosses/deckbench" "bosses_deckbench" => bosses::deckbench::main;
     "model fights: the Waterfall Giant (act 1 boss)" BossesGiantfight "bosses/giantfight" "bosses_giantfight" => bosses::giantfight::main;
     "model fights: the Lagavulin Matriarch (act 1 boss)" BossesMatriarchfight "bosses/matriarchfight" "bosses_matriarchfight" => bosses::matriarchfight::main;
     "model fights: the Queen (act 3 boss)" BossesQueenfight "bosses/queenfight" "bosses_queenfight" => bosses::queenfight::main;

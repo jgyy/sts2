@@ -155,12 +155,9 @@ fn golden_calls() {
 fn golden_cards() {
     let g: Value = serde_json::from_str(include_str!("../../../tests/golden/fight/cards.json")).unwrap();
     let rows = calls(&g, "cards", 1200);
-    for (game, field) in [("sts2", "pw"), ("sts1", "pw1")] {
-        let _game = crate::games::playing(game);
-        for row in rows {
-            let c = card_from_json(&row["c"]);
-            assert_eq!(json!([_power_worth(&c, true), _power_worth(&c, false)]), row[field], "{game} {}", c.name);
-        }
+    for row in rows {
+        let c = card_from_json(&row["c"]);
+        assert_eq!(json!([_power_worth(&c, true), _power_worth(&c, false)]), row["pw"], "{}", c.name);
     }
 }
 

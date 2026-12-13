@@ -9,7 +9,6 @@ use std::sync::LazyLock;
 
 use indexmap::IndexMap;
 
-use crate::games;
 
 /// Per character: `Name win% pick%, ...`.
 const _TABLES: [(&str, &str); 6] = [
@@ -188,12 +187,8 @@ pub fn with_fool_rating(table: IndexMap<String, f64>) -> FoolRatingGuard {
     FoolRatingGuard(FOOL_OVERRIDE.with(|o| o.borrow_mut().replace(table)))
 }
 
-/// What the crowd's numbers make a card worth on the scale of cards._TIER (None: none); the first game's: games/sts1/tiers.rs.
+/// What the crowd's numbers make a card worth on the scale of cards._TIER (None: none).
 pub fn rating(key: &str) -> Option<f64> {
-    if !games::uses_sts2_tables() {
-        use crate::games::sts1::tiers; // (only when playing the first game)
-        return tiers::rating(key);
-    }
     let got = if !RATING.contains_key(key) { RATING.get(key.replace("_S_", "S_").as_str()) } else { RATING.get(key) };
     match got {
         None => fool_rating(key),
