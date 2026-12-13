@@ -9,7 +9,6 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use indexmap::IndexMap;
 use serde_json::{json, Value};
 
 // (also the names other modules and the tests reach through here)

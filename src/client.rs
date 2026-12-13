@@ -20,7 +20,7 @@ impl GameUnavailable {
     }
 }
 
-/// What the bot needs of a game: the bridge mod's client, the first game's client, or a test's fake game.
+/// What the bot needs of a game: the bridge mod's client or a test's fake game.
 /// `params` is a JSON object of the action's named arguments (`{"card_index": 2, "target": "JAW_WORM_0"}`; `{}` or null for none).
 pub trait Game {
     /// The game's state as the mod shows it (`state_type`, `run`, `player`, ...).
@@ -33,8 +33,8 @@ pub trait Game {
     fn card(&mut self, card_id: &str) -> Result<Option<Value>, GameUnavailable>;
     /// True if the mod answers at all.
     fn ping(&mut self) -> bool;
-    /// Have the game say its state anew, when nothing has changed for a while (the first game's CommunicationMod sends one only
-    /// when it sees a change, and can miss one).
+    /// Have the game say its state anew, when nothing has changed for a while (for a client that hears of changes and can
+    /// miss one; the default does nothing).
     fn refresh(&mut self) -> Result<(), GameUnavailable> {
         Ok(())
     }

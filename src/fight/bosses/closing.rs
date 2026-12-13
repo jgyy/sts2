@@ -59,7 +59,7 @@ mod tests {
             checked += 4;
         }
         let g: Value = serde_json::from_str(include_str!("../../../tests/golden/fight/closing.json")).unwrap();
-        for rec in calls(&g, "closing.discount", 350) {
+        for rec in calls(&g, "closing.discount", 270) {
             let _env = env(&rec["env"]);
             let a = &rec["a"];
             let (all, got) = (foes(&a[3]), discount(a[0].float(), a[1].int(), a[2].int(), &foes(&a[3])));
@@ -68,7 +68,7 @@ mod tests {
             cut += (got != 1.0) as usize;
             checked += 1;
         }
-        assert!(checked > 1500 && cut > 15, "{checked} checks, {cut} discounts");
+        assert!(checked > 1400 && cut > 15, "{checked} checks, {cut} discounts");
         {
             let _off = CLOSE_REACH.set(0.0);
             let boss = [Enemy { hp: 10, ..Enemy::default() }];

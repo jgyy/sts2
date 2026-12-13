@@ -328,18 +328,18 @@ mod tests {
             assert_eq!(json!([got.0, got.1]), rec["r"], "fire case {n}: {a}");
             assert_eq!(all, foes(&rec["m"][0]), "fire case {n}: {a}");
         }
-        for rec in calls(&g, "triggers.counted", 80) {
+        for rec in calls(&g, "triggers.counted", 70) {
             let _env = env(&rec["env"]);
             assert_eq!(counted(cards_from_json(&rec["a"][0])), cards_from_json(&rec["r"]), "counted {}", rec["a"]);
         }
-        for rec in calls(&g, "triggers.kept", 50) {
+        for rec in calls(&g, "triggers.kept", 30) {
             let _env = env(&rec["env"]);
             assert_eq!(json!(kept(&card_from_json(&rec["a"][0]), rec["a"][1].float())), rec["r"], "kept {}", rec["a"]);
         }
         for rec in calls(&g, "triggers.more_doom", 200) {
             assert_eq!(json!(more_doom(&card_from_json(&rec["a"][0]), &foe(&rec["a"][1]))), rec["r"], "more_doom {}", rec["a"]);
         }
-        for rec in calls(&g, "triggers.shunned", 40) {
+        for rec in calls(&g, "triggers.shunned", 25) {
             let _env = env(&rec["env"]);
             assert_eq!(json!(shunned(&card_from_json(&rec["a"][0]), &rec["a"][1])), rec["r"], "shunned {}", rec["a"]);
         }

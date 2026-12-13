@@ -89,18 +89,18 @@ mod tests {
             }
         }
         let g: Value = serde_json::from_str(include_str!("../../tests/golden/fight/artifact.json")).unwrap();
-        for rec in calls(&g, "artifact.landed", 100) {
+        for rec in calls(&g, "artifact.landed", 50) {
             let _env = env(&rec["env"]);
             let (a, got) = (&rec["a"], landed(&card_from_json(&rec["a"][0]), rec["a"][1].s()));
             assert_eq!(json!([got.0, got.1]), rec["r"], "landed {a}");
             checked += 1;
         }
-        for rec in calls(&g, "artifact.gain", 120) {
+        for rec in calls(&g, "artifact.gain", 100) {
             let a = &rec["a"];
             assert_eq!(json!(gain(a[0].int(), a[1].int(), (a[2][0].float(), a[2][1].float()))), rec["r"], "gain {a}");
             checked += 1;
         }
-        for rec in calls(&g, "artifact.outlook", 5) {
+        for rec in calls(&g, "artifact.outlook", 1) {
             let _env = env(&rec["env"]);
             let got = outlook(&rec["a"][0], rec["a"][1].s(), rec["a"][2].int());
             assert_eq!(json!([got.0, got.1]), rec["r"], "outlook");

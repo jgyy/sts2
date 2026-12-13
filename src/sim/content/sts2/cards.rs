@@ -660,9 +660,6 @@ pub(crate) fn AFTER() -> HashMap<String, AfterRule> {
 // "Can only be played if ...": (until 2026-11-26 none held here, and Grand Finale was 60 damage to ALL
 // enemies for nothing whenever drawn: +7.5 floors a pick at A8, and the card table had it at its +3 cap).
 pub(crate) fn PLAYABLE() -> HashMap<String, PlayableRule> {
-    let rows: Vec<(&str, PlayableRule)> = vec![
-        ("CLASH", Rc::new(|f: &Fight, c: &Card| f.hand.iter().filter(|h| h.uid != c.uid).all(|h| h.r#type() == "Attack"))),
-        ("GRAND_FINALE", Rc::new(|f: &Fight, _c: &Card| f.draw.is_empty())),
-    ];
+    let rows: Vec<(&str, PlayableRule)> = vec![("CLASH", Rc::new(|f: &Fight, c: &Card| f.hand.iter().filter(|h| h.uid != c.uid).all(|h| h.r#type() == "Attack"))), ("GRAND_FINALE", Rc::new(|f: &Fight, _c: &Card| f.draw.is_empty()))];
     rows.into_iter().map(|(k, r)| (k.to_string(), r)).collect()
 }

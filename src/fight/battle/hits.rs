@@ -31,7 +31,7 @@ pub fn _would_kill(e: &Enemy, dmg_per_hit: i64, hits: i64, double_if_vulnerable:
     e.hp <= 0 || _per_hit(e, dmg_per_hit, false) * _hit_count(e, hits, double_if_vulnerable) >= e.hp + e.block
 }
 
-/// ENRAGE_NOW: `strength` it has just gained, on each hit of the blow it shows (`taken`: our Vulnerable and stance, as in that).
+/// ENRAGE_NOW: `strength` it has just gained, on each hit of the blow it shows (`taken`: our Vulnerable, as in that).
 pub fn _angers(e: &mut Enemy, strength: i64, taken: f64) {
     if ENRAGE_NOW.get() && e.alive() && strength != 0 && e.incoming != 0 {
         e.incoming += base::round(strength as f64 * taken * if e.weak { e.weak_cut } else { 1.0 }) * 1.max(e.incoming_hits);
@@ -42,9 +42,6 @@ pub fn _angers(e: &mut Enemy, strength: i64, taken: f64) {
 pub fn _progress(e: &mut Enemy, hp_removed: i64, chip_rate: f64) -> f64 {
     let chip = e.chipped;
     e.chipped = 0;
-    if e.fading || e.fuse != 0 {
-        return 0.0; // (it is gone long before its HP is: a hit is worth what it takes off its blow, see `shift`)
-    }
     // A Slippery stack taken off is a later hit that lands in full.
     let strip = e.stripped;
     e.stripped = 0;
@@ -95,7 +92,6 @@ pub fn _hit(e: &mut Enemy, dmg_per_hit: i64, hits: i64, double_if_vulnerable: bo
         }
         e.hp -= lost;
         removed += lost;
-        e.shift(lost);
         if e.malleable != 0 && lost != 0 && e.hp > 0 && !raw {
             // (an Attack's hit that hurts without killing; orbs and Poison do not count)
             e.soft += e.malleable;
@@ -103,7 +99,6 @@ pub fn _hit(e: &mut Enemy, dmg_per_hit: i64, hits: i64, double_if_vulnerable: bo
         }
         if e.stun_at != 0 && e.hp <= e.stun_at {
             e.stun_at = 0;
-            e.block += e.closes;
             e.incoming = 0; // Stunned: its attack this turn never happens
         }
         if e.flutter != 0 && !raw {

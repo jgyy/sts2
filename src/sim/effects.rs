@@ -83,7 +83,7 @@ pub fn foe_hook(f: &mut Fight, foe: usize, event: &str, amount: i64, attack: boo
     }
 }
 
-/// A Power whose effect Slay the Spire 2's text triggers carry out (so the first game's handler for its name stays out).
+/// A Power whose effect Slay the Spire 2's text triggers carry out (so a handler of the engine's own for its name stays out).
 pub fn by_text(f: &Fight, key: &str) -> bool {
     f.triggers.iter().any(|(_w, _t, k)| k == key)
 }
@@ -610,10 +610,6 @@ pub fn foe_hurt(f: &mut Fight, i: usize, amount: i64, attack: bool) {
         }
     }
     let foe = &mut f.foes[i];
-    if foe.powers.on("SHIFTING") {
-        add(&mut foe.powers, "STRENGTH", -amount);
-        foe.mem.add("str_back", amount);
-    }
     if foe.powers.on("ASLEEP") {
         foe.powers.shift_remove("ASLEEP");
         foe_hook(f, i, "wake", 0, false);

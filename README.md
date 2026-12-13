@@ -1,8 +1,7 @@
 # sts2
 
 A bot that plays **Slay the Spire 2** around the clock: it starts a run, plays it to the end, starts the next one,
-and restarts the game when it crashes or freezes. The same bot plays the first **Slay the Spire** (`--game sts1`,
-through CommunicationMod) or both games at once (`--game both`).
+and restarts the game when it crashes or freezes.
 
 It is heuristic, not an LLM, so it costs nothing to run nonstop. Status (2026-11-21, live): plays v0.111 with all
 five characters; 30 wins in about 770 runs, every character has won on Ascension 5; most runs end at the act 2 boss
@@ -15,34 +14,29 @@ Run everything from this folder (`cd ~/Documents/repo/sts2`).
 | I want to... | Type this |
 |---|---|
 | **build the bot** (once, and again after any code change) | `cargo build --release` |
-| **play BOTH games at once** | `target/release/sts2bot --game both -v` |
 | play with no window and no sound | add `--headless` (see [Headless](#headless)) |
 | watch it play like a person: mouse pointer, clicks, dragged cards | add `--mouse` (see [Mouse pointer](#mouse-pointer)) |
-| play only Slay the Spire 2 | `target/release/sts2bot -v` |
-| play only the first Slay the Spire | `target/release/sts2bot --game sts1 -v` |
+| **play Slay the Spire 2** | `target/release/sts2bot -v` |
 | stop the bot | press `Ctrl+C` in its terminal |
-| run both games in the background instead (keeps going after you close the terminal) | `target/release/sts2bot service start` |
+| run it in the background instead (keeps going after you close the terminal) | `target/release/sts2bot service start` |
 | stop the background bot | `target/release/sts2bot service stop` |
 | see what the background bot is doing | `journalctl --user -u sts2bot -f` |
 | run the tests | `cargo test --release` |
 
 Things that trip people up:
 
-- **"Both games" does nothing for the first game?** Run `target/release/sts2bot sts1-setup` once. It tells
-  CommunicationMod to start this bot. Run it again if the bot's folder moves.
 - **`-v`** only makes the log more detailed (every action). Leave it on: the analysis scripts need it.
 - **Do not start it twice.** If the background service is running, do not also start the bot in a terminal
   (check with `target/release/sts2bot service status`).
-- The bot starts Steam and the games by itself. You do not need to open them first.
-- Logs are in `~/.local/state/sts2bot/bot.log` (Slay the Spire 2) and `~/.local/state/sts2bot/sts1/bot.log`.
+- The bot starts Steam and the game by itself. You do not need to open them first.
+- Logs are in `~/.local/state/sts2bot/bot.log`.
 
-First time on a new machine? Follow [Setup](#setup-slay-the-spire-2) and [Slay the Spire 1](#slay-the-spire-1) below first.
+First time on a new machine? Follow [Setup](#setup-slay-the-spire-2) below first.
 
 ## How it works
 
 ```
 Slay the Spire 2  <-- STS2_MCP mod (HTTP, localhost:15526) -->  sts2bot
-Slay the Spire    <-- CommunicationMod (stdin/stdout) --> sts2bot relay <-- HTTP, localhost:15527 -->  sts2bot --game sts1
 ```
 
 | Part | What it does |
@@ -54,8 +48,7 @@ Slay the Spire    <-- CommunicationMod (stdin/stdout) --> sts2bot relay <-- HTTP
 | `src/run/crowd.rs` | other players' win and pick rates per card (tierspire.com), mixed into the ratings |
 | `src/learn.rs` | learns from its own runs: shifts card ratings by how far runs that took them got, and tunes a dozen settings by Thompson sampling (`tuning.json`; `--no-tuning` turns it off); one of them weighs in what the model runs say of each card (`run/model_cards.json`) |
 | `src/supervisor.rs` | starts Steam and the game, restarts it when it hangs, rebuilds the mod after a game update, and after a crash does something different in the room it crashed in |
-| `src/games/sts1/` | the first game: translates CommunicationMod's state into the bot's and the bot's actions back, holds every card's text (CommunicationMod sends none), the Watcher's stances and the act 4 keys |
-| `src/sim/` | model runs of both games played by the bot's own code (see [Model runs](#model-runs)) |
+| `src/sim/` | model runs played by the bot's own code (see [Model runs](#model-runs)) |
 
 ## Setup (Slay the Spire 2)
 
@@ -129,69 +122,33 @@ target/release/sts2bot -v
 - `cargo test` has one failure on macOS, `random_draws_what_the_record_drew`: Apple's maths library and glibc's differ in
   the last digit of a logarithm. It touches only the exact replay of seeded model runs (`sim trace` hashes), not play.
 
-## Slay the Spire 1
-
-```sh
-sts2bot sts1-setup                 # once: point CommunicationMod at the bot's relay
-sts2bot --game sts1                # launches ModTheSpire with BaseMod and CommunicationMod
-sts2bot --game sts1 --character WATCHER --runs 1 -v
-```
-
-Subscribe to ModTheSpire, BaseMod and CommunicationMod on the Workshop first (or set `STS1_GAME_DIR`, `STS1_MTS_JAR`
-or `--launch-cmd`). Characters are `IRONCLAD`, `THE_SILENT`, `DEFECT`, `WATCHER`; each plays at its highest unlocked
-ascension (read from the save's `preferences/`, `STS1_PREFS_DIR` for another).
-
-- The bot's own ModTheSpire mod turns Fast Mode on, runs the clock `--sts1-time-scale` times faster (default 16) and
-  adds what CommunicationMod leaves out: live card numbers, the Watcher's stance, the act 4 keys.
-- The card ratings and crowd tables are Slay the Spire 2's, so here cards are judged from their text and corrected
-  by `learn.rs`. Logs and learning live in `~/.local/state/sts2bot/sts1/`.
-- The planner knows stances and Mantra; it does not plan Scry. Once the first three characters have each won, it goes
-  for the three keys and act 4 (`games/sts1/keys.rs`).
-- CommunicationMod cannot continue a saved run: after a crash the bot starts a new one.
-
-## Both games at once
-
-```sh
-sts2bot --game both [-v] [--runs N]
-```
-
-One bot process per game; every other option is passed to both (`--port`, `--log-dir` and `--launch-cmd` are refused
-because each game needs its own). Each has its own port, logs and supervisor, and a bot that exits with an error is
-restarted after 15 seconds. Terminal lines name their game. The first game is only launched while CommunicationMod
-is set up for the relay (`sts1-setup` fixes it).
-
 ## Mouse pointer
 
-`--mouse` shows the bot playing as a person would, in both games: a pointer goes to what each action acts on and
+`--mouse` shows the bot playing as a person would: a pointer goes to what each action acts on and
 clicks it (with a ring where it clicked), cards are picked up and dragged onto the enemy with the targeting arrow or up
 onto the field, and then the action is carried out as ever. The pointer is drawn in the game; your real mouse is not
 moved.
 
-- Both games then run at their own speed (`--time-scale 1 --sts1-time-scale 1 --fast-mode fast`), so a run takes many
-  times longer. Give those options to speed it up.
-- Slay the Spire 2: run `scripts/install_mod.sh` once (with the game closed) to get a mod that has the pointer.
-- Slay the Spire: the pointer is a mod of its own (`scripts/sts1_mod/Mouse.java`), built and loaded when the bot
-  starts the game with `--mouse`; a game already running has to be restarted. While the bot is sending commands the
-  game ignores your own mouse; 15 seconds after the last one it is yours again.
+- The game then runs at its own speed (`--time-scale 1 --fast-mode fast`), so a run takes many times longer. Give those
+  options to speed it up.
+- Run `scripts/install_mod.sh` once (with the game closed) to get a mod that has the pointer.
 
 ## Headless
 
-`--headless` runs the games unseen and silent, both games alike: each one the bot starts is drawn inside its own
-off-screen [gamescope](https://github.com/ValveSoftware/gamescope) (install it first), on the graphics card as usual,
-with no window.
+`--headless` runs the game unseen and silent: the game the bot starts is drawn inside its own off-screen
+[gamescope](https://github.com/ValveSoftware/gamescope) (install it first), on the graphics card as usual, with no window.
 
-- Only these games are silent, and only while headless: your system volume and the games' saved volumes are left alone.
-- Slay the Spire 2: run `scripts/install_mod.sh` once (with the game closed) to get a mod that can mute. It draws 30
-  frames a second unless `--render-fps` says otherwise.
+- Only this game is silent, and only while headless: your system volume and the game's saved volume are left alone.
+- Run `scripts/install_mod.sh` once (with the game closed) to get a mod that can mute. It draws 30 frames a second
+  unless `--render-fps` says otherwise.
 - Close a visible game first: the bot plays a game that is already running as it is. Steam itself is not hidden.
-- The bot closes the hidden games when you stop it with Ctrl+C or it finishes its `--runs`. Stopped as a service
-  (`service stop`, `systemctl stop`) or with `kill`, it can leave them running: `pkill -x SlayTheSpire2`, and for the
-  first game `pkill -f ModTheSpire`.
+- The bot closes the hidden game when you stop it with Ctrl+C or it finishes its `--runs`. Stopped as a service
+  (`service stop`, `systemctl stop`) or with `kill`, it can leave it running: `pkill -x SlayTheSpire2`.
 
 ## Running 24/7
 
 `systemd/sts2bot.service` is a user service that restarts the bot and blocks idle sleep (install steps are at the top
-of the file; Steam must log in without a password). Add `--game both` to `ExecStart` to run both games.
+of the file; Steam must log in without a password).
 
 ```sh
 sts2bot service status|start|stop|enable|disable
@@ -200,32 +157,28 @@ sts2bot service status|start|stop|enable|disable
 `stop` lasts until the next login, `disable` until you `enable` it again. Killing the process is not enough: the
 service restarts it.
 
-On a laptop, `--game both` stops both bots and games when the battery falls under 50% and starts them again once it
-is charged to 90% (`both::BATTERY_LOW`, `BATTERY_HIGH`).
-
 ## Options
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--game` | `sts2` | `sts2`, `sts1` or `both` |
 | `--character` | `auto` | `auto`/`random` (lowest ascension first), a character id, or `cycle` |
 | `--first CHARACTER` | - | with `auto`: this character until its own epochs are earned |
 | `--ascension LEVEL` | climb | only the standard game at this ascension (or the highest unlocked below it), characters taking turns |
-| `--runs N` | forever | stop after N runs (per game with `both`) |
-| `--no-tuning` | off | always play the default settings (each game's best in the model runs, `learn.GAME_DEFAULTS`) |
+| `--runs N` | forever | stop after N runs |
+| `--no-tuning` | off | always play the default settings (the best in the model runs, `learn.GAME_DEFAULTS`) |
 | `--no-launch` | off | never start or kill the game |
 | `--launch-cmd` | the game binary, else `steam -applaunch 2868840` | how to start the game |
-| `--headless` | off | no window and no sound; closes the games on stopping ([Headless](#headless)) |
+| `--headless` | off | no window and no sound; closes the game on stopping ([Headless](#headless)) |
 | `--mouse` | off | a pointer that clicks and drags as a person would ([Mouse pointer](#mouse-pointer)) |
 | `--fast-mode` | `instant` | animation speed (`instant`, `fast`, `normal`, `keep`) |
-| `--time-scale` / `--sts1-time-scale` | `16` / `16` | how much faster the game clock runs (`1`: leave it) |
+| `--time-scale` | `16` | how much faster the game clock runs (`1`: leave it) |
 | `--render-fps FPS` | the screen's refresh rate | frames Slay the Spire 2 draws a second (`0`: every frame) |
 | `--full-graphics` | off | keep the normal window and graphics (default: maximised, no AA, uncapped fps) |
 | `--small-window` / `--windowed` | off | a 960x540 window / a maximised window instead of full screen |
 | `--stuck-timeout` | `300` | seconds without change before the game is restarted |
 | `--poll` | `0.08` | seconds between state polls when there is nothing to do |
-| `--host`, `--port` | `127.0.0.1`, `15526` (`15527` for sts1) | where the mod or relay listens |
-| `--log-dir` | `~/.local/state/sts2bot` (`sts1/` below it) | logs and what is learned |
+| `--host`, `--port` | `127.0.0.1`, `15526` | where the mod listens |
+| `--log-dir` | `~/.local/state/sts2bot` | logs and what is learned |
 | `-v` | off | log every action (the analysis scripts need it) |
 
 ## Logs and analysis
@@ -246,21 +199,21 @@ Run them as `scripts NAME [ARGS...]` (`scripts --help` lists them); a name may b
 
 ## Model runs
 
-`src/sim/` plays whole runs of either game with every decision made by the bot's own code: the combat planner, the
+`src/sim/` plays whole runs with every decision made by the bot's own code: the combat planner, the
 map, reward, shop, rest-site, event and selection handlers, and the tuned settings. The engine knows cards by their
-text (the first game's from the bot's tables, Slay the Spire 2's from `src/sim/content/sts2_data.json`, extracted from
-the game by Spire Codex), monsters by their move tables, and a common subset of relics and potions.
+text (from `src/sim/content/sts2_data.json`, extracted from the game by Spire Codex), monsters by their move tables, and
+a common subset of relics and potions.
 
 ```sh
-sim run --game sts1 --character all --runs 1000 --vary --out runs.jsonl   # --vary: random settings per run
-sim run --game sts2 --character NECROBINDER --runs 200 --ascension 5
+sim run --character all --runs 1000 --vary --out runs.jsonl               # --vary: random settings per run
+sim run --character NECROBINDER --runs 200 --ascension 5
 sim report runs.jsonl                                                     # by character, setting, boss, card
 sim trace                                                                 # one hash per character
-sim prior sts2.jsonl sts1.jsonl --out src/run/model_cards.json         # the card table the bot reads
+sim prior runs.jsonl --out src/run/model_cards.json                      # the card table the bot reads
 sim prior runs.jsonl --onto src/run/model_cards.json --out new.json     # ... corrected by runs that played it
-sim run --game sts2 --runs 400 --vary --only model_table,caution --alt-cards new.json   # vary only these; two tables (more: a,b)
-sim run --game sts1 --runs 400 --vary --only caution,belt_spare --grid caution=1,1.35      # caution drawn from these values only
-sim run --game sts2 --runs 300 --ascension 9 --set ERUPTION=0                              # a name in capitals: a constant of the planner
+sim run --runs 400 --vary --only model_table,caution --alt-cards new.json   # vary only these; two tables (more: a,b)
+sim run --runs 400 --vary --only caution,belt_spare --grid caution=1,1.35   # caution drawn from these values only
+sim run --runs 300 --ascension 9 --set ERUPTION=0                           # a name in capitals: a constant of the planner
 ```
 
 `trace` hashes every decision of seeded runs: a change that should not alter behaviour must leave the hashes as they
@@ -274,7 +227,7 @@ lints do not break the build):
 ```sh
 cargo fmt --check                              # layout (rustfmt.toml)
 cargo clippy --all-targets -- -D warnings      # lints, warnings as errors
-cargo test                                     # against fake games: the bot loop, the StS1 relay, the planner, the model runs
+cargo test                                     # against fake games: the bot loop, the planner, the model runs
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps # every public item documented, no broken links
 ```
 
@@ -291,7 +244,7 @@ under 100 MB in all (53 MB on 2026-11-28).
 `tests/golden/` holds recorded answers (card readings, planner choices, whole bot sessions, the decisions of seeded
 model runs): the tests replay them and compare exactly. After a change that is meant to alter decisions, write the
 recorded runs again with `cargo test --release -- --ignored rewrite_the_golden_runs` and read the diff.
-Strategy notes for both games are in [docs/strategy/](docs/strategy/).
+Strategy notes are in [docs/strategy/](docs/strategy/).
 
 ## Uninstall
 

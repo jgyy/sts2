@@ -322,7 +322,7 @@ pub fn _detached(argv: &[String]) -> Vec<String> {
 }
 
 /// Start a process of its own (Steam, the game) and remember it, to reap it when it dies.
-/// (Its output goes nowhere unless the caller keeps it: the first game's goes to its game.log.)
+/// (Its output goes nowhere unless the caller keeps it.)
 pub fn _spawn(argv: &[String], kw: SpawnArgs) -> std::io::Result<()> {
     stand_in!(_spawn(argv, kw));
     let child = popen(&_detached(argv), &kw)?;
@@ -367,6 +367,61 @@ pub(super) fn ensure_steam(timeout: f64) -> Result<bool, BotError> {
     Ok(false)
 }
 
+/// Settings files of every save profile the game may be using (Steam's and the offline default's).
+fn settings_files(user_dir: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for profiles in ["steam", "default"] {
+        let Ok(entries) = std::fs::read_dir(user_dir.join(profiles)) else { continue };
+        let mut dirs: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+        dirs.sort();
+        files.extend(dirs.into_iter().map(|d| d.join("settings.save")).filter(|f| f.is_file()));
+    }
+    files
+}
+
+/// Answers the game's first-start popups for the player, so that nothing waits on a click: the early access disclaimer
+/// (`seen_ea_disclaimer`) and the "this game runs mods" dialog. Without the second the game logs "Skipping loading mod ... user has
+/// not yet seen the mods warning" and the bot never gets an API. Sets both in each profile's `settings.save` (keeping the mods
+/// it lists). The game must not be running (it rewrites the file when it quits). Returns the files changed.
+pub(super) fn accept_game_prompts(user_dir: &Path) -> Vec<PathBuf> {
+    let mut changed = Vec::new();
+    for file in settings_files(user_dir) {
+        let Ok(text) = std::fs::read_to_string(&file) else { continue };
+        let Ok(mut settings) = serde_json::from_str::<Value>(&text) else { continue };
+        let Some(object) = settings.as_object_mut() else { continue };
+        let mut edited = false;
+        if object.get("seen_ea_disclaimer").and_then(Value::as_bool) != Some(true) {
+            object.insert("seen_ea_disclaimer".to_string(), json!(true));
+            edited = true;
+        }
+        match object.get_mut("mod_settings") {
+            Some(Value::Object(mods)) => {
+                if mods.get("mods_enabled").and_then(Value::as_bool) != Some(true) {
+                    mods.insert("mods_enabled".to_string(), json!(true));
+                    edited = true;
+                }
+            }
+            _ => {
+                object.insert("mod_settings".to_string(), json!({"mods_enabled": true, "mod_list": []}));
+                edited = true;
+            }
+        }
+        if !edited {
+            continue;
+        }
+        let Ok(out) = serde_json::to_string_pretty(&settings) else { continue };
+        let tmp = file.with_extension("save.tmp");
+        match std::fs::write(&tmp, out).and_then(|()| std::fs::rename(&tmp, &file)) {
+            Ok(()) => {
+                log_info!(log, "accepted the game's early access and mod-loading popups in {}", file.display());
+                changed.push(file);
+            }
+            Err(e) => log_warning!(log, "could not accept the game's popups in {}: {}", file.display(), e),
+        }
+    }
+    changed
+}
+
 /// Start the game with `cmd` (Steam first, when the game is started directly).
 /// Err (`BotError::System`) for a launch command that cannot be read or a program that cannot be started.
 pub fn launch_game(cmd: &str) -> Result<(), BotError> {
@@ -379,6 +434,7 @@ pub fn launch_game(cmd: &str) -> Result<(), BotError> {
     if exe.file_name().is_some_and(|n| n == name) {
         ensure_steam(180.0)?; // `steam -applaunch ...` starts Steam by itself
     }
+    accept_game_prompts(&platform().user_dir());
     log_info!(log, "launching game: {}", cmd);
     let mut env = environ();
     for (k, v) in GAME_ENV {

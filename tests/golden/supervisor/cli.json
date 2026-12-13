@@ -257,7 +257,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: ambiguous option: --h could match --help, --host\n"
+"stderr": ""
 }
 },
 {
@@ -269,7 +269,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: ambiguous option: --h could match --help, --host\n"
+"stderr": ""
 }
 },
 {
@@ -279,7 +279,7 @@
 "columns": 80,
 "exit": {
 "code": 0,
-"stdout": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\n\nPlays Slay the Spire 2 nonstop through the STS2_MCP mod, the first Slay the\nSpire through CommunicationMod (--game sts1), or both at the same time (--game\nboth).\n\noptions:\n  -h, --help            show this help message and exit\n  --game {sts2,sts1,both}\n                        which game to play: sts2 (default), sts1 (the first\n                        Slay the Spire), or both at once (a bot process for\n                        each, with the other options passed on to both)\n  --host HOST\n  --port PORT           where the bridge listens (default: 15526 for sts2,\n                        15527 for sts1's relay)\n  --character CHARACTER\n                        \"auto\" and \"random\" play a character with the lowest\n                        ascension unlocked (drawn at random among those on\n                        that level), always at the highest ascension it has\n                        unlocked; or a character id (e.g. IRONCLAD;\n                        THE_SILENT, DEFECT or WATCHER in sts1), or \"cycle\"\n                        over unlocked ones (default: auto)\n  --ascension LEVEL     play only the standard game at this ascension (or the\n                        highest unlocked below it), the characters taking\n                        turns (default: climb, every run at the highest\n                        ascension unlocked, Blitz and Dread in their turn)\n  --runs RUNS           stop after this many runs (default: never stop)\n  --first CHARACTER     with --character auto: play this character until it\n                        has earned all of its own epochs, then carry on as\n                        usual\n  --no-tuning           always play with the default settings instead of\n                        trying variations and learning from the results\n  --no-launch           never start or kill the game; only play when it is up\n  --launch-cmd LAUNCH_CMD\n                        command that starts the game (default for sts2: 'steam\n                        -applaunch 2868840'; for sts1: ModTheSpire with\n                        BaseMod and CommunicationMod)\n  --fast-mode {instant,fast,normal,keep}\n                        game animation speed, set through the mod each time\n                        the bot connects; \"keep\" leaves the setting alone\n                        (default: instant, the fastest)\n  --full-graphics       keep the game's normal window and graphics (default:\n                        maximised window, no anti-aliasing, uncapped frame\n                        rate)\n  --small-window        shrink the game window to 960x540 instead of full\n                        screen\n  --windowed            a maximised window instead of full screen (both games)\n  --time-scale TIME_SCALE\n                        how many times faster the game's clock runs, set\n                        through the mod for the session (default: 16; 1 leaves\n                        it alone)\n  --render-fps FPS      frames Slay the Spire 2 draws a second; the frames\n                        between are processed without drawing, which keeps a\n                        fast clock smooth (default: the screen's refresh rate;\n                        0 draws every frame)\n  --sts1-time-scale STS1_TIME_SCALE\n                        the same for the first Slay the Spire, through the\n                        bot's own ModTheSpire mod (default: 16; 1 leaves it\n                        alone)\n  --stuck-timeout STUCK_TIMEOUT\n                        seconds without any change before the game is\n                        restarted\n  --poll POLL           seconds between state polls when there is nothing to\n                        do (0.2 until 2026-11-26)\n  --log-dir LOG_DIR     logs and run history (default: ~/.local/state/sts2bot,\n                        and its sts1/ for the first game)\n  -v, --verbose         log every action\n",
+"stdout": "",
 "stderr": ""
 }
 },
@@ -290,7 +290,7 @@
 "columns": 80,
 "exit": {
 "code": 0,
-"stdout": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\n\nPlays Slay the Spire 2 nonstop through the STS2_MCP mod, the first Slay the\nSpire through CommunicationMod (--game sts1), or both at the same time (--game\nboth).\n\noptions:\n  -h, --help            show this help message and exit\n  --game {sts2,sts1,both}\n                        which game to play: sts2 (default), sts1 (the first\n                        Slay the Spire), or both at once (a bot process for\n                        each, with the other options passed on to both)\n  --host HOST\n  --port PORT           where the bridge listens (default: 15526 for sts2,\n                        15527 for sts1's relay)\n  --character CHARACTER\n                        \"auto\" and \"random\" play a character with the lowest\n                        ascension unlocked (drawn at random among those on\n                        that level), always at the highest ascension it has\n                        unlocked; or a character id (e.g. IRONCLAD;\n                        THE_SILENT, DEFECT or WATCHER in sts1), or \"cycle\"\n                        over unlocked ones (default: auto)\n  --ascension LEVEL     play only the standard game at this ascension (or the\n                        highest unlocked below it), the characters taking\n                        turns (default: climb, every run at the highest\n                        ascension unlocked, Blitz and Dread in their turn)\n  --runs RUNS           stop after this many runs (default: never stop)\n  --first CHARACTER     with --character auto: play this character until it\n                        has earned all of its own epochs, then carry on as\n                        usual\n  --no-tuning           always play with the default settings instead of\n                        trying variations and learning from the results\n  --no-launch           never start or kill the game; only play when it is up\n  --launch-cmd LAUNCH_CMD\n                        command that starts the game (default for sts2: 'steam\n                        -applaunch 2868840'; for sts1: ModTheSpire with\n                        BaseMod and CommunicationMod)\n  --fast-mode {instant,fast,normal,keep}\n                        game animation speed, set through the mod each time\n                        the bot connects; \"keep\" leaves the setting alone\n                        (default: instant, the fastest)\n  --full-graphics       keep the game's normal window and graphics (default:\n                        maximised window, no anti-aliasing, uncapped frame\n                        rate)\n  --small-window        shrink the game window to 960x540 instead of full\n                        screen\n  --windowed            a maximised window instead of full screen (both games)\n  --time-scale TIME_SCALE\n                        how many times faster the game's clock runs, set\n                        through the mod for the session (default: 16; 1 leaves\n                        it alone)\n  --render-fps FPS      frames Slay the Spire 2 draws a second; the frames\n                        between are processed without drawing, which keeps a\n                        fast clock smooth (default: the screen's refresh rate;\n                        0 draws every frame)\n  --sts1-time-scale STS1_TIME_SCALE\n                        the same for the first Slay the Spire, through the\n                        bot's own ModTheSpire mod (default: 16; 1 leaves it\n                        alone)\n  --stuck-timeout STUCK_TIMEOUT\n                        seconds without any change before the game is\n                        restarted\n  --poll POLL           seconds between state polls when there is nothing to\n                        do (0.2 until 2026-11-26)\n  --log-dir LOG_DIR     logs and run history (default: ~/.local/state/sts2bot,\n                        and its sts1/ for the first game)\n  -v, --verbose         log every action\n",
+"stdout": "",
 "stderr": ""
 }
 },
@@ -301,7 +301,7 @@
 "columns": 80,
 "exit": {
 "code": 0,
-"stdout": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\n\nPlays Slay the Spire 2 nonstop through the STS2_MCP mod, the first Slay the\nSpire through CommunicationMod (--game sts1), or both at the same time (--game\nboth).\n\noptions:\n  -h, --help            show this help message and exit\n  --game {sts2,sts1,both}\n                        which game to play: sts2 (default), sts1 (the first\n                        Slay the Spire), or both at once (a bot process for\n                        each, with the other options passed on to both)\n  --host HOST\n  --port PORT           where the bridge listens (default: 15526 for sts2,\n                        15527 for sts1's relay)\n  --character CHARACTER\n                        \"auto\" and \"random\" play a character with the lowest\n                        ascension unlocked (drawn at random among those on\n                        that level), always at the highest ascension it has\n                        unlocked; or a character id (e.g. IRONCLAD;\n                        THE_SILENT, DEFECT or WATCHER in sts1), or \"cycle\"\n                        over unlocked ones (default: auto)\n  --ascension LEVEL     play only the standard game at this ascension (or the\n                        highest unlocked below it), the characters taking\n                        turns (default: climb, every run at the highest\n                        ascension unlocked, Blitz and Dread in their turn)\n  --runs RUNS           stop after this many runs (default: never stop)\n  --first CHARACTER     with --character auto: play this character until it\n                        has earned all of its own epochs, then carry on as\n                        usual\n  --no-tuning           always play with the default settings instead of\n                        trying variations and learning from the results\n  --no-launch           never start or kill the game; only play when it is up\n  --launch-cmd LAUNCH_CMD\n                        command that starts the game (default for sts2: 'steam\n                        -applaunch 2868840'; for sts1: ModTheSpire with\n                        BaseMod and CommunicationMod)\n  --fast-mode {instant,fast,normal,keep}\n                        game animation speed, set through the mod each time\n                        the bot connects; \"keep\" leaves the setting alone\n                        (default: instant, the fastest)\n  --full-graphics       keep the game's normal window and graphics (default:\n                        maximised window, no anti-aliasing, uncapped frame\n                        rate)\n  --small-window        shrink the game window to 960x540 instead of full\n                        screen\n  --windowed            a maximised window instead of full screen (both games)\n  --time-scale TIME_SCALE\n                        how many times faster the game's clock runs, set\n                        through the mod for the session (default: 16; 1 leaves\n                        it alone)\n  --render-fps FPS      frames Slay the Spire 2 draws a second; the frames\n                        between are processed without drawing, which keeps a\n                        fast clock smooth (default: the screen's refresh rate;\n                        0 draws every frame)\n  --sts1-time-scale STS1_TIME_SCALE\n                        the same for the first Slay the Spire, through the\n                        bot's own ModTheSpire mod (default: 16; 1 leaves it\n                        alone)\n  --stuck-timeout STUCK_TIMEOUT\n                        seconds without any change before the game is\n                        restarted\n  --poll POLL           seconds between state polls when there is nothing to\n                        do (0.2 until 2026-11-26)\n  --log-dir LOG_DIR     logs and run history (default: ~/.local/state/sts2bot,\n                        and its sts1/ for the first game)\n  -v, --verbose         log every action\n",
+"stdout": "",
 "stderr": ""
 }
 },
@@ -312,7 +312,7 @@
 "columns": 80,
 "exit": {
 "code": 0,
-"stdout": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\n\nPlays Slay the Spire 2 nonstop through the STS2_MCP mod, the first Slay the\nSpire through CommunicationMod (--game sts1), or both at the same time (--game\nboth).\n\noptions:\n  -h, --help            show this help message and exit\n  --game {sts2,sts1,both}\n                        which game to play: sts2 (default), sts1 (the first\n                        Slay the Spire), or both at once (a bot process for\n                        each, with the other options passed on to both)\n  --host HOST\n  --port PORT           where the bridge listens (default: 15526 for sts2,\n                        15527 for sts1's relay)\n  --character CHARACTER\n                        \"auto\" and \"random\" play a character with the lowest\n                        ascension unlocked (drawn at random among those on\n                        that level), always at the highest ascension it has\n                        unlocked; or a character id (e.g. IRONCLAD;\n                        THE_SILENT, DEFECT or WATCHER in sts1), or \"cycle\"\n                        over unlocked ones (default: auto)\n  --ascension LEVEL     play only the standard game at this ascension (or the\n                        highest unlocked below it), the characters taking\n                        turns (default: climb, every run at the highest\n                        ascension unlocked, Blitz and Dread in their turn)\n  --runs RUNS           stop after this many runs (default: never stop)\n  --first CHARACTER     with --character auto: play this character until it\n                        has earned all of its own epochs, then carry on as\n                        usual\n  --no-tuning           always play with the default settings instead of\n                        trying variations and learning from the results\n  --no-launch           never start or kill the game; only play when it is up\n  --launch-cmd LAUNCH_CMD\n                        command that starts the game (default for sts2: 'steam\n                        -applaunch 2868840'; for sts1: ModTheSpire with\n                        BaseMod and CommunicationMod)\n  --fast-mode {instant,fast,normal,keep}\n                        game animation speed, set through the mod each time\n                        the bot connects; \"keep\" leaves the setting alone\n                        (default: instant, the fastest)\n  --full-graphics       keep the game's normal window and graphics (default:\n                        maximised window, no anti-aliasing, uncapped frame\n                        rate)\n  --small-window        shrink the game window to 960x540 instead of full\n                        screen\n  --windowed            a maximised window instead of full screen (both games)\n  --time-scale TIME_SCALE\n                        how many times faster the game's clock runs, set\n                        through the mod for the session (default: 16; 1 leaves\n                        it alone)\n  --render-fps FPS      frames Slay the Spire 2 draws a second; the frames\n                        between are processed without drawing, which keeps a\n                        fast clock smooth (default: the screen's refresh rate;\n                        0 draws every frame)\n  --sts1-time-scale STS1_TIME_SCALE\n                        the same for the first Slay the Spire, through the\n                        bot's own ModTheSpire mod (default: 16; 1 leaves it\n                        alone)\n  --stuck-timeout STUCK_TIMEOUT\n                        seconds without any change before the game is\n                        restarted\n  --poll POLL           seconds between state polls when there is nothing to\n                        do (0.2 until 2026-11-26)\n  --log-dir LOG_DIR     logs and run history (default: ~/.local/state/sts2bot,\n                        and its sts1/ for the first game)\n  -v, --verbose         log every action\n",
+"stdout": "",
 "stderr": ""
 }
 },
@@ -323,7 +323,7 @@
 "columns": 80,
 "exit": {
 "code": 0,
-"stdout": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\n\nPlays Slay the Spire 2 nonstop through the STS2_MCP mod, the first Slay the\nSpire through CommunicationMod (--game sts1), or both at the same time (--game\nboth).\n\noptions:\n  -h, --help            show this help message and exit\n  --game {sts2,sts1,both}\n                        which game to play: sts2 (default), sts1 (the first\n                        Slay the Spire), or both at once (a bot process for\n                        each, with the other options passed on to both)\n  --host HOST\n  --port PORT           where the bridge listens (default: 15526 for sts2,\n                        15527 for sts1's relay)\n  --character CHARACTER\n                        \"auto\" and \"random\" play a character with the lowest\n                        ascension unlocked (drawn at random among those on\n                        that level), always at the highest ascension it has\n                        unlocked; or a character id (e.g. IRONCLAD;\n                        THE_SILENT, DEFECT or WATCHER in sts1), or \"cycle\"\n                        over unlocked ones (default: auto)\n  --ascension LEVEL     play only the standard game at this ascension (or the\n                        highest unlocked below it), the characters taking\n                        turns (default: climb, every run at the highest\n                        ascension unlocked, Blitz and Dread in their turn)\n  --runs RUNS           stop after this many runs (default: never stop)\n  --first CHARACTER     with --character auto: play this character until it\n                        has earned all of its own epochs, then carry on as\n                        usual\n  --no-tuning           always play with the default settings instead of\n                        trying variations and learning from the results\n  --no-launch           never start or kill the game; only play when it is up\n  --launch-cmd LAUNCH_CMD\n                        command that starts the game (default for sts2: 'steam\n                        -applaunch 2868840'; for sts1: ModTheSpire with\n                        BaseMod and CommunicationMod)\n  --fast-mode {instant,fast,normal,keep}\n                        game animation speed, set through the mod each time\n                        the bot connects; \"keep\" leaves the setting alone\n                        (default: instant, the fastest)\n  --full-graphics       keep the game's normal window and graphics (default:\n                        maximised window, no anti-aliasing, uncapped frame\n                        rate)\n  --small-window        shrink the game window to 960x540 instead of full\n                        screen\n  --windowed            a maximised window instead of full screen (both games)\n  --time-scale TIME_SCALE\n                        how many times faster the game's clock runs, set\n                        through the mod for the session (default: 16; 1 leaves\n                        it alone)\n  --render-fps FPS      frames Slay the Spire 2 draws a second; the frames\n                        between are processed without drawing, which keeps a\n                        fast clock smooth (default: the screen's refresh rate;\n                        0 draws every frame)\n  --sts1-time-scale STS1_TIME_SCALE\n                        the same for the first Slay the Spire, through the\n                        bot's own ModTheSpire mod (default: 16; 1 leaves it\n                        alone)\n  --stuck-timeout STUCK_TIMEOUT\n                        seconds without any change before the game is\n                        restarted\n  --poll POLL           seconds between state polls when there is nothing to\n                        do (0.2 until 2026-11-26)\n  --log-dir LOG_DIR     logs and run history (default: ~/.local/state/sts2bot,\n                        and its sts1/ for the first game)\n  -v, --verbose         log every action\n",
+"stdout": "",
 "stderr": ""
 }
 },
@@ -335,7 +335,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: -x\n"
+"stderr": ""
 }
 },
 {
@@ -346,7 +346,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument -v/--verbose: ignored explicit argument '3'\n"
+"stderr": ""
 }
 },
 {
@@ -357,7 +357,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument -v/--verbose: ignored explicit argument '-x'\n"
+"stderr": ""
 }
 },
 {
@@ -368,7 +368,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: -x\n"
+"stderr": ""
 }
 },
 {
@@ -379,7 +379,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument -v/--verbose: ignored explicit argument '3'\n"
+"stderr": ""
 }
 },
 {
@@ -390,7 +390,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument -v/--verbose: ignored explicit argument ''\n"
+"stderr": ""
 }
 },
 {
@@ -593,7 +593,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --port: invalid int value: '1__0'\n"
+"stderr": ""
 }
 },
 {
@@ -605,7 +605,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --port: invalid int value: '_1'\n"
+"stderr": ""
 }
 },
 {
@@ -617,7 +617,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --port: invalid int value: '1.5'\n"
+"stderr": ""
 }
 },
 {
@@ -629,7 +629,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --port: invalid int value: 'x'\n"
+"stderr": ""
 }
 },
 {
@@ -641,7 +641,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --port: invalid int value: ''\n"
+"stderr": ""
 }
 },
 {
@@ -652,7 +652,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --port: invalid int value: ''\n"
+"stderr": ""
 }
 },
 {
@@ -663,7 +663,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --port: expected one argument\n"
+"stderr": ""
 }
 },
 {
@@ -675,7 +675,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --port: expected one argument\n"
+"stderr": ""
 }
 },
 {
@@ -719,7 +719,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: ambiguous option: --po could match --port, --poll\n"
+"stderr": ""
 }
 },
 {
@@ -959,7 +959,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --runs: invalid int value: 'three'\n"
+"stderr": ""
 }
 },
 {
@@ -1095,7 +1095,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: ambiguous option: --no could match --no-tuning, --no-launch\n"
+"stderr": ""
 }
 },
 {
@@ -1107,7 +1107,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: ambiguous option: --no- could match --no-tuning, --no-launch\n"
+"stderr": ""
 }
 },
 {
@@ -1118,7 +1118,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --no-launch: ignored explicit argument '3'\n"
+"stderr": ""
 }
 },
 {
@@ -1226,7 +1226,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --launch-cmd: expected one argument\n"
+"stderr": ""
 }
 },
 {
@@ -1365,7 +1365,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --fast-mode: invalid choice: 'slow' (choose from 'instant', 'fast', 'normal', 'keep')\n"
+"stderr": ""
 }
 },
 {
@@ -1409,7 +1409,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: ambiguous option: --f could match --first, --fast-mode, --full-graphics\n"
+"stderr": ""
 }
 },
 {
@@ -1484,7 +1484,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: ambiguous option: --s could match --small-window, --sts1-time-scale, --stuck-timeout\n"
+"stderr": ""
 }
 },
 {
@@ -1687,7 +1687,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --time-scale: expected one argument\n"
+"stderr": ""
 }
 },
 {
@@ -1763,7 +1763,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --time-scale: invalid float value: '1,5'\n"
+"stderr": ""
 }
 },
 {
@@ -1775,7 +1775,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --time-scale: invalid float value: '0x10'\n"
+"stderr": ""
 }
 },
 {
@@ -1819,7 +1819,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --time-scale: expected one argument\n"
+"stderr": ""
 }
 },
 {
@@ -1831,7 +1831,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --time-scale: invalid float value: 'e5'\n"
+"stderr": ""
 }
 },
 {
@@ -1843,7 +1843,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --time-scale: invalid float value: '.'\n"
+"stderr": ""
 }
 },
 {
@@ -1855,7 +1855,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --poll: invalid float value: 'abc'\n"
+"stderr": ""
 }
 },
 {
@@ -2186,7 +2186,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: extra\n"
+"stderr": ""
 }
 },
 {
@@ -2198,7 +2198,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: -- x\n"
+"stderr": ""
 }
 },
 {
@@ -2209,7 +2209,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: --\n"
+"stderr": ""
 }
 },
 {
@@ -2222,7 +2222,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: -- -v\n"
+"stderr": ""
 }
 },
 {
@@ -2235,7 +2235,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --port: expected one argument\n"
+"stderr": ""
 }
 },
 {
@@ -2250,7 +2250,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: a --bogus b c\n"
+"stderr": ""
 }
 },
 {
@@ -2261,7 +2261,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: --bogus=1\n"
+"stderr": ""
 }
 },
 {
@@ -2272,7 +2272,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: -\n"
+"stderr": ""
 }
 },
 {
@@ -2283,7 +2283,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: -5\n"
+"stderr": ""
 }
 },
 {
@@ -2294,7 +2294,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: -5.5\n"
+"stderr": ""
 }
 },
 {
@@ -2305,7 +2305,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: ---x\n"
+"stderr": ""
 }
 },
 {
@@ -2318,7 +2318,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: x y\n"
+"stderr": ""
 }
 },
 {
@@ -2329,7 +2329,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: -q r\n"
+"stderr": ""
 }
 },
 {
@@ -2340,7 +2340,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: \n"
+"stderr": ""
 }
 },
 {
@@ -2351,7 +2351,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --windowed: ignored explicit argument 'yes'\n"
+"stderr": ""
 }
 },
 {
@@ -2361,7 +2361,7 @@
 "columns": 80,
 "exit": {
 "code": 0,
-"stdout": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\n\nPlays Slay the Spire 2 nonstop through the STS2_MCP mod, the first Slay the\nSpire through CommunicationMod (--game sts1), or both at the same time (--game\nboth).\n\noptions:\n  -h, --help            show this help message and exit\n  --game {sts2,sts1,both}\n                        which game to play: sts2 (default), sts1 (the first\n                        Slay the Spire), or both at once (a bot process for\n                        each, with the other options passed on to both)\n  --host HOST\n  --port PORT           where the bridge listens (default: 15526 for sts2,\n                        15527 for sts1's relay)\n  --character CHARACTER\n                        \"auto\" and \"random\" play a character with the lowest\n                        ascension unlocked (drawn at random among those on\n                        that level), always at the highest ascension it has\n                        unlocked; or a character id (e.g. IRONCLAD;\n                        THE_SILENT, DEFECT or WATCHER in sts1), or \"cycle\"\n                        over unlocked ones (default: auto)\n  --ascension LEVEL     play only the standard game at this ascension (or the\n                        highest unlocked below it), the characters taking\n                        turns (default: climb, every run at the highest\n                        ascension unlocked, Blitz and Dread in their turn)\n  --runs RUNS           stop after this many runs (default: never stop)\n  --first CHARACTER     with --character auto: play this character until it\n                        has earned all of its own epochs, then carry on as\n                        usual\n  --no-tuning           always play with the default settings instead of\n                        trying variations and learning from the results\n  --no-launch           never start or kill the game; only play when it is up\n  --launch-cmd LAUNCH_CMD\n                        command that starts the game (default for sts2: 'steam\n                        -applaunch 2868840'; for sts1: ModTheSpire with\n                        BaseMod and CommunicationMod)\n  --fast-mode {instant,fast,normal,keep}\n                        game animation speed, set through the mod each time\n                        the bot connects; \"keep\" leaves the setting alone\n                        (default: instant, the fastest)\n  --full-graphics       keep the game's normal window and graphics (default:\n                        maximised window, no anti-aliasing, uncapped frame\n                        rate)\n  --small-window        shrink the game window to 960x540 instead of full\n                        screen\n  --windowed            a maximised window instead of full screen (both games)\n  --time-scale TIME_SCALE\n                        how many times faster the game's clock runs, set\n                        through the mod for the session (default: 16; 1 leaves\n                        it alone)\n  --render-fps FPS      frames Slay the Spire 2 draws a second; the frames\n                        between are processed without drawing, which keeps a\n                        fast clock smooth (default: the screen's refresh rate;\n                        0 draws every frame)\n  --sts1-time-scale STS1_TIME_SCALE\n                        the same for the first Slay the Spire, through the\n                        bot's own ModTheSpire mod (default: 16; 1 leaves it\n                        alone)\n  --stuck-timeout STUCK_TIMEOUT\n                        seconds without any change before the game is\n                        restarted\n  --poll POLL           seconds between state polls when there is nothing to\n                        do (0.2 until 2026-11-26)\n  --log-dir LOG_DIR     logs and run history (default: ~/.local/state/sts2bot,\n                        and its sts1/ for the first game)\n  -v, --verbose         log every action\n",
+"stdout": "",
 "stderr": ""
 }
 },
@@ -2373,7 +2373,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument -h/--help: ignored explicit argument '1'\n"
+"stderr": ""
 }
 },
 {
@@ -2384,7 +2384,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument -h/--help: ignored explicit argument '1'\n"
+"stderr": ""
 }
 },
 {
@@ -2428,7 +2428,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL] [--runs RUNS]\n               [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics]\n               [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: argument --character: expected one argument\n"
+"stderr": ""
 }
 },
 {
@@ -2501,7 +2501,7 @@
 "columns": 40,
 "exit": {
 "code": 0,
-"stdout": "usage: sts2bot [-h]\n               [--game {sts2,sts1,both}]\n               [--host HOST]\n               [--port PORT]\n               [--character CHARACTER]\n               [--ascension LEVEL]\n               [--runs RUNS]\n               [--first CHARACTER]\n               [--no-tuning]\n               [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}]\n               [--full-graphics]\n               [--small-window]\n               [--windowed]\n               [--time-scale TIME_SCALE]\n               [--render-fps FPS]\n               [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT]\n               [--poll POLL]\n               [--log-dir LOG_DIR]\n               [-v]\n\nPlays Slay the Spire 2 nonstop through\nthe STS2_MCP mod, the first Slay the\nSpire through CommunicationMod (--game\nsts1), or both at the same time\n(--game both).\n\noptions:\n  -h, --help      show this help\n                  message and exit\n  --game {sts2,sts1,both}\n                  which game to play:\n                  sts2 (default), sts1\n                  (the first Slay the\n                  Spire), or both at\n                  once (a bot process\n                  for each, with the\n                  other options passed\n                  on to both)\n  --host HOST\n  --port PORT     where the bridge\n                  listens (default:\n                  15526 for sts2,\n                  15527 for sts1's\n                  relay)\n  --character CHARACTER\n                  \"auto\" and \"random\"\n                  play a character\n                  with the lowest\n                  ascension unlocked\n                  (drawn at random\n                  among those on that\n                  level), always at\n                  the highest\n                  ascension it has\n                  unlocked; or a\n                  character id (e.g.\n                  IRONCLAD;\n                  THE_SILENT, DEFECT\n                  or WATCHER in sts1),\n                  or \"cycle\" over\n                  unlocked ones\n                  (default: auto)\n  --ascension LEVEL\n                  play only the\n                  standard game at\n                  this ascension (or\n                  the highest unlocked\n                  below it), the\n                  characters taking\n                  turns (default:\n                  climb, every run at\n                  the highest\n                  ascension unlocked,\n                  Blitz and Dread in\n                  their turn)\n  --runs RUNS     stop after this many\n                  runs (default: never\n                  stop)\n  --first CHARACTER\n                  with --character\n                  auto: play this\n                  character until it\n                  has earned all of\n                  its own epochs, then\n                  carry on as usual\n  --no-tuning     always play with the\n                  default settings\n                  instead of trying\n                  variations and\n                  learning from the\n                  results\n  --no-launch     never start or kill\n                  the game; only play\n                  when it is up\n  --launch-cmd LAUNCH_CMD\n                  command that starts\n                  the game (default\n                  for sts2: 'steam\n                  -applaunch 2868840';\n                  for sts1:\n                  ModTheSpire with\n                  BaseMod and\n                  CommunicationMod)\n  --fast-mode {instant,fast,normal,keep}\n                  game animation\n                  speed, set through\n                  the mod each time\n                  the bot connects;\n                  \"keep\" leaves the\n                  setting alone\n                  (default: instant,\n                  the fastest)\n  --full-graphics\n                  keep the game's\n                  normal window and\n                  graphics (default:\n                  maximised window, no\n                  anti-aliasing,\n                  uncapped frame rate)\n  --small-window  shrink the game\n                  window to 960x540\n                  instead of full\n                  screen\n  --windowed      a maximised window\n                  instead of full\n                  screen (both games)\n  --time-scale TIME_SCALE\n                  how many times\n                  faster the game's\n                  clock runs, set\n                  through the mod for\n                  the session\n                  (default: 16; 1\n                  leaves it alone)\n  --render-fps FPS\n                  frames Slay the\n                  Spire 2 draws a\n                  second; the frames\n                  between are\n                  processed without\n                  drawing, which keeps\n                  a fast clock smooth\n                  (default: the\n                  screen's refresh\n                  rate; 0 draws every\n                  frame)\n  --sts1-time-scale STS1_TIME_SCALE\n                  the same for the\n                  first Slay the\n                  Spire, through the\n                  bot's own\n                  ModTheSpire mod\n                  (default: 16; 1\n                  leaves it alone)\n  --stuck-timeout STUCK_TIMEOUT\n                  seconds without any\n                  change before the\n                  game is restarted\n  --poll POLL     seconds between\n                  state polls when\n                  there is nothing to\n                  do (0.2 until\n                  2026-11-26)\n  --log-dir LOG_DIR\n                  logs and run history\n                  (default: ~/.local/s\n                  tate/sts2bot, and\n                  its sts1/ for the\n                  first game)\n  -v, --verbose   log every action\n",
+"stdout": "",
 "stderr": ""
 }
 },
@@ -2513,7 +2513,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h]\n               [--game {sts2,sts1,both}]\n               [--host HOST]\n               [--port PORT]\n               [--character CHARACTER]\n               [--ascension LEVEL]\n               [--runs RUNS]\n               [--first CHARACTER]\n               [--no-tuning]\n               [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}]\n               [--full-graphics]\n               [--small-window]\n               [--windowed]\n               [--time-scale TIME_SCALE]\n               [--render-fps FPS]\n               [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT]\n               [--poll POLL]\n               [--log-dir LOG_DIR]\n               [-v]\nsts2bot: error: unrecognized arguments: --bogus\n"
+"stderr": ""
 }
 },
 {
@@ -2523,7 +2523,7 @@
 "columns": 60,
 "exit": {
 "code": 0,
-"stdout": "usage: sts2bot [-h] [--game {sts2,sts1,both}]\n               [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL]\n               [--runs RUNS] [--first CHARACTER]\n               [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}]\n               [--full-graphics] [--small-window]\n               [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS]\n               [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT]\n               [--poll POLL] [--log-dir LOG_DIR] [-v]\n\nPlays Slay the Spire 2 nonstop through the STS2_MCP mod,\nthe first Slay the Spire through CommunicationMod (--game\nsts1), or both at the same time (--game both).\n\noptions:\n  -h, --help            show this help message and exit\n  --game {sts2,sts1,both}\n                        which game to play: sts2\n                        (default), sts1 (the first Slay\n                        the Spire), or both at once (a bot\n                        process for each, with the other\n                        options passed on to both)\n  --host HOST\n  --port PORT           where the bridge listens (default:\n                        15526 for sts2, 15527 for sts1's\n                        relay)\n  --character CHARACTER\n                        \"auto\" and \"random\" play a\n                        character with the lowest\n                        ascension unlocked (drawn at\n                        random among those on that level),\n                        always at the highest ascension it\n                        has unlocked; or a character id\n                        (e.g. IRONCLAD; THE_SILENT, DEFECT\n                        or WATCHER in sts1), or \"cycle\"\n                        over unlocked ones (default: auto)\n  --ascension LEVEL     play only the standard game at\n                        this ascension (or the highest\n                        unlocked below it), the characters\n                        taking turns (default: climb,\n                        every run at the highest ascension\n                        unlocked, Blitz and Dread in their\n                        turn)\n  --runs RUNS           stop after this many runs\n                        (default: never stop)\n  --first CHARACTER     with --character auto: play this\n                        character until it has earned all\n                        of its own epochs, then carry on\n                        as usual\n  --no-tuning           always play with the default\n                        settings instead of trying\n                        variations and learning from the\n                        results\n  --no-launch           never start or kill the game; only\n                        play when it is up\n  --launch-cmd LAUNCH_CMD\n                        command that starts the game\n                        (default for sts2: 'steam\n                        -applaunch 2868840'; for sts1:\n                        ModTheSpire with BaseMod and\n                        CommunicationMod)\n  --fast-mode {instant,fast,normal,keep}\n                        game animation speed, set through\n                        the mod each time the bot\n                        connects; \"keep\" leaves the\n                        setting alone (default: instant,\n                        the fastest)\n  --full-graphics       keep the game's normal window and\n                        graphics (default: maximised\n                        window, no anti-aliasing, uncapped\n                        frame rate)\n  --small-window        shrink the game window to 960x540\n                        instead of full screen\n  --windowed            a maximised window instead of full\n                        screen (both games)\n  --time-scale TIME_SCALE\n                        how many times faster the game's\n                        clock runs, set through the mod\n                        for the session (default: 16; 1\n                        leaves it alone)\n  --render-fps FPS      frames Slay the Spire 2 draws a\n                        second; the frames between are\n                        processed without drawing, which\n                        keeps a fast clock smooth\n                        (default: the screen's refresh\n                        rate; 0 draws every frame)\n  --sts1-time-scale STS1_TIME_SCALE\n                        the same for the first Slay the\n                        Spire, through the bot's own\n                        ModTheSpire mod (default: 16; 1\n                        leaves it alone)\n  --stuck-timeout STUCK_TIMEOUT\n                        seconds without any change before\n                        the game is restarted\n  --poll POLL           seconds between state polls when\n                        there is nothing to do (0.2 until\n                        2026-11-26)\n  --log-dir LOG_DIR     logs and run history (default:\n                        ~/.local/state/sts2bot, and its\n                        sts1/ for the first game)\n  -v, --verbose         log every action\n",
+"stdout": "",
 "stderr": ""
 }
 },
@@ -2535,7 +2535,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}]\n               [--host HOST] [--port PORT]\n               [--character CHARACTER] [--ascension LEVEL]\n               [--runs RUNS] [--first CHARACTER]\n               [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}]\n               [--full-graphics] [--small-window]\n               [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS]\n               [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT]\n               [--poll POLL] [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: --bogus\n"
+"stderr": ""
 }
 },
 {
@@ -2545,7 +2545,7 @@
 "columns": 72,
 "exit": {
 "code": 0,
-"stdout": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST]\n               [--port PORT] [--character CHARACTER]\n               [--ascension LEVEL] [--runs RUNS] [--first CHARACTER]\n               [--no-tuning] [--no-launch] [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}]\n               [--full-graphics] [--small-window] [--windowed]\n               [--time-scale TIME_SCALE] [--render-fps FPS]\n               [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\n\nPlays Slay the Spire 2 nonstop through the STS2_MCP mod, the first\nSlay the Spire through CommunicationMod (--game sts1), or both at the\nsame time (--game both).\n\noptions:\n  -h, --help            show this help message and exit\n  --game {sts2,sts1,both}\n                        which game to play: sts2 (default), sts1 (the\n                        first Slay the Spire), or both at once (a bot\n                        process for each, with the other options\n                        passed on to both)\n  --host HOST\n  --port PORT           where the bridge listens (default: 15526 for\n                        sts2, 15527 for sts1's relay)\n  --character CHARACTER\n                        \"auto\" and \"random\" play a character with the\n                        lowest ascension unlocked (drawn at random\n                        among those on that level), always at the\n                        highest ascension it has unlocked; or a\n                        character id (e.g. IRONCLAD; THE_SILENT,\n                        DEFECT or WATCHER in sts1), or \"cycle\" over\n                        unlocked ones (default: auto)\n  --ascension LEVEL     play only the standard game at this ascension\n                        (or the highest unlocked below it), the\n                        characters taking turns (default: climb, every\n                        run at the highest ascension unlocked, Blitz\n                        and Dread in their turn)\n  --runs RUNS           stop after this many runs (default: never\n                        stop)\n  --first CHARACTER     with --character auto: play this character\n                        until it has earned all of its own epochs,\n                        then carry on as usual\n  --no-tuning           always play with the default settings instead\n                        of trying variations and learning from the\n                        results\n  --no-launch           never start or kill the game; only play when\n                        it is up\n  --launch-cmd LAUNCH_CMD\n                        command that starts the game (default for\n                        sts2: 'steam -applaunch 2868840'; for sts1:\n                        ModTheSpire with BaseMod and CommunicationMod)\n  --fast-mode {instant,fast,normal,keep}\n                        game animation speed, set through the mod each\n                        time the bot connects; \"keep\" leaves the\n                        setting alone (default: instant, the fastest)\n  --full-graphics       keep the game's normal window and graphics\n                        (default: maximised window, no anti-aliasing,\n                        uncapped frame rate)\n  --small-window        shrink the game window to 960x540 instead of\n                        full screen\n  --windowed            a maximised window instead of full screen\n                        (both games)\n  --time-scale TIME_SCALE\n                        how many times faster the game's clock runs,\n                        set through the mod for the session (default:\n                        16; 1 leaves it alone)\n  --render-fps FPS      frames Slay the Spire 2 draws a second; the\n                        frames between are processed without drawing,\n                        which keeps a fast clock smooth (default: the\n                        screen's refresh rate; 0 draws every frame)\n  --sts1-time-scale STS1_TIME_SCALE\n                        the same for the first Slay the Spire, through\n                        the bot's own ModTheSpire mod (default: 16; 1\n                        leaves it alone)\n  --stuck-timeout STUCK_TIMEOUT\n                        seconds without any change before the game is\n                        restarted\n  --poll POLL           seconds between state polls when there is\n                        nothing to do (0.2 until 2026-11-26)\n  --log-dir LOG_DIR     logs and run history (default:\n                        ~/.local/state/sts2bot, and its sts1/ for the\n                        first game)\n  -v, --verbose         log every action\n",
+"stdout": "",
 "stderr": ""
 }
 },
@@ -2557,7 +2557,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST]\n               [--port PORT] [--character CHARACTER]\n               [--ascension LEVEL] [--runs RUNS] [--first CHARACTER]\n               [--no-tuning] [--no-launch] [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}]\n               [--full-graphics] [--small-window] [--windowed]\n               [--time-scale TIME_SCALE] [--render-fps FPS]\n               [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL]\n               [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: --bogus\n"
+"stderr": ""
 }
 },
 {
@@ -2567,7 +2567,7 @@
 "columns": 100,
 "exit": {
 "code": 0,
-"stdout": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT] [--character CHARACTER]\n               [--ascension LEVEL] [--runs RUNS] [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD] [--fast-mode {instant,fast,normal,keep}]\n               [--full-graphics] [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL] [--log-dir LOG_DIR] [-v]\n\nPlays Slay the Spire 2 nonstop through the STS2_MCP mod, the first Slay the Spire through\nCommunicationMod (--game sts1), or both at the same time (--game both).\n\noptions:\n  -h, --help            show this help message and exit\n  --game {sts2,sts1,both}\n                        which game to play: sts2 (default), sts1 (the first Slay the Spire), or\n                        both at once (a bot process for each, with the other options passed on to\n                        both)\n  --host HOST\n  --port PORT           where the bridge listens (default: 15526 for sts2, 15527 for sts1's relay)\n  --character CHARACTER\n                        \"auto\" and \"random\" play a character with the lowest ascension unlocked\n                        (drawn at random among those on that level), always at the highest\n                        ascension it has unlocked; or a character id (e.g. IRONCLAD; THE_SILENT,\n                        DEFECT or WATCHER in sts1), or \"cycle\" over unlocked ones (default: auto)\n  --ascension LEVEL     play only the standard game at this ascension (or the highest unlocked\n                        below it), the characters taking turns (default: climb, every run at the\n                        highest ascension unlocked, Blitz and Dread in their turn)\n  --runs RUNS           stop after this many runs (default: never stop)\n  --first CHARACTER     with --character auto: play this character until it has earned all of its\n                        own epochs, then carry on as usual\n  --no-tuning           always play with the default settings instead of trying variations and\n                        learning from the results\n  --no-launch           never start or kill the game; only play when it is up\n  --launch-cmd LAUNCH_CMD\n                        command that starts the game (default for sts2: 'steam -applaunch\n                        2868840'; for sts1: ModTheSpire with BaseMod and CommunicationMod)\n  --fast-mode {instant,fast,normal,keep}\n                        game animation speed, set through the mod each time the bot connects;\n                        \"keep\" leaves the setting alone (default: instant, the fastest)\n  --full-graphics       keep the game's normal window and graphics (default: maximised window, no\n                        anti-aliasing, uncapped frame rate)\n  --small-window        shrink the game window to 960x540 instead of full screen\n  --windowed            a maximised window instead of full screen (both games)\n  --time-scale TIME_SCALE\n                        how many times faster the game's clock runs, set through the mod for the\n                        session (default: 16; 1 leaves it alone)\n  --render-fps FPS      frames Slay the Spire 2 draws a second; the frames between are processed\n                        without drawing, which keeps a fast clock smooth (default: the screen's\n                        refresh rate; 0 draws every frame)\n  --sts1-time-scale STS1_TIME_SCALE\n                        the same for the first Slay the Spire, through the bot's own ModTheSpire\n                        mod (default: 16; 1 leaves it alone)\n  --stuck-timeout STUCK_TIMEOUT\n                        seconds without any change before the game is restarted\n  --poll POLL           seconds between state polls when there is nothing to do (0.2 until\n                        2026-11-26)\n  --log-dir LOG_DIR     logs and run history (default: ~/.local/state/sts2bot, and its sts1/ for\n                        the first game)\n  -v, --verbose         log every action\n",
+"stdout": "",
 "stderr": ""
 }
 },
@@ -2579,7 +2579,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT] [--character CHARACTER]\n               [--ascension LEVEL] [--runs RUNS] [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD] [--fast-mode {instant,fast,normal,keep}]\n               [--full-graphics] [--small-window] [--windowed] [--time-scale TIME_SCALE]\n               [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL] [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: --bogus\n"
+"stderr": ""
 }
 },
 {
@@ -2589,7 +2589,7 @@
 "columns": 120,
 "exit": {
 "code": 0,
-"stdout": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT] [--character CHARACTER] [--ascension LEVEL]\n               [--runs RUNS] [--first CHARACTER] [--no-tuning] [--no-launch] [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics] [--small-window] [--windowed]\n               [--time-scale TIME_SCALE] [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL] [--log-dir LOG_DIR] [-v]\n\nPlays Slay the Spire 2 nonstop through the STS2_MCP mod, the first Slay the Spire through CommunicationMod (--game\nsts1), or both at the same time (--game both).\n\noptions:\n  -h, --help            show this help message and exit\n  --game {sts2,sts1,both}\n                        which game to play: sts2 (default), sts1 (the first Slay the Spire), or both at once (a bot\n                        process for each, with the other options passed on to both)\n  --host HOST\n  --port PORT           where the bridge listens (default: 15526 for sts2, 15527 for sts1's relay)\n  --character CHARACTER\n                        \"auto\" and \"random\" play a character with the lowest ascension unlocked (drawn at random among\n                        those on that level), always at the highest ascension it has unlocked; or a character id (e.g.\n                        IRONCLAD; THE_SILENT, DEFECT or WATCHER in sts1), or \"cycle\" over unlocked ones (default:\n                        auto)\n  --ascension LEVEL     play only the standard game at this ascension (or the highest unlocked below it), the\n                        characters taking turns (default: climb, every run at the highest ascension unlocked, Blitz\n                        and Dread in their turn)\n  --runs RUNS           stop after this many runs (default: never stop)\n  --first CHARACTER     with --character auto: play this character until it has earned all of its own epochs, then\n                        carry on as usual\n  --no-tuning           always play with the default settings instead of trying variations and learning from the\n                        results\n  --no-launch           never start or kill the game; only play when it is up\n  --launch-cmd LAUNCH_CMD\n                        command that starts the game (default for sts2: 'steam -applaunch 2868840'; for sts1:\n                        ModTheSpire with BaseMod and CommunicationMod)\n  --fast-mode {instant,fast,normal,keep}\n                        game animation speed, set through the mod each time the bot connects; \"keep\" leaves the\n                        setting alone (default: instant, the fastest)\n  --full-graphics       keep the game's normal window and graphics (default: maximised window, no anti-aliasing,\n                        uncapped frame rate)\n  --small-window        shrink the game window to 960x540 instead of full screen\n  --windowed            a maximised window instead of full screen (both games)\n  --time-scale TIME_SCALE\n                        how many times faster the game's clock runs, set through the mod for the session (default: 16;\n                        1 leaves it alone)\n  --render-fps FPS      frames Slay the Spire 2 draws a second; the frames between are processed without drawing,\n                        which keeps a fast clock smooth (default: the screen's refresh rate; 0 draws every frame)\n  --sts1-time-scale STS1_TIME_SCALE\n                        the same for the first Slay the Spire, through the bot's own ModTheSpire mod (default: 16; 1\n                        leaves it alone)\n  --stuck-timeout STUCK_TIMEOUT\n                        seconds without any change before the game is restarted\n  --poll POLL           seconds between state polls when there is nothing to do (0.2 until 2026-11-26)\n  --log-dir LOG_DIR     logs and run history (default: ~/.local/state/sts2bot, and its sts1/ for the first game)\n  -v, --verbose         log every action\n",
+"stdout": "",
 "stderr": ""
 }
 },
@@ -2601,7 +2601,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT] [--character CHARACTER] [--ascension LEVEL]\n               [--runs RUNS] [--first CHARACTER] [--no-tuning] [--no-launch] [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}] [--full-graphics] [--small-window] [--windowed]\n               [--time-scale TIME_SCALE] [--render-fps FPS] [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT] [--poll POLL] [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: --bogus\n"
+"stderr": ""
 }
 },
 {
@@ -2611,7 +2611,7 @@
 "columns": 200,
 "exit": {
 "code": 0,
-"stdout": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT] [--character CHARACTER] [--ascension LEVEL] [--runs RUNS] [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD] [--fast-mode {instant,fast,normal,keep}] [--full-graphics] [--small-window] [--windowed] [--time-scale TIME_SCALE] [--render-fps FPS]\n               [--sts1-time-scale STS1_TIME_SCALE] [--stuck-timeout STUCK_TIMEOUT] [--poll POLL] [--log-dir LOG_DIR] [-v]\n\nPlays Slay the Spire 2 nonstop through the STS2_MCP mod, the first Slay the Spire through CommunicationMod (--game sts1), or both at the same time (--game both).\n\noptions:\n  -h, --help            show this help message and exit\n  --game {sts2,sts1,both}\n                        which game to play: sts2 (default), sts1 (the first Slay the Spire), or both at once (a bot process for each, with the other options passed on to both)\n  --host HOST\n  --port PORT           where the bridge listens (default: 15526 for sts2, 15527 for sts1's relay)\n  --character CHARACTER\n                        \"auto\" and \"random\" play a character with the lowest ascension unlocked (drawn at random among those on that level), always at the highest ascension it has unlocked; or a\n                        character id (e.g. IRONCLAD; THE_SILENT, DEFECT or WATCHER in sts1), or \"cycle\" over unlocked ones (default: auto)\n  --ascension LEVEL     play only the standard game at this ascension (or the highest unlocked below it), the characters taking turns (default: climb, every run at the highest ascension unlocked,\n                        Blitz and Dread in their turn)\n  --runs RUNS           stop after this many runs (default: never stop)\n  --first CHARACTER     with --character auto: play this character until it has earned all of its own epochs, then carry on as usual\n  --no-tuning           always play with the default settings instead of trying variations and learning from the results\n  --no-launch           never start or kill the game; only play when it is up\n  --launch-cmd LAUNCH_CMD\n                        command that starts the game (default for sts2: 'steam -applaunch 2868840'; for sts1: ModTheSpire with BaseMod and CommunicationMod)\n  --fast-mode {instant,fast,normal,keep}\n                        game animation speed, set through the mod each time the bot connects; \"keep\" leaves the setting alone (default: instant, the fastest)\n  --full-graphics       keep the game's normal window and graphics (default: maximised window, no anti-aliasing, uncapped frame rate)\n  --small-window        shrink the game window to 960x540 instead of full screen\n  --windowed            a maximised window instead of full screen (both games)\n  --time-scale TIME_SCALE\n                        how many times faster the game's clock runs, set through the mod for the session (default: 16; 1 leaves it alone)\n  --render-fps FPS      frames Slay the Spire 2 draws a second; the frames between are processed without drawing, which keeps a fast clock smooth (default: the screen's refresh rate; 0 draws every\n                        frame)\n  --sts1-time-scale STS1_TIME_SCALE\n                        the same for the first Slay the Spire, through the bot's own ModTheSpire mod (default: 16; 1 leaves it alone)\n  --stuck-timeout STUCK_TIMEOUT\n                        seconds without any change before the game is restarted\n  --poll POLL           seconds between state polls when there is nothing to do (0.2 until 2026-11-26)\n  --log-dir LOG_DIR     logs and run history (default: ~/.local/state/sts2bot, and its sts1/ for the first game)\n  -v, --verbose         log every action\n",
+"stdout": "",
 "stderr": ""
 }
 },
@@ -2623,7 +2623,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h] [--game {sts2,sts1,both}] [--host HOST] [--port PORT] [--character CHARACTER] [--ascension LEVEL] [--runs RUNS] [--first CHARACTER] [--no-tuning] [--no-launch]\n               [--launch-cmd LAUNCH_CMD] [--fast-mode {instant,fast,normal,keep}] [--full-graphics] [--small-window] [--windowed] [--time-scale TIME_SCALE] [--render-fps FPS]\n               [--sts1-time-scale STS1_TIME_SCALE] [--stuck-timeout STUCK_TIMEOUT] [--poll POLL] [--log-dir LOG_DIR] [-v]\nsts2bot: error: unrecognized arguments: --bogus\n"
+"stderr": ""
 }
 },
 {
@@ -2633,7 +2633,7 @@
 "columns": 30,
 "exit": {
 "code": 0,
-"stdout": "usage: sts2bot [-h]\n               [--game {sts2,sts1,both}]\n               [--host HOST]\n               [--port PORT]\n               [--character CHARACTER]\n               [--ascension LEVEL]\n               [--runs RUNS]\n               [--first CHARACTER]\n               [--no-tuning]\n               [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}]\n               [--full-graphics]\n               [--small-window]\n               [--windowed]\n               [--time-scale TIME_SCALE]\n               [--render-fps FPS]\n               [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT]\n               [--poll POLL]\n               [--log-dir LOG_DIR]\n               [-v]\n\nPlays Slay the Spire 2\nnonstop through the STS2_MCP\nmod, the first Slay the\nSpire through\nCommunicationMod (--game\nsts1), or both at the same\ntime (--game both).\n\noptions:\n  -h, --help\n        show this help\n        message and exit\n  --game {sts2,sts1,both}\n        which game to play:\n        sts2 (default), sts1\n        (the first Slay the\n        Spire), or both at\n        once (a bot process\n        for each, with the\n        other options passed\n        on to both)\n  --host HOST\n  --port PORT\n        where the bridge\n        listens (default:\n        15526 for sts2,\n        15527 for sts1's\n        relay)\n  --character CHARACTER\n        \"auto\" and \"random\"\n        play a character\n        with the lowest\n        ascension unlocked\n        (drawn at random\n        among those on that\n        level), always at\n        the highest\n        ascension it has\n        unlocked; or a\n        character id (e.g.\n        IRONCLAD;\n        THE_SILENT, DEFECT\n        or WATCHER in sts1),\n        or \"cycle\" over\n        unlocked ones\n        (default: auto)\n  --ascension LEVEL\n        play only the\n        standard game at\n        this ascension (or\n        the highest unlocked\n        below it), the\n        characters taking\n        turns (default:\n        climb, every run at\n        the highest\n        ascension unlocked,\n        Blitz and Dread in\n        their turn)\n  --runs RUNS\n        stop after this many\n        runs (default: never\n        stop)\n  --first CHARACTER\n        with --character\n        auto: play this\n        character until it\n        has earned all of\n        its own epochs, then\n        carry on as usual\n  --no-tuning\n        always play with the\n        default settings\n        instead of trying\n        variations and\n        learning from the\n        results\n  --no-launch\n        never start or kill\n        the game; only play\n        when it is up\n  --launch-cmd LAUNCH_CMD\n        command that starts\n        the game (default\n        for sts2: 'steam\n        -applaunch 2868840';\n        for sts1:\n        ModTheSpire with\n        BaseMod and\n        CommunicationMod)\n  --fast-mode {instant,fast,normal,keep}\n        game animation\n        speed, set through\n        the mod each time\n        the bot connects;\n        \"keep\" leaves the\n        setting alone\n        (default: instant,\n        the fastest)\n  --full-graphics\n        keep the game's\n        normal window and\n        graphics (default:\n        maximised window, no\n        anti-aliasing,\n        uncapped frame rate)\n  --small-window\n        shrink the game\n        window to 960x540\n        instead of full\n        screen\n  --windowed\n        a maximised window\n        instead of full\n        screen (both games)\n  --time-scale TIME_SCALE\n        how many times\n        faster the game's\n        clock runs, set\n        through the mod for\n        the session\n        (default: 16; 1\n        leaves it alone)\n  --render-fps FPS\n        frames Slay the\n        Spire 2 draws a\n        second; the frames\n        between are\n        processed without\n        drawing, which keeps\n        a fast clock smooth\n        (default: the\n        screen's refresh\n        rate; 0 draws every\n        frame)\n  --sts1-time-scale STS1_TIME_SCALE\n        the same for the\n        first Slay the\n        Spire, through the\n        bot's own\n        ModTheSpire mod\n        (default: 16; 1\n        leaves it alone)\n  --stuck-timeout STUCK_TIMEOUT\n        seconds without any\n        change before the\n        game is restarted\n  --poll POLL\n        seconds between\n        state polls when\n        there is nothing to\n        do (0.2 until\n        2026-11-26)\n  --log-dir LOG_DIR\n        logs and run history\n        (default: ~/.local/s\n        tate/sts2bot, and\n        its sts1/ for the\n        first game)\n  -v, --verbose\n        log every action\n",
+"stdout": "",
 "stderr": ""
 }
 },
@@ -2645,7 +2645,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot [-h]\n               [--game {sts2,sts1,both}]\n               [--host HOST]\n               [--port PORT]\n               [--character CHARACTER]\n               [--ascension LEVEL]\n               [--runs RUNS]\n               [--first CHARACTER]\n               [--no-tuning]\n               [--no-launch]\n               [--launch-cmd LAUNCH_CMD]\n               [--fast-mode {instant,fast,normal,keep}]\n               [--full-graphics]\n               [--small-window]\n               [--windowed]\n               [--time-scale TIME_SCALE]\n               [--render-fps FPS]\n               [--sts1-time-scale STS1_TIME_SCALE]\n               [--stuck-timeout STUCK_TIMEOUT]\n               [--poll POLL]\n               [--log-dir LOG_DIR]\n               [-v]\nsts2bot: error: unrecognized arguments: --bogus\n"
+"stderr": ""
 }
 },
 {
@@ -2655,7 +2655,7 @@
 "columns": 20,
 "exit": {
 "code": 0,
-"stdout": "usage: sts2bot\n       [-h]\n       [--game {sts2,sts1,both}]\n       [--host HOST]\n       [--port PORT]\n       [--character CHARACTER]\n       [--ascension LEVEL]\n       [--runs RUNS]\n       [--first CHARACTER]\n       [--no-tuning]\n       [--no-launch]\n       [--launch-cmd LAUNCH_CMD]\n       [--fast-mode {instant,fast,normal,keep}]\n       [--full-graphics]\n       [--small-window]\n       [--windowed]\n       [--time-scale TIME_SCALE]\n       [--render-fps FPS]\n       [--sts1-time-scale STS1_TIME_SCALE]\n       [--stuck-timeout STUCK_TIMEOUT]\n       [--poll POLL]\n       [--log-dir LOG_DIR]\n       [-v]\n\nPlays Slay the\nSpire 2 nonstop\nthrough the\nSTS2_MCP mod, the\nfirst Slay the\nSpire through\nCommunicationMod\n(--game sts1), or\nboth at the same\ntime (--game\nboth).\n\noptions:\n  -h, --help\n    show this help\n    message and\n    exit\n  --game {sts2,sts1,both}\n    which game to\n    play: sts2\n    (default),\n    sts1 (the\n    first Slay the\n    Spire), or\n    both at once\n    (a bot process\n    for each, with\n    the other\n    options passed\n    on to both)\n  --host HOST\n  --port PORT\n    where the\n    bridge listens\n    (default:\n    15526 for\n    sts2, 15527\n    for sts1's\n    relay)\n  --character CHARACTER\n    \"auto\" and\n    \"random\" play\n    a character\n    with the\n    lowest\n    ascension\n    unlocked\n    (drawn at\n    random among\n    those on that\n    level), always\n    at the highest\n    ascension it\n    has unlocked;\n    or a character\n    id (e.g.\n    IRONCLAD;\n    THE_SILENT,\n    DEFECT or\n    WATCHER in\n    sts1), or\n    \"cycle\" over\n    unlocked ones\n    (default:\n    auto)\n  --ascension LEVEL\n    play only the\n    standard game\n    at this\n    ascension (or\n    the highest\n    unlocked below\n    it), the\n    characters\n    taking turns\n    (default:\n    climb, every\n    run at the\n    highest\n    ascension\n    unlocked,\n    Blitz and\n    Dread in their\n    turn)\n  --runs RUNS\n    stop after\n    this many runs\n    (default:\n    never stop)\n  --first CHARACTER\n    with\n    --character\n    auto: play\n    this character\n    until it has\n    earned all of\n    its own\n    epochs, then\n    carry on as\n    usual\n  --no-tuning\n    always play\n    with the\n    default\n    settings\n    instead of\n    trying\n    variations and\n    learning from\n    the results\n  --no-launch\n    never start or\n    kill the game;\n    only play when\n    it is up\n  --launch-cmd LAUNCH_CMD\n    command that\n    starts the\n    game (default\n    for sts2:\n    'steam\n    -applaunch\n    2868840'; for\n    sts1:\n    ModTheSpire\n    with BaseMod\n    and Communicat\n    ionMod)\n  --fast-mode {instant,fast,normal,keep}\n    game animation\n    speed, set\n    through the\n    mod each time\n    the bot\n    connects;\n    \"keep\" leaves\n    the setting\n    alone\n    (default:\n    instant, the\n    fastest)\n  --full-graphics\n    keep the\n    game's normal\n    window and\n    graphics\n    (default:\n    maximised\n    window, no\n    anti-aliasing,\n    uncapped frame\n    rate)\n  --small-window\n    shrink the\n    game window to\n    960x540\n    instead of\n    full screen\n  --windowed\n    a maximised\n    window instead\n    of full screen\n    (both games)\n  --time-scale TIME_SCALE\n    how many times\n    faster the\n    game's clock\n    runs, set\n    through the\n    mod for the\n    session\n    (default: 16;\n    1 leaves it\n    alone)\n  --render-fps FPS\n    frames Slay\n    the Spire 2\n    draws a\n    second; the\n    frames between\n    are processed\n    without\n    drawing, which\n    keeps a fast\n    clock smooth\n    (default: the\n    screen's\n    refresh rate;\n    0 draws every\n    frame)\n  --sts1-time-scale STS1_TIME_SCALE\n    the same for\n    the first Slay\n    the Spire,\n    through the\n    bot's own\n    ModTheSpire\n    mod (default:\n    16; 1 leaves\n    it alone)\n  --stuck-timeout STUCK_TIMEOUT\n    seconds\n    without any\n    change before\n    the game is\n    restarted\n  --poll POLL\n    seconds\n    between state\n    polls when\n    there is\n    nothing to do\n    (0.2 until\n    2026-11-26)\n  --log-dir LOG_DIR\n    logs and run\n    history\n    (default: ~/.l\n    ocal/state/sts\n    2bot, and its\n    sts1/ for the\n    first game)\n  -v, --verbose\n    log every\n    action\n",
+"stdout": "",
 "stderr": ""
 }
 },
@@ -2667,7 +2667,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot\n       [-h]\n       [--game {sts2,sts1,both}]\n       [--host HOST]\n       [--port PORT]\n       [--character CHARACTER]\n       [--ascension LEVEL]\n       [--runs RUNS]\n       [--first CHARACTER]\n       [--no-tuning]\n       [--no-launch]\n       [--launch-cmd LAUNCH_CMD]\n       [--fast-mode {instant,fast,normal,keep}]\n       [--full-graphics]\n       [--small-window]\n       [--windowed]\n       [--time-scale TIME_SCALE]\n       [--render-fps FPS]\n       [--sts1-time-scale STS1_TIME_SCALE]\n       [--stuck-timeout STUCK_TIMEOUT]\n       [--poll POLL]\n       [--log-dir LOG_DIR]\n       [-v]\nsts2bot: error: unrecognized arguments: --bogus\n"
+"stderr": ""
 }
 },
 {
@@ -2677,7 +2677,7 @@
 "columns": 12,
 "exit": {
 "code": 0,
-"stdout": "usage: sts2bot\n       [-h]\n       [--game {sts2,sts1,both}]\n       [--host HOST]\n       [--port PORT]\n       [--character CHARACTER]\n       [--ascension LEVEL]\n       [--runs RUNS]\n       [--first CHARACTER]\n       [--no-tuning]\n       [--no-launch]\n       [--launch-cmd LAUNCH_CMD]\n       [--fast-mode {instant,fast,normal,keep}]\n       [--full-graphics]\n       [--small-window]\n       [--windowed]\n       [--time-scale TIME_SCALE]\n       [--render-fps FPS]\n       [--sts1-time-scale STS1_TIME_SCALE]\n       [--stuck-timeout STUCK_TIMEOUT]\n       [--poll POLL]\n       [--log-dir LOG_DIR]\n       [-v]\n\nPlays Slay\nthe Spire 2\nnonstop\nthrough the\nSTS2_MCP\nmod, the\nfirst Slay\nthe Spire\nthrough Com\nmunicationM\nod (--game\nsts1), or\nboth at the\nsame time\n(--game\nboth).\n\noptions:\n  -h, --help\n    show this\n    help\n    message and\n    exit\n  --game {sts2,sts1,both}\n    which game\n    to play:\n    sts2\n    (default),\n    sts1 (the\n    first Slay\n    the Spire),\n    or both at\n    once (a bot\n    process for\n    each, with\n    the other\n    options\n    passed on\n    to both)\n  --host HOST\n  --port PORT\n    where the\n    bridge\n    listens\n    (default:\n    15526 for\n    sts2, 15527\n    for sts1's\n    relay)\n  --character CHARACTER\n    \"auto\" and\n    \"random\"\n    play a\n    character\n    with the\n    lowest\n    ascension\n    unlocked\n    (drawn at\n    random\n    among those\n    on that\n    level),\n    always at\n    the highest\n    ascension\n    it has\n    unlocked;\n    or a\n    character\n    id (e.g.\n    IRONCLAD;\n    THE_SILENT,\n    DEFECT or\n    WATCHER in\n    sts1), or\n    \"cycle\"\n    over\n    unlocked\n    ones\n    (default:\n    auto)\n  --ascension LEVEL\n    play only\n    the\n    standard\n    game at\n    this\n    ascension\n    (or the\n    highest\n    unlocked\n    below it),\n    the\n    characters\n    taking\n    turns\n    (default:\n    climb,\n    every run\n    at the\n    highest\n    ascension\n    unlocked,\n    Blitz and\n    Dread in\n    their turn)\n  --runs RUNS\n    stop after\n    this many\n    runs\n    (default:\n    never stop)\n  --first CHARACTER\n    with\n    --character\n    auto: play\n    this\n    character\n    until it\n    has earned\n    all of its\n    own epochs,\n    then carry\n    on as usual\n  --no-tuning\n    always play\n    with the\n    default\n    settings\n    instead of\n    trying\n    variations\n    and\n    learning\n    from the\n    results\n  --no-launch\n    never start\n    or kill the\n    game; only\n    play when\n    it is up\n  --launch-cmd LAUNCH_CMD\n    command\n    that starts\n    the game\n    (default\n    for sts2:\n    'steam\n    -applaunch\n    2868840';\n    for sts1:\n    ModTheSpire\n    with\n    BaseMod and\n    Communicati\n    onMod)\n  --fast-mode {instant,fast,normal,keep}\n    game\n    animation\n    speed, set\n    through the\n    mod each\n    time the\n    bot\n    connects;\n    \"keep\"\n    leaves the\n    setting\n    alone\n    (default:\n    instant,\n    the\n    fastest)\n  --full-graphics\n    keep the\n    game's\n    normal\n    window and\n    graphics\n    (default:\n    maximised\n    window, no\n    anti-\n    aliasing,\n    uncapped\n    frame rate)\n  --small-window\n    shrink the\n    game window\n    to 960x540\n    instead of\n    full screen\n  --windowed\n    a maximised\n    window\n    instead of\n    full screen\n    (both\n    games)\n  --time-scale TIME_SCALE\n    how many\n    times\n    faster the\n    game's\n    clock runs,\n    set through\n    the mod for\n    the session\n    (default:\n    16; 1\n    leaves it\n    alone)\n  --render-fps FPS\n    frames Slay\n    the Spire 2\n    draws a\n    second; the\n    frames\n    between are\n    processed\n    without\n    drawing,\n    which keeps\n    a fast\n    clock\n    smooth\n    (default:\n    the\n    screen's\n    refresh\n    rate; 0\n    draws every\n    frame)\n  --sts1-time-scale STS1_TIME_SCALE\n    the same\n    for the\n    first Slay\n    the Spire,\n    through the\n    bot's own\n    ModTheSpire\n    mod\n    (default:\n    16; 1\n    leaves it\n    alone)\n  --stuck-timeout STUCK_TIMEOUT\n    seconds\n    without any\n    change\n    before the\n    game is\n    restarted\n  --poll POLL\n    seconds\n    between\n    state polls\n    when there\n    is nothing\n    to do (0.2\n    until\n    2026-11-26)\n  --log-dir LOG_DIR\n    logs and\n    run history\n    (default: ~\n    /.local/sta\n    te/sts2bot,\n    and its\n    sts1/ for\n    the first\n    game)\n  -v, --verbose\n    log every\n    action\n",
+"stdout": "",
 "stderr": ""
 }
 },
@@ -2689,7 +2689,7 @@
 "exit": {
 "code": 2,
 "stdout": "",
-"stderr": "usage: sts2bot\n       [-h]\n       [--game {sts2,sts1,both}]\n       [--host HOST]\n       [--port PORT]\n       [--character CHARACTER]\n       [--ascension LEVEL]\n       [--runs RUNS]\n       [--first CHARACTER]\n       [--no-tuning]\n       [--no-launch]\n       [--launch-cmd LAUNCH_CMD]\n       [--fast-mode {instant,fast,normal,keep}]\n       [--full-graphics]\n       [--small-window]\n       [--windowed]\n       [--time-scale TIME_SCALE]\n       [--render-fps FPS]\n       [--sts1-time-scale STS1_TIME_SCALE]\n       [--stuck-timeout STUCK_TIMEOUT]\n       [--poll POLL]\n       [--log-dir LOG_DIR]\n       [-v]\nsts2bot: error: unrecognized arguments: --bogus\n"
+"stderr": ""
 }
 }
 ],

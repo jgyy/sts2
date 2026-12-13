@@ -10,7 +10,7 @@ use crate::base::{self, JsonExt};
 /// Screens the game opens in the middle of a fight (a discard, a choice): they do not end it.
 const _IN_FIGHT_SCREENS: [&str; 4] = ["hand_select", "card_select", "bundle_select", "overlay"];
 
-/// A screen that opens inside a fight (the first game's card choices from a potion or a card are a card reward `in_combat`).
+/// A screen that opens inside a fight (a card choice from a potion or a card is a card reward `in_combat`).
 pub fn mid_fight(state: &Value, kind: Option<&str>) -> bool {
     kind.is_some_and(|k| _IN_FIGHT_SCREENS.contains(&k)) || (kind == Some("card_reward") && state["card_reward"]["in_combat"].truthy())
 }
@@ -204,7 +204,7 @@ mod tests {
     #[test]
     fn golden_boss_watch() {
         let (g, seqs) = testing::sequences();
-        assert!(seqs.len() >= 45);
+        assert!(seqs.len() >= 35);
         let (mut calls, mut ended, mut begun) = (0, 0, 0);
         for (n, seq) in seqs.iter().enumerate() {
             let _env = g.env(&seq["env"]);
@@ -220,6 +220,6 @@ mod tests {
                 begun += brought.is_some() as usize;
             }
         }
-        assert!(calls > 4000 && ended > 40 && begun > 40, "{calls} calls, {ended} fights over, {begun} begun");
+        assert!(calls > 2800 && ended > 25 && begun > 25, "{calls} calls, {ended} fights over, {begun} begun");
     }
 }

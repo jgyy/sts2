@@ -128,7 +128,7 @@ pub(super) fn _parse(card: &Value) -> CardInfo {
     if let Some(range) = cut {
         text.replace_range(range, "");
     }
-    // "Aim affects this card 2 times" (Heavy Shot) is one hit with the Aim counted twice, not 2 hits; so is the first game's Heavy Blade's Strength.
+    // "Aim affects this card 2 times" (Heavy Shot) is one hit with the Aim counted twice, not 2 hits; so is Strength on a card whose text says it affects it more than once.
     let mut aim_times = 1;
     let cut = search!(r"(aim|strength)\s+affects\s+this\s+card\s+(?:(\d+)\s+times?|twice)\.?", &text).map(|m| {
         aim_times = if m[1].to_lowercase() == "aim" { m.get(2).map(|n| to_int(n.as_str())).unwrap_or(2) } else { 1 };

@@ -221,6 +221,6 @@ mod tests {
         assert_eq!(json!(_DECK.iter().map(|(k, v)| json!([k, [v.0, v.1, v.2]])).collect::<Vec<_>>()), t["_DECK"]);
         assert_eq!(json!(TURN_LEAN.iter().map(|(k, v)| json!([k, [v.0, v.1]])).collect::<Vec<_>>()), t["TURN_LEAN"]);
         assert_eq!(json!(TURN_ENERGY.iter().map(|(k, v)| json!([k, v])).collect::<Vec<_>>()), t["TURN_ENERGY"]);
-        assert!(checked > 2000, "{checked} cases");
+        assert!(checked > 1800, "{checked} cases");
     }
 }

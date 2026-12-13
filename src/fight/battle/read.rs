@@ -267,13 +267,13 @@ pub(super) fn _set_focus(enemies: &mut [Enemy]) {
     }
 }
 
-/// A Reactive enemy's new intent as the shown ones are: its Strength (3 hits' worth), our Vulnerable, its Weak, Wrath.
+/// A Reactive enemy's new intent as the shown ones are: its Strength (3 hits' worth), our Vulnerable, its Weak.
 pub(super) fn _reroll(e: &Value, player: &Value, base: i64) -> i64 {
     if !_has_power(e, "REACTIVE") {
         return 0;
     }
     let hit = ((base + 3 * _stacks(e, "STRENGTH")) as f64) * (if _has_power(player, "VULNERABLE") { 1.5 } else { 1.0 }) * (if _has_power(e, "WEAK") { 0.75 } else { 1.0 });
-    base::round(hit * (if player["stance"].text().to_uppercase() == "WRATH" { 2.0 } else { 1.0 }))
+    base::round(hit)
 }
 
 /// The living enemies of a combat state, as a plan sees them.
@@ -305,10 +305,6 @@ pub fn read_enemies(state: &Value) -> Vec<Enemy> {
             threat = 1.5 * fmax(threat, intents.iter().map(intent_damage).sum::<i64>() as f64);
         }
         threat = fmax(threat, known_threat_of(&_kind(id)).unwrap_or(0.0));
-        let shift = if MODE_SHIFTS.get() { _stacks(e, "MODE_SHIFT") } else { 0 };
-        let shift = if shift < hp { shift } else { 0 }; // (it dies before it can close up)
-        let half = e["max_hp"].int() / 2;
-        let split = if SPLITS.get() && _has_power(e, "SPLIT") && hp > half { half } else { 0 };
         let spent = hp >= BEYOND_REACH.get(); // (the Waterfall Giant, once killed, stands on 999,999,999 HP for the turn it takes to blow up)
         let or = |a: i64, b: &dyn Fn() -> i64| if a != 0 { a } else { b() };
         out.push(Enemy {
@@ -333,8 +329,7 @@ pub fn read_enemies(state: &Value) -> Vec<Enemy> {
             curious: _stacks(e, "CURIOSITY"),
             thorns: _stacks(e, "THORNS"),
             revives: _has_power(e, "ILLUSION"),
-            stun_at: if shift != 0 { hp - shift } else { or(_stacks(e, "PLOW"), &|| or(_stacks(e, "SHRIEK"), &|| split)) },
-            closes: if shift != 0 { CLOSE_UP_BLOCK } else { 0 },
+            stun_at: or(_stacks(e, "PLOW"), &|| _stacks(e, "SHRIEK")),
             ravenous: if RAVENS.get() { _stacks(e, "RAVENOUS") } else { 0 },
             shell: _shown(e, "HARDENED_SHELL", 0).unwrap_or(-1),
             slow: _shown(e, "SLOW", 0).unwrap_or(-1),
@@ -371,16 +366,6 @@ pub fn read_enemies(state: &Value) -> Vec<Enemy> {
             serrated: 1.0 + _stacks(player, "SERRATED_ARROWS") as f64 / 100.0,
             beat: _stacks(e, "BEAT_OF_DEATH"),
             malleable: _stacks(e, "MALLEABLE"),
-            // (not once the blast is its intent: it is in `incoming` then)
-            // (as its intent shows the blow: with our Vulnerable and Wrath in it)
-            shifting: if SHIFTING.get() && _has_power(e, "SHIFTING") { (if _has_power(player, "VULNERABLE") { 1.5 } else { 1.0 }) * (if player["stance"].text().to_uppercase() == "WRATH" { 2.0 } else { 1.0 }) } else { 0.0 },
-            fading: SHIFTING.get() && _has_power(e, "FADING"),
-            spores: SELF_VULN.get() && _has_power(e, "SPORE_CLOUD"),
-            fuse: match _stacks(e, "EXPLOSIVE") {
-                1 if _has_power(player, "INTANGIBLE") => 1,
-                1 => EXPLOSION,
-                _ => 0,
-            },
             blast: if crate::fight::bosses::eruption::ERUPTION.get() && (!spent || intents.iter().map(intent_damage).sum::<i64>() == 0) { _stacks(e, "STEAM_ERUPTION") } else { 0 },
             ..Enemy::default()
         });
@@ -393,7 +378,7 @@ pub fn read_enemies(state: &Value) -> Vec<Enemy> {
             let left = _has_power(was, "BACK_ATTACK_LEFT");
             e.flanker = left || _has_power(was, "BACK_ATTACK_RIGHT");
             if e.flanker {
-                // (the first game's mod says who is behind: CommunicationMod's play turns us as a click would, see speedmod.rs)
+                // (the mod says who is behind when it can; otherwise it is read from which enemy we last faced)
                 e.behind = if was.has("behind") {
                     was["behind"].truthy()
                 } else {

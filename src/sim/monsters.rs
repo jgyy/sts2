@@ -44,7 +44,6 @@
 //! **A move's effects** are [`Fx`]: a word and its arguments ([`Arg`]: an int, a string or a function).
 //! `Spec.moves` holds `Rc<Move>` so that `foe.r#move()` hands out the move without borrowing the monster.
 
-use std::cell::Cell;
 use std::collections::HashMap;
 use std::fmt;
 use std::rc::Rc;
@@ -540,82 +539,6 @@ pub(crate) fn choose<F: FightLike>(f: &mut F, i: usize) {
     let pattern = f.with_foe(i, |foe, _| foe.spec.pattern.clone());
     let name = pattern(f, i);
     f.with_foe(i, |foe, _| foe.move_name = name);
-}
-
-// ----------------------------------------------------------------- patterns
-
-thread_local! {
-    static KEYS: Cell<u64> = const { Cell::new(0) };
-}
-
-/// A key for a pattern's own count in a monster's memory that nothing else uses (the original's `key = object()`).
-fn _key() -> String {
-    KEYS.with(|k| {
-        k.set(k.get() + 1);
-        format!("<object {}>", k.get())
-    })
-}
-
-/// A count kept in the monster's memory: its value before this call adds one.
-pub(crate) fn counter<F>(f: &mut Foe<F>, key: &str, start: i64) -> i64 {
-    let i = f.mem.get(key, start);
-    f.mem.set(key, i + 1);
-    i
-}
-
-/// The moves in turn, round and round.
-pub(crate) fn cycle<F: FightLike>(names: &[&str], start: i64) -> Pattern<F> {
-    let key = _key();
-    let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
-    Rc::new(move |f, i| f.with_foe(i, |foe, _| names[base::modulo(counter(foe, &key, start), names.len() as i64) as usize].clone()))
-}
-
-/// These moves first, in order, then the pattern `then`.
-pub(crate) fn opening<F: FightLike>(names: &[&str], then: Pattern<F>) -> Pattern<F> {
-    let key = _key();
-    let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
-    Rc::new(move |f, i| {
-        let first = f.with_foe(i, |foe, _| {
-            let n = foe.mem.get(&key, 0);
-            if n < names.len() as i64 {
-                foe.mem.set(&key, n + 1);
-                return Some(names[n as usize].clone());
-            }
-            None
-        });
-        match first {
-            Some(name) => name,
-            None => then(f, i),
-        }
-    })
-}
-
-/// A move at random by weight, never more than `most[move]` times in a row (default: no limit).
-pub(crate) fn weighted<F: FightLike>(weights: &[(&str, f64)], most: &[(&str, i64)]) -> Pattern<F> {
-    let weights: Vec<(String, f64)> = weights.iter().map(|(m, w)| (m.to_string(), *w)).collect();
-    let most: Vec<(String, i64)> = most.iter().map(|(m, n)| (m.to_string(), *n)).collect();
-    Rc::new(move |f, i| f.with_foe(i, |foe, rng| weighted_pick(foe, rng, &weights, &most)))
-}
-
-/// What the pattern `weighted(weights, most)` picks for this monster: the original's `weighted(weights, most)(foe, rng)`.
-pub(crate) fn weighted_pick<F, S: AsRef<str>, T: AsRef<str>>(f: &Foe<F>, rng: &mut Random, weights: &[(S, f64)], most: &[(T, i64)]) -> String {
-    let limit = |m: &str| most.iter().find(|(k, _)| k.as_ref() == m).map(|(_, n)| *n).unwrap_or(99);
-    let ok: Vec<(&str, f64)> = weights.iter().map(|(m, w)| (m.as_ref(), *w)).filter(|(m, _)| limit(m) > _run_length(&f.history, m)).collect();
-    let options: Vec<(&str, f64)> = if ok.is_empty() { weights.iter().map(|(m, w)| (m.as_ref(), *w)).collect() } else { ok };
-    let mut r = rng.random() * base::fsum(options.iter().map(|(_, w)| *w));
-    for (m, w) in &options {
-        r -= w;
-        if r <= 0.0 {
-            return m.to_string();
-        }
-    }
-    // (no moves to pick from: no name, so `Foe::move` falls back on the table's first move)
-    options.first().map_or_else(String::new, |(m, _)| m.to_string())
-}
-
-/// How many of the last moves in `history` were `move`, in a row.
-fn _run_length(history: &[String], r#move: &str) -> i64 {
-    history.iter().rev().position(|m| m != r#move).unwrap_or(history.len()) as i64
 }
 
 #[cfg(test)]

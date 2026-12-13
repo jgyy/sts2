@@ -143,7 +143,7 @@ mod tests {
             assert_eq!(json!(worth(view, a[1].int(), a[2].int(), a[3].int())), rec["r"], "worth {a}");
             checked += 1;
         }
-        assert!(checked > 2000 && views > 3, "{checked} checks, {views} states with Sadness to come");
+        assert!(checked > 1800 && views > 3, "{checked} checks, {views} states with Sadness to come");
         let view = (2, 1, 2, 6.0, 3.0);
         let usual = worth(view, 2, 0, 0);
         {

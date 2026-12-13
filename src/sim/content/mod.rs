@@ -31,7 +31,6 @@ pub(crate) mod common;
 pub(crate) mod fool;
 pub mod sts2;
 
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 

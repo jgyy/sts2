@@ -196,11 +196,6 @@ pub(super) fn curse(name: &str) -> f64 {
     CURSE.get(name_of(name).as_str()).copied().unwrap_or(RANDOM_CURSE)
 }
 
-/// What a card adds to the deck (0 for an average one): its rating less what an average pick is worth.
-pub(super) fn card_worth<C: CardOrName + ?Sized>(card: &C) -> f64 {
-    0.5 * (deck_value(&card.as_card()) - 3.0)
-}
-
 /// What removing this card from the deck is worth: much for a curse that can go, a Strike or Defend, little for a good card.
 fn _removal_value(card: &Value) -> f64 {
     if is_curse(card) {
@@ -316,22 +311,13 @@ mod tests {
             assert_eq!(json!(hits), row["nums"], "num {text:?}");
             checked += 3 + patterns.len();
         }
-        {
-            for row in g["cards"].list() {
-                let card = &row["c"];
-                let why = format!("{card}");
-                assert_eq!(name_of(card), row["name"].s(), "{why}");
-                assert_eq!(is_curse(card), row["curse"].as_bool().unwrap(), "{why}");
-                assert_eq!(card_worth(card), row["worth"].as_f64().unwrap(), "{why}");
-                assert_eq!(_removal_value(card), row["removal"].as_f64().unwrap(), "{why}");
-                checked += 4;
-            }
-            for row in g["names"].list() {
-                let name = row[0].s();
-                assert_eq!(card_worth(name), row[1].as_f64().unwrap(), "card_worth {name:?}");
-                assert_eq!(card_worth(&name.to_string()), row[1].as_f64().unwrap());
-                checked += 1;
-            }
+        for row in g["cards"].list() {
+            let card = &row["c"];
+            let why = format!("{card}");
+            assert_eq!(name_of(card), row["name"].s(), "{why}");
+            assert_eq!(is_curse(card), row["curse"].as_bool().unwrap(), "{why}");
+            assert_eq!(_removal_value(card), row["removal"].as_f64().unwrap(), "{why}");
+            checked += 3;
         }
         for row in g["ctxs"].list() {
             let ctx = ctx_of(&row["ctx"], g["cards"].list());

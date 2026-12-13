@@ -7,6 +7,11 @@ fn golden() -> Value {
     serde_json::from_str(include_str!("../golden/base.json")).unwrap()
 }
 
+/// Equal to a few units in the last place: what the system's transcendental functions may differ by from one platform to the next.
+fn assert_close(got: f64, want: f64) {
+    assert!((got - want).abs() <= 4.0 * f64::EPSILON * want.abs().max(1.0), "{got} is not {want}");
+}
+
 #[test]
 fn random_draws_what_the_record_drew() {
     let g = golden();
@@ -18,9 +23,11 @@ fn random_draws_what_the_record_drew() {
         assert_eq!(r.randint(3, 9), w[2].int());
         assert_eq!(*r.choice(&[0, 1, 2, 3, 4, 5, 6]), w[3].int());
         assert_eq!(r.uniform(1.5, 9.25), w[4].float());
-        assert_eq!(r.gauss(0.0, 12.0), w[5].float());
-        assert_eq!(r.gauss(1.0, 2.0), w[6].float());
-        assert_eq!(r.gauss(0.0, 1.0), w[7].float());
+        // (gauss goes through the system's sin, cos and ln: the record was made with another libm than macOS's, which differs in
+        // the last digit for one draw in 27: Python itself gives 2.329480681524693 on a Mac, the record 2.3294806815246925)
+        assert_close(r.gauss(0.0, 12.0), w[5].float());
+        assert_close(r.gauss(1.0, 2.0), w[6].float());
+        assert_close(r.gauss(0.0, 1.0), w[7].float());
         let mut l: Vec<i64> = (0..20).collect();
         r.shuffle(&mut l);
         assert_eq!(l, w[8].list().iter().map(|x| x.int()).collect::<Vec<_>>());

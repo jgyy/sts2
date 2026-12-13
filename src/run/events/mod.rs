@@ -33,7 +33,7 @@ const _GOOD: [(&str, f64); 10] = [
 #[rustfmt::skip]
 const _BAD: [(&str, f64); 8] = [
     (r"\bfoul potions?\b", 1.0), (r"\bfight to obtain the key\b", 6.0), (r"\bcurse\b", 6.0), (r"\bfight\b", 2.0), (r"draw \d+ fewer cards?", 4.0), (r"\bdowngrade\b", 2.0), (r"\bsacrifice\b", 5.0),
-    (r"\bcan no longer heal\b", 14.0), // (the first game's Mind Bloom "I am Awake": rated 7-12 and always taken in act 3; 2026-11-25 a Watcher met the boss on 10/79 HP)
+    (r"\bcan no longer heal\b", 14.0), // (an option that bars healing for the rest of the run: rated 7-12 it was always taken in act 3, and a run met the boss on 10/79 HP)
 ];
 /// HP an option that starts a fight costs, priced as "Lose N HP" is (Punch Off's constructs).
 const EVENT_FIGHT_HP: [(&str, f64); 1] = [(r"\bfight them\b", 32.0)];
@@ -47,7 +47,7 @@ static _CURSES: LazyLock<IndexMap<&'static str, f64>> = LazyLock::new(|| IndexMa
     ("clumsy", 1.5), ("guilty", 1.5), ("poor sleep", 2.0), ("folly", 2.5), ("spore mind", 2.5), ("injury", 3.0), ("debt", 4.0), ("decay", 4.5), ("doubt", 4.5), ("shame", 4.5), ("greed", 5.0), ("curse of the bell", 5.0), ("regret", 5.0), ("writhe", 5.0),
     ("normality", 8.0), ("enthralled", 8.0), ("bad luck", 10.0), ("royal poison", 9.0), ("sword of stone", -0.5),
 ]));
-/// A curse received, named in group 1 (the first game writes "Become Cursed - Regret." and, in Mind Bloom, "Cursed - 2 Normality.").
+/// A curse received, named in group 1 (events write "Become Cursed - Regret." or "Cursed - 2 Normality.").
 fn _CURSE_GAIN() -> &'static regex::Regex {
     crate::re!(&format!(
         "{}{}{}",
@@ -461,7 +461,7 @@ pub(crate) mod tests {
         for row in g["lives"].list() {
             assert_eq!(_lives_through(row[0].as_i64().unwrap(), row[1].as_i64().unwrap(), row[2].as_i64().unwrap()), row[3].as_f64().unwrap(), "_lives_through {row}");
         }
-        assert!(events_seen > 300 && g["context"].list().len() > 300 && g["rule"].list().len() > 600 && numbers > 80 && g["lives"].list().len() > 80, "{events_seen} events, {numbers} numbers");
+        assert!(events_seen > 200 && g["context"].list().len() > 200 && g["rule"].list().len() > 400 && numbers > 50 && g["lives"].list().len() > 80, "{events_seen} events, {numbers} numbers");
     }
 
     /// `_event_option_value` as the original tests and the model runs called it.
@@ -475,7 +475,7 @@ pub(crate) mod tests {
             let got = _event_option_value(&case["opt"], case["hp"].as_i64().unwrap(), case["max_hp"].as_i64().unwrap(), args_of(&case));
             assert_eq!(got, case["out"].as_f64().unwrap(), "{case}");
         }
-        assert!(g["option"].list().len() > 600);
+        assert!(g["option"].list().len() > 450);
     }
 
     /// `_event_option_value` over every option text on record (hand-written for each branch, the tests', the model runs',
@@ -496,7 +496,7 @@ pub(crate) mod tests {
                 }
             }
         }
-        assert!(checked > 60000, "{checked} golden cases");
+        assert!(checked > 30000, "{checked} golden cases");
     }
 
     #[test]

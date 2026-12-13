@@ -10,7 +10,7 @@ pub fn constrict(player: &Value) -> i64 {
 /// HP we lose this turn if we do nothing more.
 pub fn expected_loss(state: &Value) -> i64 {
     let player = &state["player"];
-    let incoming: i64 = read_enemies(state).iter().map(|e| e.incoming + e.fuse).sum();
+    let incoming: i64 = read_enemies(state).iter().map(|e| e.incoming).sum();
     0.max(incoming - player["block"].int() - end_of_turn_block(player) - osty_hp(player))
 }
 

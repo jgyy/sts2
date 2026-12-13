@@ -1,6 +1,6 @@
 //! One fight: the bot's planner picks every card and potion, the engine carries out what they and the enemies do.
 //!
-//! The order of a round is the first game's: our turn (Block gone unless kept, energy, start-of-turn powers, draw,
+//! The order of a round: our turn (Block gone unless kept, energy, start-of-turn powers, draw,
 //! cards, end-of-turn powers and orbs, discard), then each enemy in turn (its Block gone, Poison, its move), then the
 //! debuffs tick down and the enemies choose their next moves. Damage is worked out the game's way: base plus
 //! Strength, times Weak and Vulnerable, rounded down, Block first.
@@ -96,7 +96,6 @@ pub(crate) enum Pile {
     Hand,
     Draw,
     Discard,
-    Exhausted,
 }
 
 /// One fight in progress, holding the run it is part of.
@@ -234,7 +233,6 @@ impl Fight {
             Pile::Hand => &self.hand,
             Pile::Draw => &self.draw,
             Pile::Discard => &self.discard,
-            Pile::Exhausted => &self.exhausted,
         }
     }
 
@@ -243,7 +241,6 @@ impl Fight {
             Pile::Hand => &mut self.hand,
             Pile::Draw => &mut self.draw,
             Pile::Discard => &mut self.discard,
-            Pile::Exhausted => &mut self.exhausted,
         }
     }
 

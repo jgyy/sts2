@@ -74,7 +74,6 @@ pub(super) fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy],
     let mut chorus = false; // Cho Chorus: it plays every Wah and Ki card in the hand, free
     let (mut healed, mut nimble, mut might, mut summoned, mut pet, pet0) = (0i64, 0i64, args.might0, 0i64, pet_start, pet_start); // HP given back; Dexterity and Strength gained; HP given Osty (and his HP as the texts were written)
     let mut faced: Option<Arc<str>> = None; // the last enemy a card was aimed at
-    let mut exposed = false; // a card made us Vulnerable (Berserk)
     let mut held: Vec<(&str, i64, i64)> = args.orbs.iter().map(|(kind, passive, burst)| (kind.as_str(), *passive, *burst)).collect(); // the Defect's orbs
     let (mut drawn, mut debris, mut dazed, mut tainted, mut junked) = (0i64, 0i64, 0i64, 0i64, 0i64); // cards drawn; Debris and Dazed (Personal Hive) put in our deck; Vital Spark's extra damage a hit; other statuses
     let (mut lasting, mut enduring, mut future) = (0.0, 0.0, 0.0); // worth of effects that pay off over the fight (x `span`), of what stays all fight, of all that pays off after this turn
@@ -560,7 +559,6 @@ pub(super) fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy],
         }
         buffer += (c.key == "BUFFER") as i64; // played now, it stops this turn's hit
         intangible = intangible.max(c.intangible);
-        exposed |= c.key == "BERSERK";
         for e in foes.iter_mut() {
             if e.slow >= 0 {
                 e.slow += 10; // for the cards after this one (the card itself gets no bonus)
@@ -726,7 +724,6 @@ pub(super) fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy],
     // (blast, still Weak when it comes: one turn of its Weak wears off in the Stun)
     let blast_due: Option<(i64, bool)> = foes.iter().zip(enemies).find(|(e, orig)| orig.blast > 0 && (!e.alive() || orig.spent)).map(|(e, orig)| (orig.blast, e.weak_turns >= 2));
     let kills = foes.iter().zip(enemies).filter(|(e, orig)| !e.alive() && orig.alive()).count() as i64;
-    exposed |= foes.iter().zip(enemies).any(|(e, orig)| orig.spores && orig.alive() && !e.alive()); // (Spore Cloud)
     score += 25.0 * base::fsum(foes.iter().zip(enemies).filter(|(e, orig)| !e.alive() && orig.alive()).map(|(e, _)| e.worth()));
     score += FORM_WORTH.get() * foes.iter().filter(|e| e.adapted).count() as f64; // a form beaten: that much of the fight is done
     let mut survivors: Vec<usize> = (0..foes.len()).filter(|&i| foes[i].alive()).collect();
@@ -761,16 +758,6 @@ pub(super) fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy],
             }
         }
     }
-    for &i in &survivors {
-        let bite = foes[i].poison.min(foes[i].hp);
-        foes[i].shift(bite); // (Poison bites before it moves)
-    }
-    for (e, was) in foes.iter().zip(enemies) {
-        // (the Champ just under half: see battle::CHAMP_HOLD)
-        if e.entity_id.contains("CHAMP") && was.hp * 2 >= was.max_hp && e.hp > 0 && e.hp * 2 < e.max_hp {
-            score -= fmax(0.0, battle::CHAMP_HOLD.get() - (e.max_hp / 2 - e.hp) as f64) * dmg_value;
-        }
-    }
     if let Some(faced) = &faced {
         // turning to face an enemy takes away its 50% bonus and gives it to the other one
         for &i in &survivors {
@@ -782,17 +769,12 @@ pub(super) fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy],
             }
         }
     }
-    if exposed && !args.vulnerable && battle::SELF_VULN.get() {
-        for &i in &survivors {
-            foes[i].incoming = base::trunc(foes[i].incoming as f64 * 1.5);
-        }
-    }
     let survivors: Vec<&Enemy> = survivors.iter().map(|&i| &foes[i]).collect();
-    let mut incoming = base::round(survivors.iter().map(|e| e.incoming + tainted * e.incoming_hits).sum::<i64>() as f64) + survivors.iter().map(|e| e.fuse).sum::<i64>();
+    let mut incoming = base::round(survivors.iter().map(|e| e.incoming + tainted * e.incoming_hits).sum::<i64>() as f64);
     if intangible > 0 && battle::INTANGIBLE.get() {
         // Intangible: every hit takes 1 HP (Wraith Form's second turn is left unpriced: pricing it as Block then lost 0.26 floors in
         // model runs; it is a Power valued already, and its Dexterity loss is not)
-        incoming = survivors.iter().map(|e| (if e.incoming > 0 { e.incoming_hits.max(1) } else { 0 }) + e.fuse.min(1)).sum();
+        incoming = survivors.iter().map(|e| if e.incoming > 0 { e.incoming_hits.max(1) } else { 0 }).sum();
     }
     if block <= 0 && can_block {
         block = args.bare_block;
@@ -810,7 +792,7 @@ pub(super) fn simulate_aimed<L: Borrow<CardInfo>>(line: &[L], enemies: &[Enemy],
     let own = 0.max(block - guard) * args.fortify; // Block that is ours
     burnt += 0.max(scorch - own);
     let mut through = 0.max(incoming - 0.max(own - scorch) - guard);
-    if through != 0 && buffer >= survivors.iter().map(|e| (if e.incoming != 0 { e.incoming_hits } else { 0 }) + (e.fuse != 0) as i64).sum::<i64>() {
+    if through != 0 && buffer >= survivors.iter().map(|e| if e.incoming != 0 { e.incoming_hits } else { 0 }).sum::<i64>() {
         through = 0; // Buffer swallows each hit that would have hurt
     }
     if through != 0 {

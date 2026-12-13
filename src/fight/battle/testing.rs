@@ -1,7 +1,6 @@
 //! What the tests of the fight modules share: the states of tests/golden/fight, and the original's objects read back from JSON.
 
 use super::*;
-use crate::games;
 
 /// A CardInfo from the fields `v` names (`{"C": {...}}` or the fields themselves), the rest as `CardInfo::default()` has them.
 pub fn card_from_json(v: &Value) -> CardInfo {
@@ -52,8 +51,7 @@ pub struct Env {
 }
 
 pub fn env(v: &Value) -> Env {
-    let mut constants =
-        vec![crate::fight::bosses::eruption::ERUPTION.set(false), SHIFTING.set(false), FOOL_READS.set(false), CHAMP_HOLD.set(0.0), SELF_VULN.set(false), BARRICADE_HOLDS.set(false), INTANGIBLE.set(false), ENRAGE_NOW.set(false), RAVENS.set(false)]; // (the recordings are older than these rules)
+    let mut constants = vec![crate::fight::bosses::eruption::ERUPTION.set(false), FOOL_READS.set(false), BARRICADE_HOLDS.set(false), INTANGIBLE.set(false), ENRAGE_NOW.set(false), RAVENS.set(false)]; // (the recordings are older than these rules)
     for (name, x) in v["tun"].entries() {
         constants.push(match name.as_str() {
             "RAGE_BLOCK" => RAGE_BLOCK.set(x.int()),

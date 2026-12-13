@@ -161,7 +161,7 @@ fn colorful_philosophers(opt: &Value, _ctx: &Ctx) -> Option<f64> {
         return Some(BASE + 3.0 * CARD_REWARD * colour.1);
     }
     if title == "equality" {
-        return Some(BASE + 2.5); // (Prismatic Shard: card rewards of every colour, as in the first game)
+        return Some(BASE + 2.5); // (Prismatic Shard: card rewards of every colour)
     }
     None
 }
@@ -838,7 +838,7 @@ mod tests {
             let (title, text) = _text(&row[0]);
             assert_eq!(json!([title, text]), row[1], "_text {}", row[0]);
         }
-        assert!(checked > 1_500_000 && numbers > 45000, "{checked} golden cases, {numbers} numbers");
+        assert!(checked > 750_000 && numbers > 39000, "{checked} golden cases, {numbers} numbers");
     }
 
     #[test]

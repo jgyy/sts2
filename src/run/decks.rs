@@ -488,7 +488,7 @@ pub(crate) mod tests {
                    "SCALE_POWER": SCALE_POWER, "SCALE_CAP": SCALE_CAP, "TIMES_UP_KEYS": TIMES_UP_KEYS, "KINDS": KINDS}),
             g["consts"]
         );
-        assert!(checked > 35_000, "{checked} checks");
+        assert!(checked > 26_000, "{checked} checks");
     }
 
     #[test]

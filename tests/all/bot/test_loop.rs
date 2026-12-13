@@ -95,15 +95,15 @@ fn test_what_each_enemy_has_done_so_far_is_remembered_for_the_fight() {
     let mut state = combat_state!([STRIKE(0)], [enemy!("BUG_0", 46, attack = 15), enemy!("BEETLE_0", 86)]);
     bot._combat(&state);
     bot._combat(&state); // the same turn seen again counts once
-    assert_eq!(bot._threat, threat([("BUG_0", (15, 1, 15.0, 1)), ("BEETLE_0", (0, 1, 0.0, 0))]));
+    assert_eq!(bot._threat, threat([("BUG_0", (15, 1)), ("BEETLE_0", (0, 1))]));
     state["battle"]["round"] = json!(2);
     state["battle"]["enemies"] = json!([enemy!("BUG_0", 46), enemy!("BEETLE_0", 86, attack = 16)]);
     bot._combat(&state);
-    assert_eq!(bot._threat, threat([("BUG_0", (15, 2, 15.0, 1)), ("BEETLE_0", (16, 2, 16.0, 1))])); // (damage, rounds, blows, turns attacked)
+    assert_eq!(bot._threat, threat([("BUG_0", (15, 2)), ("BEETLE_0", (16, 2))])); // (damage, rounds)
     state["run"]["floor"] = json!(4); // the next fight starts from nothing
     state["battle"]["round"] = json!(1);
     bot._combat(&state);
-    assert_eq!(bot._threat, threat([("BUG_0", (0, 1, 0.0, 0)), ("BEETLE_0", (16, 1, 16.0, 1))]));
+    assert_eq!(bot._threat, threat([("BUG_0", (0, 1)), ("BEETLE_0", (16, 1))]));
 }
 
 /// The shop said yes to a potion a relic forbids; the bot must leave in the end.

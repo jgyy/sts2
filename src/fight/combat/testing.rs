@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::fight::battle::testing::card_from_json;
+use indexmap::IndexMap;
 
 /// The tables the cases refer to: whole cards, relics and potions of the states (`atoms`), parsed cards, and the settings in force.
 pub struct Golden {
@@ -32,7 +33,7 @@ pub fn golden() -> Golden {
 pub struct Env {
     _knobs: crate::learn::KnobGuard,
     /// (the recordings are older than these rules: they are off for them)
-    _newer: [crate::base::tunable::Restore; 9],
+    _newer: [crate::base::tunable::Restore; 6],
 }
 
 impl Golden {
@@ -42,10 +43,7 @@ impl Golden {
             _knobs: crate::learn::with_knobs(&knobs),
             _newer: [
                 eruption::ERUPTION.set(false),
-                crate::fight::battle::SHIFTING.set(false),
                 crate::fight::battle::FOOL_READS.set(false),
-                crate::fight::battle::CHAMP_HOLD.set(0.0),
-                crate::fight::battle::SELF_VULN.set(false),
                 crate::fight::battle::BARRICADE_HOLDS.set(false),
                 crate::fight::battle::INTANGIBLE.set(false),
                 crate::fight::battle::ENRAGE_NOW.set(false),

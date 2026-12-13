@@ -293,6 +293,44 @@ index 2553f3f..9f14af7 100644
                  }
                  catch (System.Exception ex)
                  {
+diff --git a/McpMod.Compendium.cs b/McpMod.Compendium.cs
+index 74d6316..00e5377 100644
+--- a/McpMod.Compendium.cs
++++ b/McpMod.Compendium.cs
+@@ -63,11 +63,11 @@ public static partial class McpMod
+             ["id"] = kv.Key.Entry,
+             ["max_ascension"] = kv.Value.MaxAscension,
+             ["preferred_ascension"] = kv.Value.PreferredAscension,
+-            ["total_wins"] = kv.Value.TotalWins,
+-            ["total_losses"] = kv.Value.TotalLosses,
+-            ["fastest_win_time"] = kv.Value.FastestWinTime,
+-            ["best_win_streak"] = kv.Value.BestWinStreak,
+-            ["current_win_streak"] = kv.Value.CurrentWinStreak,
++            ["total_wins"] = StandardOf(kv.Value).TotalWins,
++            ["total_losses"] = StandardOf(kv.Value).TotalLosses,
++            ["fastest_win_time"] = StandardOf(kv.Value).FastestWinTime,
++            ["best_win_streak"] = StandardOf(kv.Value).BestWinStreak,
++            ["current_win_streak"] = StandardOf(kv.Value).CurrentWinStreak,
+             ["playtime"] = kv.Value.Playtime
+         }).ToList();
+ 
+@@ -93,11 +93,11 @@ public static partial class McpMod
+                 ["current_score"] = progress.CurrentScore,
+                 ["floors_climbed"] = progress.FloorsClimbed,
+                 ["architect_damage"] = progress.ArchitectDamage,
+-                ["total_wins"] = progress.Wins,
+-                ["total_losses"] = progress.Losses,
+-                ["fastest_victory"] = progress.FastestVictory,
+-                ["best_win_streak"] = progress.BestWinStreak,
+-                ["number_of_runs"] = progress.NumberOfRuns
++                ["total_wins"] = TotalWinsOf(progress),
++                ["total_losses"] = TotalLossesOf(progress),
++                ["fastest_victory"] = FastestVictoryOf(progress),
++                ["best_win_streak"] = BestWinStreakOf(progress),
++                ["number_of_runs"] = TotalWinsOf(progress) + TotalLossesOf(progress)
+             }
+         };
+     }
 diff --git a/McpMod.Helpers.cs b/McpMod.Helpers.cs
 index 3eb9b38..50d1d97 100644
 --- a/McpMod.Helpers.cs
@@ -325,18 +363,26 @@ index 3eb9b38..50d1d97 100644
          var tutorialFtue = FindVisibleAcceptTutorialsFtue(root);
          if (tutorialFtue != null && IsFtueNodeActive(tutorialFtue))
 diff --git a/McpMod.Profile.cs b/McpMod.Profile.cs
-index d429ba8..4c8ca1d 100644
+index d429ba8..2795039 100644
 --- a/McpMod.Profile.cs
 +++ b/McpMod.Profile.cs
-@@ -228,6 +228,7 @@ public static partial class McpMod
+@@ -228,16 +228,18 @@ public static partial class McpMod
              {
                  ["id"] = kv.Key.Entry,
                  ["max_ascension"] = stats.MaxAscension,
 +                ["dread_wins"] = Math.Max(stats.BestSingleplayerDreadWinStreakThisVersion, stats.BestSingleplayerDreadWinStreakOldVersion),
                  ["preferred_ascension"] = stats.PreferredAscension,
-                 ["total_wins"] = stats.TotalWins,
-                 ["total_losses"] = stats.TotalLosses,
-@@ -238,6 +239,7 @@ public static partial class McpMod
+-                ["total_wins"] = stats.TotalWins,
+-                ["total_losses"] = stats.TotalLosses,
+-                ["fastest_win_time"] = stats.FastestWinTime,
+-                ["best_win_streak"] = stats.BestWinStreak,
+-                ["current_win_streak"] = stats.CurrentWinStreak,
++                ["total_wins"] = StandardOf(stats).TotalWins,
++                ["total_losses"] = StandardOf(stats).TotalLosses,
++                ["fastest_win_time"] = StandardOf(stats).FastestWinTime,
++                ["best_win_streak"] = StandardOf(stats).BestWinStreak,
++                ["current_win_streak"] = StandardOf(stats).CurrentWinStreak,
+                 ["playtime"] = stats.Playtime
              });
          }
          result["characters"] = characters;
@@ -344,6 +390,23 @@ index d429ba8..4c8ca1d 100644
  
          var cards = new List<Dictionary<string, object?>>();
          foreach (var kv in progress.CardStats)
+@@ -359,11 +361,11 @@ public static partial class McpMod
+         result["current_score"] = progress.CurrentScore;
+         result["floors_climbed"] = progress.FloorsClimbed;
+         result["architect_damage"] = progress.ArchitectDamage;
+-        result["total_wins"] = progress.Wins;
+-        result["total_losses"] = progress.Losses;
+-        result["fastest_victory"] = progress.FastestVictory;
+-        result["best_win_streak"] = progress.BestWinStreak;
+-        result["number_of_runs"] = progress.NumberOfRuns;
++        result["total_wins"] = TotalWinsOf(progress);
++        result["total_losses"] = TotalLossesOf(progress);
++        result["fastest_victory"] = FastestVictoryOf(progress);
++        result["best_win_streak"] = BestWinStreakOf(progress);
++        result["number_of_runs"] = TotalWinsOf(progress) + TotalLossesOf(progress);
+ 
+         return result;
+     }
 diff --git a/McpMod.SettingsUI.cs b/McpMod.SettingsUI.cs
 index 0e6e44a..d3085d5 100644
 --- a/McpMod.SettingsUI.cs

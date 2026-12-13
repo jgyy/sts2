@@ -79,7 +79,7 @@ impl Fight {
         for (k, v) in self.temp_view() {
             shown.insert(k, v);
         }
-        let mut status: Vec<Value> = shown.iter().filter(|(k, v)| **v != 0 && !INTERNAL.contains(k) && !k.starts_with('_')).map(|(k, v)| json!({"id": format!("{k}_POWER"), "amount": v, "description": ""})).collect();
+        let status: Vec<Value> = shown.iter().filter(|(k, v)| **v != 0 && !INTERNAL.contains(k) && !k.starts_with('_')).map(|(k, v)| json!({"id": format!("{k}_POWER"), "amount": v, "description": ""})).collect();
         let mut player = json!({
             "character": self.run.title, "hp": self.run.hp, "max_hp": self.run.max_hp, "block": self.block, "energy": self.energy,
             "max_energy": self.run.energy, "stars": self.stars, "gold": self.run.gold, "status": status, "hand": hand,
@@ -124,8 +124,8 @@ impl Fight {
         // (a move the table lacks shows its first move, as `Foe::move` makes; a table with no moves shows one that does nothing)
         let m = f.spec.moves.get(&f.move_name).or_else(|| f.spec.moves.first().map(|(_, m)| m)).cloned().unwrap_or_default();
         let mut intents: Vec<Value> = Vec::new();
-        if self.run.has("RUNIC_DOME") || !m.kind.is_empty() {
-            intents.push(json!({"type": if self.run.has("RUNIC_DOME") { "Unknown" } else { m.kind.as_str() }, "label": ""}));
+        if !m.kind.is_empty() {
+            intents.push(json!({"type": m.kind.as_str(), "label": ""}));
         } else {
             if m.dmg != 0 {
                 let (d, hits) = (self.foe_hit(i, effects::move_damage(self, i, &m)), effects::move_hits(self, i, &m));
@@ -141,7 +141,7 @@ impl Fight {
                 intents.push(json!({"type": "Unknown", "label": ""}));
             }
         }
-        let mut status: Vec<Value> = f.powers.iter().filter(|(_, v)| **v != 0).map(|(k, v)| json!({"id": format!("{k}_POWER"), "amount": v, "description": ""})).collect();
+        let status: Vec<Value> = f.powers.iter().filter(|(_, v)| **v != 0).map(|(k, v)| json!({"id": format!("{k}_POWER"), "amount": v, "description": ""})).collect();
         json!({"entity_id": f.eid, "name": f.name, "hp": if f.half_dead { 0 } else { f.hp }, "max_hp": f.max_hp, "block": f.block,
                "status": status, "intents": intents})
     }

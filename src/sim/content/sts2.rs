@@ -4,7 +4,7 @@
 //! play a card/an Attack/a Skill/a Power, X", "Whenever a card is Exhausted, X", "Whenever you gain Block, X", "Gain
 //! \[E\] at the start of each turn", and what they do at once; X is done as a card with that text would do it.
 //!
-//! The parts: `cards` (what cards do beyond what the engine's generic part reads, some of it the first game's rules),
+//! The parts: `cards` (what cards do beyond what the engine's generic part reads),
 //! `powers` (Powers read from their text, and the engine's hooks), `foes` (the monsters, built from the data) and `run`
 //! (relics, potions, the Ancients, the map, the encounters, the rewards). This file keeps the data, the card table and
 //! the characters, and builds the [`Content`].
@@ -24,7 +24,7 @@ mod tests;
 pub use run::_new;
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
@@ -193,7 +193,7 @@ fn CHARACTERS() -> IndexMap<String, Character> {
     DATA().characters.iter().filter(|(k, _)| PLAYED.contains(&k.as_str())).map(|(k, c)| (k.clone(), c.clone())).collect()
 }
 
-/// A new card of the table (`up`: upgraded; the first game's "ASCENDER_S_BANE" is read as this game's); a key it lacks
+/// A new card of the table (`up`: upgraded; the model's "ASCENDER_S_BANE" is read as the data's "ASCENDERS_BANE"); a key it lacks
 /// is a bug.
 pub(crate) fn make(key: &str, up: bool) -> Card {
     let key = if key == "ASCENDER_S_BANE" { "ASCENDERS_BANE" } else { key };

@@ -228,7 +228,7 @@ mod tests {
     #[test]
     fn golden_fight_watch() {
         let (g, seqs) = sequences();
-        assert!(seqs.len() >= 45);
+        assert!(seqs.len() >= 35);
         let (mut calls, mut records) = (0, 0);
         for (n, seq) in seqs.iter().enumerate() {
             let _env = g.env(&seq["env"]);
@@ -254,7 +254,7 @@ mod tests {
             assert_eq!(written.lines().collect::<Vec<_>>(), lines.iter().map(|l| l.s()).collect::<Vec<_>>(), "sequence {n}");
             assert_eq!(ticks.load(Ordering::SeqCst) as usize, lines.len() + watch.fight.is_some() as usize, "sequence {n}: the clock is read once a fight");
         }
-        assert!(calls > 4000 && records > 300, "{calls} calls, {records} records");
+        assert!(calls > 2800 && records > 150, "{calls} calls, {records} records");
     }
 
     #[test]

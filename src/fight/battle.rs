@@ -55,34 +55,18 @@ crate::tunables! {
     pub WITHER_FIGHT: i64 = 11;
     /// damage a turn every enemy is taken to do at least, when choosing whom to hit first
     pub THREAT_FLOOR: f64 = 6.0;
-    /// the first game's Transient read as it plays (off: a 999 HP enemy like any other, as before 2026-11-28)
-    pub SHIFTING: bool = true;
     /// the Fool's cards read as they play: Dislike You's mark on Shots, Cho Chorus's free Wah and Ki cards, the Melodies
     /// that make Cho Limbs and Coda cheaper (off: as before 2026-11-28)
     pub FOOL_READS: bool = true;
-    /// the first game's Champ under half HP wipes every debuff off him and gains Strength for good: a turn that takes him under
-    /// by little costs this less what it takes him under by, in points of damage (2026-11-28, model runs: 1,536 against 1,505
-    /// of 2,723 fights met at the same HP; 100 was worse; 0: off)
-    pub CHAMP_HOLD: f64 = 40.0;
-    /// a card that makes us Vulnerable (the first game's Berserk), or a Fungi Beast's death (Spore Cloud), puts half again on this
-    /// turn's blows when we are not already (2026-11-28: an Ironclad on 48 HP played Berserk into the reborn Awakened One's 44 and
-    /// died to 66; 2026-11-29: Fungi Beasts killed by Poison or a Lightning orb, 6 expected and 9 lost; off: as before)
-    pub SELF_VULN: bool = true;
-    /// the first game's Barricade (Spheric Guardian) is not Burrowed: its Block stays, but breaking it Stuns nothing (2026-11-28: a
-    /// Defect with 4 Defends and 3 Lightning orbs took 12x2 for nothing, the orbs read as Stunning it; off: read as Burrowed, as before)
+    /// an enemy's Barricade is not Burrowed: its Block stays, but breaking it Stuns nothing (2026-11-28: a Defect with 4 Defends
+    /// and 3 Lightning orbs took 12x2 for nothing, the orbs read as Stunning it; off: read as Burrowed, as before)
     pub BARRICADE_HOLDS: bool = true;
-    /// Intangible a played card gives us (the first game's Wraith Form, Apparition, Ghost in a Jar) makes every hit 1 HP (2026-11-29: a
+    /// Intangible a played card gives us (Wraith Form, Apparition, Ghost in a Jar) makes every hit 1 HP (2026-11-29: a
     /// Silent on 6 HP held Wraith Form against a Snecko's 27 and ended the turn; off: read as nothing, as before)
     pub INTANGIBLE: bool = true;
-    /// Enrage (the first game's Gremlin Nob; Curiosity too): the Strength a Skill gives is in this turn's blow at once (2026-11-29:
-    /// three Defends against a Nob on 24 took it to 33, and each had counted for its whole 5; off: only ENRAGE_PRICE, as before)
+    /// Enrage (Curiosity too): the Strength a Skill gives is in this turn's blow at once (2026-11-29: three Defends against an
+    /// Enraged enemy took a blow from 24 to 33, and each had counted for its whole 5; off: only ENRAGE_PRICE, as before)
     pub ENRAGE_NOW: bool = true;
-    /// the first game's Guardian: HP taken off it down to the end of its Mode Shift closes it up at once, its blow gone and 20
-    /// Block on (2026-11-29: in the logs "Attack10x4" to "Buff"; the planner did not know; off: as before)
-    pub MODE_SHIFTS: bool = true;
-    /// the first game's large slimes and Slime Boss: down to half HP, the blow shown is gone at once, a Split in its place
-    /// (2026-11-29: in the logs "Attack38" to "Unknown"; off: as before)
-    pub SPLITS: bool = true;
     /// Ravenous (the Corpse Slug): a death among them Stuns the others for the turn and feeds them Strength (2026-11-29: 304
     /// kills in the logs, every other slug's intent "Stun"; the planner did not know; off: as before)
     pub RAVENS: bool = true;
@@ -90,10 +74,6 @@ crate::tunables! {
     pub SUCK_SCAR: f64 = 10.0;
 }
 
-/// what the first game's Exploder goes off for (every ascension; 2026-11-29: "expecting to lose 0", lost 29)
-const EXPLOSION: i64 = 30;
-/// the Block the Guardian puts on when it closes up
-const CLOSE_UP_BLOCK: i64 = 20;
 /// whose Debuff leaves us Ringing ("You can only play 1 card this turn") next turn
 const RINGERS: [&str; 1] = ["CEREMONIAL_BEAST"];
 
@@ -148,8 +128,8 @@ fn is_zero(n: &i64) -> bool {
 
 crate::defaults! {
     /// An enemy as a plan sees it. A plain value: a plan copies the enemies thousands of times (`clone`); the id is shared, not copied.
-    /// As JSON: every field by name in this order, as `dataclasses.asdict` gave them, but the five newer than the records
-    /// (barricade, spores, fuse, closes, ravenous) only when set; a field the JSON leaves out takes its default.
+    /// As JSON: every field by name in this order, as `dataclasses.asdict` gave them, but the two newer than the records
+    /// (barricade, ravenous) only when set; a field the JSON leaves out takes its default.
     #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
     #[serde(default)]
     pub struct Enemy {
@@ -278,20 +258,6 @@ crate::defaults! {
         pub blast: i64,
         /// Serrated Arrows: what an Attack's hit on it does, times this, while our Arrow stands in it
         pub serrated: f64 = 1.0,
-        /// Shifting (the first game's Transient): each HP it loses comes off its blow this turn, times this (0: no such power)
-        pub shifting: f64,
-        /// Fading: it leaves by itself in a few turns, long before its HP runs out (`_progress`)
-        pub fading: bool,
-        /// Spore Cloud (the first game's Fungi Beast): its death makes us Vulnerable before the others hit (SELF_VULN)
-        #[serde(skip_serializing_if = "is_false")]
-        pub spores: bool,
-        /// Explosive (the first game's Exploder, last turn): damage it deals if it still stands when its turn comes. Not an attack,
-        /// so Weak and stances leave it alone; either way it is gone after, so wearing it down is worth nothing (`_progress`)
-        #[serde(skip_serializing_if = "is_zero")]
-        pub fuse: i64,
-        /// Mode Shift (the Guardian): Block it gains when `stun_at` is reached
-        #[serde(skip_serializing_if = "is_zero")]
-        pub closes: i64,
         /// Ravenous: the Strength it eats from each death beside it, which Stuns it for that turn
         #[serde(skip_serializing_if = "is_zero")]
         pub ravenous: i64,
@@ -322,14 +288,6 @@ impl Enemy {
     #[inline]
     pub fn alive(&self) -> bool {
         self.hp > 0
-    }
-
-    /// Shifting: HP it has just lost comes off its blow this turn (as Strength: Weak cuts that too).
-    #[inline]
-    pub fn shift(&mut self, lost: i64) {
-        if self.shifting != 0.0 {
-            self.incoming = 0.max(self.incoming - base::trunc(lost as f64 * self.shifting * (if self.weak { self.weak_cut } else { 1.0 })) * 1.max(self.incoming_hits));
-        }
     }
 }
 

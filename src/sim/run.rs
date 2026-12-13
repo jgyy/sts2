@@ -74,7 +74,7 @@ pub struct Run {
     pub(crate) relics: Vec<String>,
     /// The potion slots (None: empty).
     pub potions: Vec<Option<Potion>>,
-    /// Relics' counters and the run's own (GIRYA lifts, removals bought, EMERALD, BURNING ...).
+    /// Relics' counters and the run's own (GIRYA lifts, removals bought ...).
     pub(crate) counters: IndexMap<String, i64>,
     pub(crate) act: i64,
     pub(crate) floor: i64,
@@ -588,19 +588,6 @@ impl Run {
         }
         match kind.as_str() {
             "Monster" | "Elite" | "Boss" => return self.fight(&kind.to_lowercase()),
-            "EmeraldElite" => {
-                // the first game's burning elite (sts1/run.rs make_map), buffed (burn): the Emerald Key if won
-                self.counters.put("BURNING", 1);
-                let won = self.fight("elite");
-                if let Some(last) = self.log["fights"].as_array_mut().and_then(|f| f.last_mut()) {
-                    last["burning"] = json!(true);
-                }
-                if won {
-                    self.counters.put("EMERALD", 1);
-                    self.log.insert("emerald".to_string(), json!(self.floor));
-                }
-                return won;
-            }
             "RestSite" => self.rest_site(),
             "Shop" if self.blitz => blitz::shop(self),
             "Treasure" if self.blitz => blitz::treasure(self),

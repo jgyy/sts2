@@ -643,7 +643,6 @@ fn the_supervisor_does_as_the_record_did_in_a_scripted_world() {
         let a = &sc["args"];
         let d_args = SupervisorArgs::default();
         let args = SupervisorArgs {
-            host: None,
             launch_cmd: sc["cmd"].as_str().unwrap_or("/games/sts2/SlayTheSpire2").to_string(),
             manage_game: a["manage_game"].as_bool().unwrap_or(d_args.manage_game),
             fast_mode: if a.has("fast_mode") { opt(&a["fast_mode"]) } else { d_args.fast_mode.clone() },
@@ -670,4 +669,40 @@ fn the_supervisor_does_as_the_record_did_in_a_scripted_world() {
             assert_eq!(got[part], case[part], "{}: {}", sc["name"], part);
         }
     }
+}
+
+#[test]
+fn the_first_start_popups_are_answered_in_every_profiles_settings() {
+    let d = tempfile::tempdir().unwrap();
+    let steam = d.path().join("steam/1234");
+    let offline = d.path().join("default/1");
+    let done = d.path().join("steam/5678");
+    for dir in [&steam, &offline, &done] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    std::fs::write(steam.join("settings.save"), r#"{"fullscreen": true, "mod_settings": null, "seen_ea_disclaimer": false}"#).unwrap();
+    // a profile that has mods listed keeps them
+    std::fs::write(offline.join("settings.save"), r#"{"mod_settings": {"mods_enabled": false, "mod_list": [{"id": "X", "is_enabled": true}]}}"#).unwrap();
+    let ready = r#"{"mod_settings": {"mods_enabled": true, "mod_list": []}, "seen_ea_disclaimer": true}"#;
+    std::fs::write(done.join("settings.save"), ready).unwrap();
+
+    let changed = sts2::accept_game_prompts(d.path());
+    assert_eq!(changed, vec![steam.join("settings.save"), offline.join("settings.save")]);
+
+    let read = |dir: &Path| -> Value { serde_json::from_str(&std::fs::read_to_string(dir.join("settings.save")).unwrap()).unwrap() };
+    assert_eq!(read(&steam), json!({"fullscreen": true, "mod_settings": {"mods_enabled": true, "mod_list": []}, "seen_ea_disclaimer": true}));
+    assert_eq!(read(&offline), json!({"mod_settings": {"mods_enabled": true, "mod_list": [{"id": "X", "is_enabled": true}]}, "seen_ea_disclaimer": true}));
+    assert_eq!(std::fs::read_to_string(done.join("settings.save")).unwrap(), ready, "an answered profile is left as it is");
+    assert!(sts2::accept_game_prompts(d.path()).is_empty(), "a second pass changes nothing");
+}
+
+#[test]
+fn settings_that_cannot_be_read_are_left_alone() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("steam/1");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("settings.save"), "not json").unwrap();
+    assert!(sts2::accept_game_prompts(d.path()).is_empty());
+    assert_eq!(std::fs::read_to_string(dir.join("settings.save")).unwrap(), "not json");
+    assert!(sts2::accept_game_prompts(&d.path().join("missing")).is_empty());
 }

@@ -105,7 +105,6 @@ const SHARED_RARE: &[&str] = &[
     "MAGIC_FLOWER",
 ];
 
-
 /// `SHARED_COMMON + SHARED_UNCOMMON + SHARED_RARE`.
 fn SHARED() -> Vec<&'static str> {
     SHARED_COMMON.iter().chain(SHARED_UNCOMMON).chain(SHARED_RARE).copied().collect()
@@ -123,7 +122,7 @@ fn _relic_tiers() -> [Vec<String>; 3] {
     [tier(&["Common"]), tier(&["Uncommon"]), tier(&["Rare", "Shop"])]
 }
 
-/// The shared relics the data calls Common, in the first game's order.
+/// The shared relics the data calls Common, in the model's own order.
 pub(crate) fn COMMON() -> Vec<String> {
     RELIC_TIERS.with(|t| t[0].clone())
 }
@@ -142,7 +141,7 @@ pub(crate) fn RARE() -> Vec<String> {
 /// The relics an Ancient offers from act 2 on (three of them).
 const ANCIENT: &[&str] = &["SOZU", "VELVET_CHOKER", "PHILOSOPHER_S_STONE", "ECTOPLASM", "SNECKO_EYE", "RUNIC_PYRAMID", "BLACK_STAR", "ASTROLABE", "CALLING_BELL", "EMPTY_CAGE", "PANDORA_S_BOX", "ORRERY", "WHITE_BEAST_STATUE"];
 
-/// The relic's key in the game's data (the model keeps the first game's ids, "PHILOSOPHER_S_STONE").
+/// The relic's key in the game's data (the model keeps older ids, "PHILOSOPHER_S_STONE").
 fn _data_key(rid: &str) -> &str {
     match rid {
         "PHILOSOPHER_S_STONE" => "PHILOSOPHERS_STONE",
@@ -461,7 +460,7 @@ pub(crate) fn shop_stock(run: &mut Run) -> Vec<Item> {
     items
 }
 
-const ENERGY: &[&str] = &["COFFEE_DRIPPER", "CURSED_KEY", "ECTOPLASM", "FUSION_HAMMER", "PHILOSOPHER_S_STONE", "RUNIC_DOME", "SOZU", "VELVET_CHOKER", "BUSTED_CROWN", "MARK_OF_PAIN", "NUCLEAR_BATTERY"];
+const ENERGY: &[&str] = &["ECTOPLASM", "FUSION_HAMMER", "PHILOSOPHER_S_STONE", "SOZU", "VELVET_CHOKER", "BUSTED_CROWN", "MARK_OF_PAIN", "NUCLEAR_BATTERY"];
 
 /// The starting relic a boss relic takes the place of.
 fn REPLACES(rid: &str) -> Option<&'static str> {
@@ -473,7 +472,6 @@ fn REPLACES(rid: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
-
 
 pub(crate) fn relic_pickup(run: &mut Run, rid: &str) {
     let g = run.game.clone();
@@ -579,9 +577,7 @@ pub(crate) fn fight_won(run: &mut Run, f: &Fight) {
 
 pub(crate) fn rest_options(run: &mut Run) -> Vec<Value> {
     let mut opts: Vec<&str> = Vec::new();
-    if !run.has("COFFEE_DRIPPER") {
-        opts.push("rest");
-    }
+    opts.push("rest");
     if !run.has("FUSION_HAMMER") {
         opts.push("smith");
     }

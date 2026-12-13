@@ -86,7 +86,7 @@ or capped turns (Soul Fysh, Skulking Colony, Test Subject) spend energy on Block
 - **Souls**: 0-cost token, draw 2 (3), Exhaust.
 - **Stars and Forge** (Regent): Stars persist through a fight; Forge N creates the Sovereign Blade (2 energy, 10
   damage, Retain) or adds N damage to it for the fight.
-- **Orbs** (Defect): Lightning, Frost, Dark, Plasma as in the first game, plus Glass (damage to all enemies).
+- **Orbs** (Defect): Lightning, Frost, Dark, Plasma, plus Glass (damage to all enemies).
 - **Enchantments** stay on a card for the run (don't remove an enchanted card); **afflictions** are put on cards by
   enemies for a fight (the Queen's Chains of Binding, the Ceremonial Beast's Ringing).
 - **Plating**: Block at the end of each turn, 1 less each turn; **Slippery**: the next N hits do 1 damage each;

@@ -8,9 +8,9 @@
 //! thousand runs per character in an hour instead of a week of live play.
 //!
 //! ```text
-//!     sim run --game sts1 --character IRONCLAD --runs 1000 --out runs.jsonl
+//!     sim run --character IRONCLAD --runs 1000 --out runs.jsonl
 //!     sim report runs.jsonl
-//!     sim trace --game sts1 --runs 3      # a digest of every decision: unchanged by a refactor that keeps behaviour
+//!     sim trace --runs 3                  # a digest of every decision: unchanged by a refactor that keeps behaviour
 //! ```
 //!
 //! What it leaves out (see docs/strategy/simulation.md): events are a draw from a table of outcomes, not choices;

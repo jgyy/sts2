@@ -187,15 +187,15 @@
 ]
 },
 {
-"s": "java -jar mts.jar --skip-launcher --mods basemod,CommunicationMod",
-"quote": "'java -jar mts.jar --skip-launcher --mods basemod,CommunicationMod'",
+"s": "java -jar app.jar --skip-launcher --mods modone,modtwo",
+"quote": "'java -jar app.jar --skip-launcher --mods modone,modtwo'",
 "split": [
 "java",
 "-jar",
-"mts.jar",
+"app.jar",
 "--skip-launcher",
 "--mods",
-"basemod,CommunicationMod"
+"modone,modtwo"
 ]
 },
 {
@@ -380,11 +380,11 @@
 ]
 },
 {
-"s": "--mods basemod,CommunicationMod,sts2botspeed",
-"quote": "'--mods basemod,CommunicationMod,sts2botspeed'",
+"s": "--mods modone,modtwo,modthree",
+"quote": "'--mods modone,modtwo,modthree'",
 "split": [
 "--mods",
-"basemod,CommunicationMod,sts2botspeed"
+"modone,modtwo,modthree"
 ]
 },
 {

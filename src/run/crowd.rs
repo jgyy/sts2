@@ -9,7 +9,6 @@ use std::sync::LazyLock;
 
 use indexmap::IndexMap;
 
-
 /// Per character: `Name win% pick%, ...`.
 const _TABLES: [(&str, &str); 6] = [
     (

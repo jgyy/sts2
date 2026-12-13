@@ -1,7 +1,6 @@
 //! The map: what each room on the way to the boss is worth and costs, and which node to walk to next.
 
 use std::borrow::Cow;
-use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use super::*;
@@ -227,7 +226,7 @@ pub(super) fn best_onward(nodes: &IndexMap<(i64, i64), Value>, key: Option<(i64,
 
 fn _onward<'a>(nodes: &'a IndexMap<(i64, i64), Value>, key: Option<(i64, i64)>, rooms: &mut Vec<(Cow<'a, str>, Option<i64>)>, hp: f64, max_hp: i64, gold: i64, act: i64, budget: &mut i64) -> f64 {
     let node = key.and_then(|k| nodes.get(&k));
-    let mut kids: Vec<(i64, i64)> = node.map_or(&[][..], |n| n["children"].list()).iter().filter_map(pair).filter(|k| nodes.contains_key(k)).collect();
+    let kids: Vec<(i64, i64)> = node.map_or(&[][..], |n| n["children"].list()).iter().filter_map(pair).filter(|k| nodes.contains_key(k)).collect();
     if kids.is_empty() || *budget <= 0 {
         *budget -= 1;
         // A route is also judged by how it goes when fights cost a good deal more than average.

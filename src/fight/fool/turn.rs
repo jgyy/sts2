@@ -317,7 +317,7 @@ mod tests {
             assert_eq!(json!([free_arrows(-1, &es), free_arrows(1, &es), free_arrows(2, &es)]), r["free_arrows"], "state {n}");
             checked += 7;
         }
-        assert!(checked > 5000 && fools > 10, "{checked} checks, {fools} states of the Fool's");
+        assert!(checked > 4000 && fools > 10, "{checked} checks, {fools} states of the Fool's");
     }
 
     #[test]
@@ -328,7 +328,7 @@ mod tests {
             assert_eq!(json!(concerns(&c)), row["concerns"], "{}", c.name);
         }
         let g: Value = serde_json::from_str(include_str!("../../../tests/golden/fight/turn.json")).unwrap();
-        for rec in calls(&g, "turn.concerns", 50) {
+        for rec in calls(&g, "turn.concerns", 35) {
             assert_eq!(json!(concerns(&card_from_json(&rec["a"][0]))), rec["r"], "concerns {}", rec["a"]);
         }
         for rec in calls(&g, "turn.free_arrows", 150) {
@@ -336,10 +336,10 @@ mod tests {
             assert_eq!(json!(free_arrows(rec["a"][0].int(), &all)), rec["r"], "free_arrows {}", rec["a"]);
             assert_eq!(json!(free_arrows(rec["a"][0].int(), &all.iter().collect::<Vec<_>>())), rec["r"]);
         }
-        for rec in calls(&g, "turn.impaled_pool", 100) {
+        for rec in calls(&g, "turn.impaled_pool", 90) {
             assert_eq!(json!(impaled_pool(&card_from_json(&rec["a"][0]), &foes(&rec["a"][1]))), rec["r"], "impaled_pool {}", rec["a"]);
         }
-        for rec in calls(&g, "turn.played_melodies", 40) {
+        for rec in calls(&g, "turn.played_melodies", 25) {
             let names: Vec<&str> = rec["a"][0].list().iter().map(|x| x.s()).collect();
             assert_eq!(json!(played_melodies(&names)), rec["r"], "played_melodies {}", rec["a"]);
         }
@@ -350,7 +350,7 @@ mod tests {
             assert_eq!(got, fool(&rec["after"]), "FoolTurn {a}");
         }
         assert_eq!(FoolTurn::default(), FoolTurn::new::<Enemy>(-1, 0, 0, &BTreeSet::new(), 0, 0, None, &[]));
-        for rec in calls(&g, "FoolTurn.encore", 80) {
+        for rec in calls(&g, "FoolTurn.encore", 65) {
             let mut ft = fool(&rec["f"]);
             assert_eq!(json!(ft.encore(&card_from_json(&rec["a"][0]))), rec["r"], "encore {}", rec["a"]);
             assert_eq!(ft, fool(&rec["after"]), "encore {}", rec["a"]);
@@ -369,7 +369,7 @@ mod tests {
             assert_eq!(ft, fool(&rec["after"]), "after {} {a}", rec["f"]);
             assert_eq!(all, foes(&rec["m"]), "after {} {a}", rec["f"]);
         }
-        for rec in calls(&g, "FoolTurn.books", 80) {
+        for rec in calls(&g, "FoolTurn.books", 60) {
             assert_eq!(json!(fool(&rec["f"]).books(&card_from_json(&rec["a"][0]))), rec["r"], "books {} {}", rec["f"], rec["a"]);
         }
         for rec in calls(&g, "FoolTurn.later", 25) {

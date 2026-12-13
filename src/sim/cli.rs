@@ -325,9 +325,7 @@ fn cmd_prior(a: &PriorArgs) -> anyhow::Result<i32> {
         };
         let keep = if base.is_some() {
             // --onto: only runs that played the base table at its own lean (learn::GAME_DEFAULTS)
-            lean.truthy()
-                && defaults.get("model_lean").is_some_and(|own| lean.as_f64() == Some(*own))
-                && r["knobs"].dict().and_then(|k| k.get("model_table")).map_or(Some(0.0), |t| t.as_f64()) == Some(a.table as f64)
+            lean.truthy() && defaults.get("model_lean").is_some_and(|own| lean.as_f64() == Some(*own)) && r["knobs"].dict().and_then(|k| k.get("model_table")).map_or(Some(0.0), |t| t.as_f64()) == Some(a.table as f64)
         } else {
             !lean.truthy() // (not runs that leaned on the table)
         };

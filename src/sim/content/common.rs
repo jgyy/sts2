@@ -15,8 +15,7 @@ use crate::sim::effects::Powers;
 use crate::sim::engine::{Fight, Pile};
 use crate::sim::run::{Potion, Run};
 
-/// An act's map: rows of rooms below the boss, columns, and the paths that climb it.
-pub const ROWS: i64 = 15;
+/// An act's map: columns, and the paths that climb it.
 const COLS: i64 = 7;
 const PATHS: i64 = 6;
 

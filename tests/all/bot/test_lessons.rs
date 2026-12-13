@@ -371,3 +371,60 @@ fn test_choose_screen_click_is_retried_quickly() {
     assert_eq!(game.borrow().clicks, 2);
     assert!(clock.t.get() < 1.5);
 }
+
+/// A rest site whose room opens only after `closed` refused choices (x16 on the game's clock: "Rest site room is not open").
+struct SlowRestSite {
+    closed: i64,
+    sent: Vec<(String, Value)>,
+}
+
+impl Game for SlowRestSite {
+    fn state(&mut self) -> Result<Value, GameUnavailable> {
+        let options = json!([{"index": 0, "id": "rest", "name": "Rest", "is_enabled": true}, {"index": 1, "id": "smith", "name": "Smith", "is_enabled": true}]);
+        Ok(json!({"state_type": "rest_site", "run": {"act": 3, "floor": 47, "ascension": 0}, "player": {"character": "The Regent", "hp": 21, "max_hp": 71, "gold": 56, "potions": []},
+                  "rest_site": {"options": options, "can_proceed": false}}))
+    }
+    fn act(&mut self, action: &str, params: &Value) -> Result<Value, GameUnavailable> {
+        self.sent.push((action.to_string(), params.clone()));
+        if action == "choose_rest_option" && self.closed > 0 {
+            self.closed -= 1;
+            return Ok(json!({"status": "error", "error": "Rest site room is not open"}));
+        }
+        Ok(json!({"status": "ok", "message": "done"}))
+    }
+    fn profile(&mut self) -> Result<Value, GameUnavailable> {
+        Ok(json!({"total_wins": 0, "characters": []}))
+    }
+    fn card(&mut self, _card_id: &str) -> Result<Option<Value>, GameUnavailable> {
+        Ok(None)
+    }
+    fn ping(&mut self) -> bool {
+        true
+    }
+}
+
+#[test]
+fn test_a_room_still_opening_does_not_cost_the_best_option() {
+    // 2026-12-13: Rest was refused twice ("Rest site room is not open") and the bot took Smith at 21/71 HP before the last boss.
+    for closed in [1, 2, 3, 10, 60] {
+        let game = shared(SlowRestSite { closed, sent: vec![] });
+        let mut bot = make_bot(game.clone());
+        for _ in 0..closed + 1 {
+            bot.step().unwrap();
+        }
+        let choices: Vec<Value> = game.borrow().sent.iter().filter(|(a, _)| a == "choose_rest_option").map(|(_, p)| p["index"].clone()).collect();
+        assert_eq!(choices, vec![json!(0); closed as usize + 1], "{closed} refusals");
+    }
+}
+
+#[test]
+fn test_a_room_that_never_opens_still_falls_back_to_the_next_option() {
+    let game = shared(SlowRestSite { closed: i64::MAX, sent: vec![] });
+    let mut bot = make_bot(game.clone());
+    for _ in 0..300 {
+        bot.step().unwrap();
+    }
+    let choices: Vec<Value> = game.borrow().sent.iter().filter(|(a, _)| a == "choose_rest_option").map(|(_, p)| p["index"].clone()).collect();
+    assert!(choices.iter().take(80).all(|i| *i == json!(0)), "Rest is tried for as long as a room may take to open");
+    assert!(choices.contains(&json!(1)), "then the next option is tried: {choices:?}");
+}

@@ -18,9 +18,9 @@ use crate::cards;
 use crate::client::{Game, GameUnavailable};
 use crate::fight::bossfight::BossWatch;
 use crate::fightrecord::FightWatch;
-use crate::proc::{self, KeyboardInterrupt};
 use crate::learn;
 use crate::logging::Logger;
+use crate::proc::{self, KeyboardInterrupt};
 use crate::run::strategy::{self, Memory, Where};
 use crate::run::{events, modes, relics};
 use crate::Action;
@@ -33,8 +33,12 @@ static LOG: Logger = Logger::new("sts2bot");
 const COMBAT_STATES: [&str; 3] = ["monster", "elite", "boss"];
 const RECENT_RUNS: usize = 40; // runs whose characters the rotation looks back over (strategy.choose_character)
 const MAX_STRIKES: i64 = 2; // failed attempts before an action is shelved for the current state
-                            // The same action accepted this often on one floor outside a fight is a loop between two screens (2026-12-02: a boss chest
-                            // opened, its relics skipped, the chest shown shut again, 100 times in 40 s): shelved there for good.
+                            // A room that is still opening (x16 on the game's clock: "Rest site room is not open", "Event room is not open") refuses its
+                            // choices for a moment. That is no verdict on the action: shelving the best option after two tries made the bot take the
+                            // next best (2026-12-13: Smith at 21/71 HP before the last boss, with Rest ranked first). It waits this many tries instead.
+const NOT_OPEN_WAITS: i64 = 80;
+// The same action accepted this often on one floor outside a fight is a loop between two screens (2026-12-02: a boss chest
+// opened, its relics skipped, the chest shown shut again, 100 times in 40 s): shelved there for good.
 const REPEAT_LIMIT: i64 = 30;
 const FRESH: f64 = 0.05; // a state the wait for the last action fetched this recently is the next step's (one request less a play)
 const PACE_STEPS: i64 = 1000; // steps between pace lines in the log
@@ -228,6 +232,8 @@ pub struct Bot {
     pub wins: i64,
     /// failed attempts by (action, params as JSON) in the current state: shelved at `MAX_STRIKES`
     pub _strikes: HashMap<(String, String), i64>,
+    /// refusals of an action by a room that is not open yet, by (action, params as JSON) in the current state (`NOT_OPEN_WAITS`)
+    _not_open: HashMap<(String, String), i64>,
     _dead_buys: HashMap<(String, String, String), i64>,       // purchases accepted that changed nothing, by (act, floor, item): never forgiven
     _repeats: HashMap<(String, String, String, String), i64>, // actions accepted outside fights, by (act, floor, action, params): a loop past REPEAT_LIMIT
     _last_fp: String,
@@ -253,10 +259,10 @@ pub struct Bot {
     /// (act, floor) of the last room seen
     pub _last_where: Option<Where>,
     _seen_powers: HashSet<String>,
-    _wins_seen: Option<i64>,   // the game's win counter when we last looked
-    _wins_asked: bool,         // asked once for a run already under way
-    _timeline_idle: i64,       // Timeline clicks in a row that changed nothing
-    _facing: Value,            // enemy we last aimed at, in this fight
+    _wins_seen: Option<i64>, // the game's win counter when we last looked
+    _wins_asked: bool,       // asked once for a run already under way
+    _timeline_idle: i64,     // Timeline clicks in a row that changed nothing
+    _facing: Value,          // enemy we last aimed at, in this fight
     _facing_fight: Option<Where>,
     /// enemy id -> what it has done in this fight
     pub _threat: IndexMap<String, Threat>,
@@ -344,6 +350,7 @@ impl Bot {
             runs_finished: 0,
             wins: 0,
             _strikes: HashMap::new(),
+            _not_open: HashMap::new(),
             _dead_buys: HashMap::new(),
             _repeats: HashMap::new(),
             _last_fp: String::new(),
@@ -557,6 +564,7 @@ impl Bot {
         if fp != self._last_fp {
             (self._last_fp, self._last_change, self._last_retry) = (fp.clone(), now, now);
             self._strikes.clear();
+            self._not_open.clear();
         } else if now - self._last_change > self.stuck_timeout {
             return Err(Stuck(format!("no change for {:.0}s in state {}", self.stuck_timeout, base::repr_of(&state["state_type"]))).into());
         } else if now - self._last_retry > 8.0 {
@@ -606,8 +614,16 @@ impl Bot {
             self._timed("act", t);
             let result = result?;
             if result["status"] == "error" || result.has("error") {
-                *self._strikes.entry(key).or_insert(0) += 1;
-                crate::log_debug!(LOG, "{} {} rejected: {}", action, base::repr_of(&params), base::str_of(&result["error"]));
+                let error = base::str_of(&result["error"]);
+                let waits = if error.contains("is not open") { Some(self._not_open.entry(key.clone()).or_insert(0)) } else { None };
+                let waiting = waits.is_some_and(|w| {
+                    *w += 1;
+                    *w <= NOT_OPEN_WAITS
+                });
+                if !waiting {
+                    *self._strikes.entry(key).or_insert(0) += 1;
+                }
+                crate::log_debug!(LOG, "{} {} rejected: {}", action, base::repr_of(&params), error);
                 self.sleep(self.poll.min(0.15));
                 return Ok(true);
             }
