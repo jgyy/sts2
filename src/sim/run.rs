@@ -231,6 +231,33 @@ impl Run {
         }
     }
 
+    /// A copy of the run for a trial fight (sim/oracle.rs): its deck, relics and settings as they are, at full HP, with no
+    /// potions, its own draws (`seed`) and an empty log.
+    pub(crate) fn trial(&self, seed: i64) -> Run {
+        let mut t = Run::hollow(&self.game);
+        t.character = self.character.clone();
+        t.title = self.title.clone();
+        t.seed = seed;
+        t.rng = Random::new(seed as i128);
+        t.asc = self.asc;
+        t.max_hp = self.max_hp;
+        t.hp = self.max_hp;
+        t.gold = self.gold;
+        t.energy = self.energy;
+        t.orb_slots = self.orb_slots;
+        t.deck = self.deck.clone();
+        t.relics = self.relics.clone();
+        t.potions = vec![None; self.potions.len()];
+        t.counters = self.counters.clone();
+        t.act = self.act;
+        t.floor = self.floor;
+        t.act_id = self.act_id.clone();
+        t.knobs = self.knobs.clone();
+        t.mem.card_stats = None;
+        t.mem.upgrade_gain = self.mem.upgrade_gain.clone();
+        t
+    }
+
     // ------------------------------------------------------------------ what the bot sees of us
 
     /// How many potions we can hold.
@@ -430,6 +457,30 @@ impl Run {
     pub(crate) fn card_reward(&mut self, offered: Vec<Card>, can_skip: bool) -> Option<Card> {
         if offered.is_empty() {
             return None;
+        }
+        // (trial) x_oracle N: the card that does best in N rounds of trial fights against the bosses ahead (sim/oracle.rs)
+        let rounds = self.knobs.get("x_oracle").copied().unwrap_or(0.0) as i64;
+        if rounds > 0 {
+            let mix = self.knobs.get("x_omix").copied().unwrap_or(0.0) as i64;
+            let edge = self.knobs.get("x_oedge").copied().unwrap_or(0.0);
+            return match crate::sim::oracle::pick(self, &offered, can_skip, rounds, mix, edge) {
+                None => {
+                    self.log_add("skips", 1);
+                    self.digest.push("S".to_string());
+                    None
+                }
+                Some(i) => {
+                    let c = self.add_card(offered[i].clone());
+                    if let Value::Object(view) = c.view(ViewArgs::default()) {
+                        self.mem.deck.push(Value::Object(view.into_iter().filter(|(k, _)| k != "index").collect()));
+                    }
+                    self.mem.deck_size += 1;
+                    self.mem.picks.push((self.floor, c.name()));
+                    self.log_push("picks", json!([self.floor, c.key()]));
+                    self.digest.push(format!("C{}", c.key()));
+                    Some(c)
+                }
+            };
         }
         let state = self.screen("card_reward", ("card_reward", json!({"cards": offered.iter().enumerate().map(|(i, c)| view_at(c, i)).collect::<Vec<_>>(), "can_skip": can_skip})));
         for (action, params) in strategy::card_reward(&state, &mut self.mem) {

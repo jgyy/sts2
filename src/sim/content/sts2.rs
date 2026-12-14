@@ -21,7 +21,7 @@ mod run;
 #[cfg(test)]
 mod tests;
 
-pub use run::_new;
+pub use run::{_new, boss_names, boss_of, encounter_named};
 
 use std::cell::RefCell;
 use std::collections::HashMap;

@@ -117,7 +117,7 @@ fn relic_row(data: &Data, key: &str) -> Option<(String, String, String)> {
 
 fn _relic_tiers() -> [Vec<String>; 3] {
     let data = DATA();
-    let rarity = |r: &str| relic_row(&data, r).map_or(String::new(), |row| row.1);
+    let rarity = |r: &str| relic_row(&data, _data_key(r)).map_or(String::new(), |row| row.1); // (by the data's key: the model's CHARON_S_ASHES is its CHARONS_ASHES)
     let tier = |wanted: &[&str]| SHARED().into_iter().filter(|r| wanted.contains(&rarity(r).as_str())).map(|r| r.to_string()).collect::<Vec<_>>();
     [tier(&["Common"]), tier(&["Uncommon"]), tier(&["Rare", "Shop"])]
 }
@@ -178,6 +178,25 @@ pub(crate) fn boss_heal(_run: &Run) -> f64 {
     0.0
 }
 
+/// The character whose relic it is (None: anyone's), as the game's character pages list them (v0.115.0): each character
+/// has one Common, two Uncommon, three Rare and one Shop relic that no other character is offered.
+pub(crate) fn _OWN_RELIC(key: &str) -> Option<&'static str> {
+    Some(match _data_key(key) {
+        "RED_SKULL" | "PAPER_PHROG" | "SELF_FORMING_CLAY" | "CHARONS_ASHES" | "DEMON_TONGUE" | "RUINED_HELMET" | "BRIMSTONE" => "IRONCLAD",
+        "SNECKO_SKULL" | "TINGSHA" | "TWISTED_FUNNEL" | "HELICAL_DART" | "PAPER_KRANE" | "TOUGH_BANDAGES" | "NINJA_SCROLL" => "SILENT",
+        "FENCING_MANUAL" | "GALACTIC_DUST" | "REGALITE" | "LUNAR_PASTRY" | "MINI_REGENT" | "ORANGE_DOUGH" | "VITRUVIAN_MINION" => "REGENT",
+        "BONE_FLUTE" | "BOOK_REPAIR_KNIFE" | "FUNERARY_MASK" | "BIG_HAT" | "BOOKMARK" | "IVORY_TILE" | "UNDYING_SIGIL" => "NECROBINDER",
+        "DATA_DISK" | "GOLD_PLATED_CABLES" | "SYMBIOTIC_VIRUS" | "EMOTION_CHIP" | "METRONOME" | "POWER_CELL" | "RUNIC_CAPACITOR" => "DEFECT",
+        "EXERCISE_MAT" | "OCARINA" | "WHITTLING_KNIFE" | "CONDUCTORS_BATON" | "FERTILIZER" | "TWINE" | "BIZARRE_LAMP" => "FOOL",
+        _ => return None,
+    })
+}
+
+/// A relic this run's character can be offered: not one it holds, not another character's own.
+fn _offered(run: &Run, rid: &str) -> bool {
+    !run.has(rid) && _OWN_RELIC(rid).is_none_or(|who| who == run.character)
+}
+
 /// `random_relic(run, chest=False)`.
 pub(crate) fn random_relic(run: &mut Run, _chest: bool) -> String {
     let r = run.rng.random();
@@ -189,9 +208,9 @@ pub(crate) fn random_relic(run: &mut Run, _chest: bool) -> String {
     } else {
         &tiers[2]
     };
-    let mut left: Vec<&str> = tier.iter().filter(|x| !run.has(x)).map(|x| x.as_str()).collect();
+    let mut left: Vec<&str> = tier.iter().filter(|x| _offered(run, x)).map(|x| x.as_str()).collect();
     if left.is_empty() {
-        left = tiers.iter().flatten().filter(|x| !run.has(x)).map(|x| x.as_str()).collect();
+        left = tiers.iter().flatten().filter(|x| _offered(run, x)).map(|x| x.as_str()).collect();
     }
     if left.is_empty() {
         left = vec!["ANCHOR"];
@@ -237,13 +256,16 @@ pub(crate) fn _POTIONS() -> Rc<IndexMap<String, (String, String, String)>> {
     POTION_TABLE.with(|p| p.clone())
 }
 
-/// The character whose potion it is (None: anyone's).
+/// The character whose potion it is (None: anyone's), as the game's character pages list them (v0.115.0): a Common, an
+/// Uncommon and a Rare one each.
 fn _OWN_POTION(key: &str) -> Option<&'static str> {
     Some(match key {
+        "BLOOD_POTION" | "ASHWATER" | "SOLDIERS_STEW" => "IRONCLAD",
+        "POISON_POTION" | "CUNNING_POTION" | "GHOST_IN_A_JAR" => "SILENT",
+        "STAR_POTION" | "KINGS_COURAGE" | "COSMIC_CONCOCTION" => "REGENT",
+        "POTION_OF_DOOM" | "BONE_BREW" | "POT_OF_GHOULS" => "NECROBINDER",
         "FOCUS_POTION" | "POTION_OF_CAPACITY" | "ESSENCE_OF_DARKNESS" => "DEFECT",
-        "CUNNING_POTION" => "SILENT",
-        "BONE_BREW" | "POT_OF_GHOULS" | "POTION_OF_DOOM" => "NECROBINDER",
-        "STAR_POTION" | "KINGS_COURAGE" => "REGENT",
+        "PRECISION_POTION" | "BOTTLED_SONG" | "CRYSTALLINE_EUPHORIA" => "FOOL",
         _ => return None,
     })
 }
@@ -279,7 +301,7 @@ fn _relic_options(rids: &[String]) -> Vec<Choice> {
 
 /// Neow: two relics or a card removed, the bot's event handler choosing.
 pub(crate) fn run_start(run: &mut Run) {
-    let left: Vec<String> = COMMON().into_iter().chain(UNCOMMON()).filter(|r| !run.has(r)).collect();
+    let left: Vec<String> = COMMON().into_iter().chain(UNCOMMON()).filter(|r| _offered(run, r)).collect();
     let mut options = _relic_options(&run.rng.sample(&left, 2));
     options.push((
         "Remove".to_string(),
@@ -372,6 +394,37 @@ pub(crate) fn encounter(run: &mut Run, kind: &str) -> Vec<Foe> {
         keys = drawn;
     }
     // (slot: how many of its kind came before)
+    (0..keys.len()).map(|n| _new(&keys[n], n as i64, run, keys[..n].iter().filter(|k| **k == keys[n]).count() as i64, keys.len() == 1, None)).collect()
+}
+
+/// The boss encounters of act `act` (act 1: of the run's own first act, or of both while none is drawn).
+pub fn boss_names(act_id: &str, act: i64) -> Vec<String> {
+    let data = DATA();
+    let ids: Vec<&str> = match act {
+        1 if act_id == "OVERGROWTH" || act_id == "UNDERDOCKS" => vec![act_id],
+        1 => vec!["OVERGROWTH", "UNDERDOCKS"],
+        2 => vec!["HIVE"],
+        _ => vec!["GLORY"],
+    };
+    data.acts.iter().filter(|a| ids.contains(&a.id.as_str())).flat_map(|a| a.boss.iter().cloned()).collect()
+}
+
+/// The boss of the run's act, drawn now if it has not been yet (as `encounter` draws it).
+pub fn boss_of(run: &mut Run) -> String {
+    if !run.bosses.contains_key(&run.act) {
+        let data = DATA();
+        let options = _act(&data, run).pool("boss").to_vec();
+        let drawn = run.rng.sample(&options, if run.act == 3 && run.asc >= 10 { 2 } else { 1 });
+        run.bosses.insert(run.act, drawn);
+    }
+    run.bosses[&run.act][0].clone()
+}
+
+/// The monsters of the encounter called `name` as a fight meets them (only their HP is drawn): for a trial fight.
+pub fn encounter_named(run: &mut Run, name: &str) -> Vec<Foe> {
+    let data = DATA();
+    let Some(enc) = data.encounters.get(name) else { return Vec::new() };
+    let keys = enc.monsters.clone();
     (0..keys.len()).map(|n| _new(&keys[n], n as i64, run, keys[..n].iter().filter(|k| **k == keys[n]).count() as i64, keys.len() == 1, None)).collect()
 }
 

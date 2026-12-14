@@ -23,5 +23,6 @@ pub mod content;
 pub(crate) mod effects;
 pub mod engine;
 pub mod monsters;
+pub mod oracle;
 pub(crate) mod report;
 pub mod run;
