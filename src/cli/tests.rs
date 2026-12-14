@@ -114,6 +114,8 @@ fn service_commands_go_to_the_service() {
     let golden = golden();
     let cases = golden["service"].as_array().unwrap();
     assert!(cases.len() >= 27);
+    // (the record is of systemd: on a Mac the same words go to launchd)
+    let _linux = supervisor::patch(|s| s.PLATFORM = Some(supervisor::Platform::Linux));
     for case in cases {
         let calls: Rc<RefCell<Vec<Vec<String>>>> = Rc::default();
         let (seen, rc) = (Rc::clone(&calls), case["rc"].clone());

@@ -1,9 +1,9 @@
 //! Command line entry point: `sts2bot`.
 //!
-//! clap reads the command line: the bot's own options, or the subcommand `service` (the systemd unit). As with the original's argparse,
-//! the start of a long option stands for it when it names only one (`--verb`), an option given twice keeps its last
-//! value, and numbers are read as Python reads them (`base_int`, `base_float`). Help exits with 0, a command line that
-//! cannot be read with 2.
+//! clap reads the command line: the bot's own options, or the subcommand `service` (the systemd unit or launchd agent). As
+//! with the original's argparse, the start of a long option stands for it when it names only one (`--verb`), an option
+//! given twice keeps its last value, and numbers are read as Python reads them (`base_int`, `base_float`). Help exits with
+//! 0, a command line that cannot be read with 2.
 
 use std::cell::RefCell;
 use std::convert::Infallible;
@@ -179,7 +179,7 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Start, stop, enable or disable the bot's systemd user service.
+    /// Install, start, stop, enable or disable the bot's background service (Linux: systemd; a Mac: launchd).
     Service(service::ServiceArgs),
 }
 
@@ -267,7 +267,7 @@ fn usage_error(kind: ErrorKind, message: String) -> anyhow::Error {
 }
 
 /// Where the logs and the run history go by default.
-fn default_log_dir() -> PathBuf {
+pub(crate) fn default_log_dir() -> PathBuf {
     let base = supervisor::environ_or("XDG_STATE_HOME").map(PathBuf::from).unwrap_or_else(|| supervisor::home().join(".local").join("state"));
     base.join("sts2bot")
 }
@@ -329,7 +329,14 @@ pub(crate) fn try_main(raw: Vec<String>) -> anyhow::Result<i32> {
     let bot_log = log_dir.join("bot.log");
     let file = RotatingFile::new(&bot_log, 20_000_000, 8).map_err(|e| anyhow!(supervisor::os_error(&e, &bot_log.to_string_lossy())))?;
     let file = Handler { sink: Sink::File(file), level: Level::Debug, format: "%(datetime)s %(levelname)s %(message)s".to_string() };
-    basic_config(if args.verbose { Level::Debug } else { Level::Info }, vec![screen, file]);
+    // (as launchd's agent, what the bot prints would fill service.log, which nothing rotates: bot.log has it all)
+    let handlers = if service::under_launchd() { vec![file] } else { vec![screen, file] };
+    basic_config(if args.verbose { Level::Debug } else { Level::Info }, handlers);
+    if service::under_launchd() {
+        if let Err(e) = service::keep_awake() {
+            log_warning!(log, "could not keep the Mac awake: {}", supervisor::os_error(&e, "caffeinate"));
+        }
+    }
 
     let client: SharedGame = Rc::new(RefCell::new(Client::new(&args.host, port16, 15.0)));
     let launch_cmd = args.launch_cmd.clone().filter(|c| !c.is_empty()).unwrap_or_else(DEFAULT_LAUNCH);

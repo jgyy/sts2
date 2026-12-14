@@ -1,10 +1,8 @@
 # User service that keeps the bot (and through it, the game) running 24/7.
 #
 #   cargo build --release
-#   mkdir -p ~/.config/systemd/user
-#   sed "s|@REPO@|$PWD|" systemd/sts2bot.service > ~/.config/systemd/user/sts2bot.service
-#   systemctl --user daemon-reload
-#   systemctl --user enable --now sts2bot
+#   target/release/sts2bot service install    # writes ~/.config/systemd/user/sts2bot.service for this checkout
+#   target/release/sts2bot service enable     # starts it now and at every login
 #   journalctl --user -u sts2bot -f
 #
 # To turn it off: sts2bot service disable (see the README, "Running 24/7").

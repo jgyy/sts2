@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  launchd agent that keeps the bot (and through it, the game) running 24/7 on a Mac.
+
+    cargo build -r
+    target/release/sts2bot service install     # writes ~/Library/LaunchAgents/jgyy.sts2bot.plist for this checkout
+    target/release/sts2bot service enable      # starts it now and at every login
+    tail -f ~/.local/state/sts2bot/bot.log
+
+  To turn it off: sts2bot service disable (see the README, "Running 24/7").
+
+  The bot starts Steam itself if it is not running (Steam must be able to log in unattended). Steam and the game are
+  started in sessions of their own and are left running when the agent is stopped or restarted (AbandonProcessGroup).
+  As the agent, the bot keeps the Mac from idling to sleep by itself (caffeinate). Options for the bot go after its
+  path, one string each.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>@LABEL@</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>@REPO@/target/release/sts2bot</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>@REPO@</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>@PATH@</string>
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>15</integer>
+	<key>AbandonProcessGroup</key>
+	<true/>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+	<key>LimitLoadToSessionType</key>
+	<string>Aqua</string>
+	<key>StandardOutPath</key>
+	<string>@LOG@/service.log</string>
+	<key>StandardErrorPath</key>
+	<string>@LOG@/service.log</string>
+</dict>
+</plist>

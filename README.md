@@ -18,9 +18,9 @@ Run everything from this folder (`cd ~/Documents/repo/sts2`).
 | watch it play like a person: mouse pointer, clicks, dragged cards | add `--mouse` (see [Mouse pointer](#mouse-pointer)) |
 | **play Slay the Spire 2** | `target/release/sts2bot -v` |
 | stop the bot | press `Ctrl+C` in its terminal |
-| run it in the background instead (keeps going after you close the terminal) | `target/release/sts2bot service start` |
+| run it in the background instead (keeps going after you close the terminal) | `target/release/sts2bot service install` once, then `target/release/sts2bot service start` (see [Running 24/7](#running-247)) |
 | stop the background bot | `target/release/sts2bot service stop` |
-| see what the background bot is doing | `journalctl --user -u sts2bot -f` |
+| see what the background bot is doing | `journalctl --user -u sts2bot -f` (Linux), `tail -f ~/.local/state/sts2bot/bot.log` (Mac) |
 | run the tests | `cargo test --release` |
 
 Things that trip people up:
@@ -116,8 +116,9 @@ target/release/sts2bot -v
   logs stay in `~/.local/state/sts2bot`.
 - **The mods dialog, once.** After the first install start the game, accept the dialog that offers to load mods, and
   quit the game; the bot starts it from then on. Steam is opened by the bot (`open -a Steam`) when it is not running.
-- **Not on a Mac.** `--headless` (gamescope runs on Linux only: the bot says so and stops) and `service` (systemd).
-  To keep the Mac awake while the bot plays: `caffeinate -i target/release/sts2bot -v`.
+- **Not on a Mac.** `--headless` (gamescope runs on Linux only: the bot says so and stops).
+  To keep the Mac awake while the bot plays: `caffeinate -i target/release/sts2bot -v` (the [service](#running-247)
+  does that by itself).
 - The game ignores a polite quit on macOS, so stopping it takes the bot's 10 s of grace and then a kill, as on Linux.
 - `cargo test` has one failure on macOS, `random_draws_what_the_record_drew`: Apple's maths library and glibc's differ in
   the last digit of a logarithm. It touches only the exact replay of seeded model runs (`sim trace` hashes), not play.
@@ -147,15 +148,29 @@ moved.
 
 ## Running 24/7
 
-`systemd/sts2bot.service` is a user service that restarts the bot and blocks idle sleep (install steps are at the top
-of the file; Steam must log in without a password).
+A user service restarts the bot when it exits and blocks idle sleep (Steam must log in without a password). On Linux
+it is a systemd user unit (`systemd/sts2bot.service`), on a Mac a launchd agent (`launchd/jgyy.sts2bot.plist`); the
+commands are the same.
 
 ```sh
-sts2bot service status|start|stop|enable|disable
+target/release/sts2bot service install    # Linux: ~/.config/systemd/user/sts2bot.service; Mac: ~/Library/LaunchAgents/jgyy.sts2bot.plist
+target/release/sts2bot service enable     # now and at every login
+target/release/sts2bot service status|start|stop|disable
 ```
 
 `stop` lasts until the next login, `disable` until you `enable` it again. Killing the process is not enough: the
-service restarts it.
+service restarts it. The service holds this folder's path: run `service install` again after moving the folder.
+
+On a Mac:
+
+- The agent is loaded in the logged-in desktop session; `stop` unloads it until the next login. Watch the bot with
+  `tail -f ~/.local/state/sts2bot/bot.log`; `service.log` beside it holds only what launchd itself caught (a crash's
+  last words).
+- It runs with the `PATH` `service install` was run with (plus Homebrew's and dotnet's usual places) and no other
+  variable of your shell: add `STS2_GAME_DIR` and the like to the plist's `EnvironmentVariables`, and options for the
+  bot (`-v`) after its path in `ProgramArguments`, then `service stop` and `service start`.
+- A checkout under `~/Documents`, `~/Desktop` or `~/Downloads` is guarded by macOS: the first run may ask to allow
+  `sts2bot` into that folder (or grant it under System Settings > Privacy & Security > Files and Folders).
 
 ## Options
 
